@@ -1,0 +1,142 @@
+"""The scheduled run restarts the app after saving its pull, and the boot rebuilds in a fresh process."""
+import time
+
+import pytest
+
+from api import pull, scheduler
+
+
+class _Exited(Exception):
+    pass
+
+
+@pytest.fixture
+def state(tmp_path, monkeypatch):
+    monkeypatch.setattr(pull, "_REBUILD_PENDING_FILE", tmp_path / "rebuild_pending.json")
+    monkeypatch.setattr(pull, "_PULL_STATE_FILE", tmp_path / "pull_state.json")
+    calls = []
+    monkeypatch.setattr(pull, "warm_cache_sync", lambda full=True: calls.append(("warm", full)))
+    monkeypatch.setattr(pull, "_precompute_tunneling_pairs", lambda season: calls.append(("precompute", season)))
+
+    def fake_exit(code):
+        calls.append(("exit", code))
+        raise _Exited
+
+    monkeypatch.setattr(pull.os, "_exit", fake_exit)
+    monkeypatch.setattr(pull.logging, "shutdown", lambda: None)
+    # These clear in-memory caches only; nothing to check about them here.
+    monkeypatch.setattr(pull.cache, "clear_current_season", lambda season: None)
+    monkeypatch.setattr(pull.boxscore, "clear_cache", lambda: None)
+    return calls
+
+
+def _fake_pull(monkeypatch, succeeded, new_pitches):
+    def steps(full_warmup, season):
+        if succeeded:
+            pull._record_pull_finished()
+        return succeeded, new_pitches, "summary"
+    monkeypatch.setattr(pull, "_pull_steps", steps)
+
+
+def _run(full_warmup, restart_after):
+    pull._lock.acquire()
+    try:
+        pull._run(full_warmup, restart_after)
+    except _Exited:
+        pull._lock.release()
+
+
+def test_scheduled_run_saves_then_restarts_without_rebuilding(state, monkeypatch):
+    _fake_pull(monkeypatch, succeeded=True, new_pitches=1200)
+    _run(full_warmup=True, restart_after=True)
+    assert state == [("exit", pull.RESTART_EXIT_CODE)]
+    assert pull.rebuild_pending()["precompute_tunneling"] is True
+    assert pull.last_pull_finished_at() is not None
+
+
+def test_no_new_pitches_restarts_without_precompute(state, monkeypatch):
+    _fake_pull(monkeypatch, succeeded=True, new_pitches=0)
+    _run(full_warmup=True, restart_after=True)
+    assert pull.rebuild_pending()["precompute_tunneling"] is False
+
+
+def test_failed_pull_does_not_restart(state, monkeypatch):
+    _fake_pull(monkeypatch, succeeded=False, new_pitches=0)
+    _run(full_warmup=True, restart_after=True)
+    assert ("exit", pull.RESTART_EXIT_CODE) not in state
+    assert ("warm", True) in state
+    assert pull.rebuild_pending() is None
+
+
+def test_unwritable_note_rebuilds_in_place(state, monkeypatch):
+    _fake_pull(monkeypatch, succeeded=True, new_pitches=0)
+
+    def cannot_write(precompute_tunneling):
+        raise OSError("disk full")
+    monkeypatch.setattr(pull, "_write_rebuild_pending", cannot_write)
+    _run(full_warmup=True, restart_after=True)
+    assert ("exit", pull.RESTART_EXIT_CODE) not in state
+    assert ("warm", True) in state
+
+
+def test_boot_and_manual_pulls_never_restart(state, monkeypatch):
+    _fake_pull(monkeypatch, succeeded=True, new_pitches=500)
+    _run(full_warmup=True, restart_after=False)
+    _run(full_warmup=False, restart_after=False)
+    assert all(c[0] != "exit" for c in state)
+    assert pull.rebuild_pending() is None
+
+
+def _boot(monkeypatch):
+    started = []
+    monkeypatch.delenv("SKIP_WARMUP", raising=False)
+    monkeypatch.setattr(scheduler.threading, "Thread", lambda *a, **kw: type("T", (), {"start": lambda self: None})())
+    monkeypatch.setattr(pull, "start_pull", lambda **kw: started.append(("pull", kw)))
+    monkeypatch.setattr(pull, "start_rebuild_after_restart", lambda pending: started.append(("rebuild", pending)))
+    import api.warmup
+    monkeypatch.setattr(api.warmup, "warm_cache_background", lambda: started.append(("warm", None)))
+    scheduler.start()
+    return started
+
+
+def test_boot_after_scheduled_restart_runs_the_pending_rebuild(state, monkeypatch):
+    pull._record_pull_finished()
+    pull._write_rebuild_pending(precompute_tunneling=True)
+    started = _boot(monkeypatch)
+    assert [s[0] for s in started] == ["rebuild"]
+    assert started[0][1]["precompute_tunneling"] is True
+
+
+def test_boot_after_a_crash_just_warms(state, monkeypatch):
+    pull._record_pull_finished()
+    assert [s[0] for s in _boot(monkeypatch)] == ["warm"]
+
+
+def test_stale_note_is_dropped_and_boot_pulls(state, monkeypatch):
+    pull._PULL_STATE_FILE.write_text('{"finished_at": %f}' % (time.time() - 3 * 3600))
+    pull._write_rebuild_pending(precompute_tunneling=True)
+    started = _boot(monkeypatch)
+    assert [s[0] for s in started] == ["pull"]
+    assert pull.rebuild_pending() is None
+
+
+def test_rebuild_runs_precompute_then_warm_and_clears_the_note(state):
+    pull._write_rebuild_pending(precompute_tunneling=True)
+    pull._lock.acquire()
+    pull._rebuild_after_restart(pull.rebuild_pending())
+    assert state == [("precompute", pull.CURRENT_SEASON), ("warm", True)]
+    assert pull.rebuild_pending() is None
+    assert not pull._lock.locked()
+
+
+def test_crash_during_warm_does_not_repeat_precompute(state, monkeypatch):
+    pull._write_rebuild_pending(precompute_tunneling=True)
+
+    def boom(full=True):
+        raise MemoryError
+    monkeypatch.setattr(pull, "warm_cache_sync", boom)
+    pull._lock.acquire()
+    pull._rebuild_after_restart(pull.rebuild_pending())
+    # The note stays (the next boot retries the warm-up) but no longer asks for the precompute.
+    assert pull.rebuild_pending()["precompute_tunneling"] is False
+    assert not pull._lock.locked()

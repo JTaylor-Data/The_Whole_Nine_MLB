@@ -85,6 +85,14 @@ _lock = threading.Lock()
 _PULL_STATE_FILE = Path(DB_PATH).resolve().parent / "pull_state.json"
 RESTART_PULL_SKIP_WINDOW_SECONDS = 2 * 3600  # 2 hours
 
+# The scheduled 4 AM run does not rebuild the caches in the process that has served traffic all day:
+# freed memory stays with that process (see warmup._trim_memory), so the rebuild stacked on top of it
+# and the machine OOM-killed the app most nights. Instead, once the pull is saved, it writes this file
+# and exits; Fly starts the app again and the boot (scheduler.start) rebuilds in a fresh process.
+_REBUILD_PENDING_FILE = Path(DB_PATH).resolve().parent / "rebuild_pending.json"
+# Non-zero so Fly restarts the machine under either restart policy ("always" or "on-failure").
+RESTART_EXIT_CODE = 3
+
 
 def last_pull_finished_at():
     """Unix timestamp of the last pull cycle that completed successfully
@@ -102,6 +110,78 @@ def _record_pull_finished():
         _PULL_STATE_FILE.write_text(json.dumps({"finished_at": time.time()}))
     except Exception as e:
         log.warning("could not persist pull_state.json (non-fatal): %s", e)
+
+
+def rebuild_pending():
+    """The pending-rebuild note left by the scheduled run before it restarted the app, or None."""
+    try:
+        return json.loads(_REBUILD_PENDING_FILE.read_text())
+    except Exception:
+        return None
+
+
+def _write_rebuild_pending(precompute_tunneling):
+    _REBUILD_PENDING_FILE.write_text(json.dumps({
+        "written_at": time.time(), "precompute_tunneling": bool(precompute_tunneling),
+    }))
+
+
+def clear_rebuild_pending():
+    try:
+        _REBUILD_PENDING_FILE.unlink(missing_ok=True)
+    except Exception as e:
+        log.warning("could not remove rebuild_pending.json: %s", e)
+
+
+def _restart_for_rebuild(new_pitches):
+    """Leaves the rebuild to a fresh process: notes it on disk, then exits so Fly restarts the app.
+    Returns only if the note could not be written, in which case the caller rebuilds in place."""
+    try:
+        _write_rebuild_pending(precompute_tunneling=new_pitches > 0)
+    except Exception as e:
+        log.error("could not write rebuild_pending.json, rebuilding in this process instead: %s", e)
+        return
+    log.info("pull saved - restarting the app so the rebuild runs in a fresh process")
+    logging.shutdown()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(RESTART_EXIT_CODE)
+
+
+def _rebuild_after_restart(pending):
+    season = CURRENT_SEASON
+    try:
+        if pending.get("precompute_tunneling"):
+            _precompute_tunneling_pairs(season)
+            # Marked done before the warm-up, so a crash during the warm-up does not repeat it.
+            _write_rebuild_pending(precompute_tunneling=False)
+        _status["detail"] = "Refreshing computed stats..."
+        warm_cache_sync(full=True)
+        clear_rebuild_pending()
+        _status["state"] = "done"
+        _status["detail"] = "Rebuilt after the scheduled pull."
+        log.info("rebuild after restart done")
+    except Exception as e:
+        _status["state"] = "error"
+        _status["detail"] = f"Warm-up failed: {e}"
+        log.error("rebuild after restart failed (%s): %s", type(e).__name__, e)
+        traceback.print_exc()
+    finally:
+        _status["finished_at"] = date.today().isoformat()
+        _lock.release()
+
+
+def start_rebuild_after_restart(pending):
+    """Boot path after the scheduled run restarted the app: runs the rebuild it left behind. Holds the
+    pull lock so a "Refresh data" click cannot start a second rebuild alongside it."""
+    if not _lock.acquire(blocking=False):
+        return False
+    _status["state"] = "running"
+    _status["detail"] = "Rebuilding after the scheduled pull..."
+    _status["started_at"] = date.today().isoformat()
+    _status["finished_at"] = None
+    threading.Thread(target=_rebuild_after_restart, args=(pending,), daemon=True).start()
+    return True
 
 
 def get_status():
@@ -272,7 +352,7 @@ def _pull_steps(full_warmup, season):
     return pull_succeeded, new_pitches, summary
 
 
-def _run(full_warmup):
+def _run(full_warmup, restart_after=False):
     season = CURRENT_SEASON
     try:
         pull_succeeded, new_pitches, summary = _pull_steps(full_warmup, season)
@@ -281,6 +361,11 @@ def _run(full_warmup):
         # and the lock release always happen.
         log.exception("pull failed outside its steps")
         pull_succeeded, new_pitches, summary = False, 0, f"Refresh failed: {e}"
+
+    # The scheduled run: everything is saved, so hand the rebuild to a fresh process (see
+    # _REBUILD_PENDING_FILE). A failed pull rebuilds nothing, so it stays here and just warms.
+    if restart_after and pull_succeeded:
+        _restart_for_rebuild(new_pitches)
 
     # Warm-up runs in its OWN try/except, regardless of whether the pull
     # above succeeded - a network blip from Savant/the MLB Stats API used
@@ -337,16 +422,18 @@ def _run(full_warmup):
         _lock.release()
 
 
-def start_pull(full_warmup=False):
+def start_pull(full_warmup=False, restart_after=False):
     """Returns True if a pull was started, False if one was already
     running. `full_warmup=True` (used by the scheduled/startup triggers,
     where nobody's waiting) also rewarms the L/R percentile splits, not
-    just the default ALL view - see warmup.py."""
+    just the default ALL view - see warmup.py. `restart_after=True` (the
+    scheduled 4 AM run only) restarts the app after a successful pull
+    instead of rebuilding in this process - see _REBUILD_PENDING_FILE."""
     if not _lock.acquire(blocking=False):
         return False
     _status["state"] = "running"
     _status["detail"] = "Starting..."
     _status["started_at"] = date.today().isoformat()
     _status["finished_at"] = None
-    threading.Thread(target=_run, args=(full_warmup,), daemon=True).start()
+    threading.Thread(target=_run, args=(full_warmup, restart_after), daemon=True).start()
     return True

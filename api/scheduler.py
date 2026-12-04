@@ -136,7 +136,9 @@ def _run_rescore(season: int):
 def _daily_loop():
     while True:
         time.sleep(_seconds_until_next_run())
-        pull.start_pull(full_warmup=True)
+        # restart_after: once the pull is saved the app restarts and rebuilds in a fresh process
+        # (see pull._REBUILD_PENDING_FILE), so this loop normally ends here and starts again at boot.
+        pull.start_pull(full_warmup=True, restart_after=True)
         _wait_for_pull_to_finish()
 
 
@@ -178,6 +180,7 @@ def start():
         log.info("SKIP_WARMUP=1 - scheduler and warm-up not started")
         return
     last_finished = pull.last_pull_finished_at()
+    pending = pull.rebuild_pending()
     if last_finished is not None and (time.time() - last_finished) < pull.RESTART_PULL_SKIP_WINDOW_SECONDS:
         age = time.time() - last_finished
         log.info(
@@ -185,9 +188,16 @@ def start():
             "skipping the pull and warming from existing data only",
             age, pull.RESTART_PULL_SKIP_WINDOW_SECONDS,
         )
-        from api.warmup import warm_cache_background
-        warm_cache_background()
+        if pending is not None:
+            # The scheduled run saved its pull and restarted the app to rebuild here, in a fresh process.
+            pull.start_rebuild_after_restart(pending)
+        else:
+            from api.warmup import warm_cache_background
+            warm_cache_background()
     else:
+        # A note older than the window is stale: this boot pulls and rebuilds everything anyway.
+        if pending is not None:
+            pull.clear_rebuild_pending()
         pull.start_pull(full_warmup=True)
     log.info("daily refresh scheduled for %s (America/Toronto)", _next_daily_run().isoformat())
     threading.Thread(target=_daily_loop, daemon=True).start()
