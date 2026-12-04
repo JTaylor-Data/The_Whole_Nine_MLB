@@ -135,24 +135,18 @@ function buildOrientationLabels() {
 }
 buildOrientationLabels();
 
-// Batter silhouette - two separate real images, one per handedness, no
-// runtime flipping. The file NAMES are swapped from their real visual
-// content - "batter_rhh.png" is the file that's actually correct for a LHH
-// pose (and vice versa) - confirmed by the user directly after two earlier
-// rounds of getting this backwards, same real-content correction applied
-// consistently in player.js's Pitch Locations/Hit Zones charts (see those
-// files' own comments on this exact swap). Hence the load-order swap below
-// looking backwards at a glance - it's intentional, not a bug; do not
-// "fix" it back to the naive filename<->handedness mapping. Used as a
+// Batter silhouette - two separate images, one per handedness, no runtime
+// flipping: batter_L.png is the left-handed hitter, batter_R.png the
+// right-handed one (the W9 brand art, cropped to the figure). Used as a
 // billboard sprite so it always faces the camera regardless of view.
-const BATTER_ASPECT = 501 / 1262; // real cropped image width/height
-const BATTER_HEIGHT = 5.5; // feet, roughly a real batter's height in this crouch
+const BATTER_ASPECT = 435 / 1262; // real cropped image width/height
+const BATTER_HEIGHT = 6.05; // feet, roughly a real batter's height in this crouch
 const batterTextures = {}; // { R: texture, L: texture }
 let batterSprite = null;
 let pendingStand = null;
 const batterLoader = new THREE.TextureLoader();
-batterLoader.load("img/batter_rhh.png", (tex) => { batterTextures.L = tex; if (pendingStand) setBatterSilhouette(pendingStand); });
-batterLoader.load("img/batter_lhh.png", (tex) => { batterTextures.R = tex; if (pendingStand) setBatterSilhouette(pendingStand); });
+batterLoader.load("img/batter_L.png", (tex) => { batterTextures.L = tex; if (pendingStand) setBatterSilhouette(pendingStand); });
+batterLoader.load("img/batter_R.png", (tex) => { batterTextures.R = tex; if (pendingStand) setBatterSilhouette(pendingStand); });
 
 function setBatterSilhouette(stand) {
   pendingStand = stand;

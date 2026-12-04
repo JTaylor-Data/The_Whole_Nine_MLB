@@ -81,11 +81,11 @@ h3 { font-size: 15px; }
   height: 56px;
 }
 .nav-brand {
-  font-weight: 800;
-  font-size: 16px;
-  letter-spacing: 0.3px;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }
+.nav-brand img { height: 28px; width: auto; display: block; }
 .nav-links {
   display: flex;
   gap: 4px;
@@ -920,7 +920,7 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
 
 /* Phone only (≤480px) — extra tightening */
 @media (max-width: 480px) {
-  .nav-brand { font-size: 14px; }
+  .nav-brand img { height: 22px; }
   h1 { font-size: 22px; }
   /* Hide the nav-meta entirely at phone size */
   .nav-meta { display: none; }

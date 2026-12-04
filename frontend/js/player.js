@@ -1273,7 +1273,7 @@ function buildLast5Card(games, role, ilStatus) {
 // measured pixels) rather than the whole card's midpoint, so the zone sits
 // at a visually plausible height relative to the batter it's drawn beside.
 const HITZONE_W = 460, HITZONE_H = 320;
-const HITZONE_IMG_ASPECT = 501 / 1262;
+const HITZONE_IMG_ASPECT = 435 / 1262;
 // Shrunk ~30% both dimensions per direction (was 150x180) - label font
 // sizes below are scaled down by the same 0.7 factor to match.
 const HITZONE_ZONE_W = 150, HITZONE_ZONE_H = 180;
@@ -1295,7 +1295,7 @@ function xwobaColor(xwoba) {
 function buildHitZonesSVG(d, bats) {
   const groundY = HITZONE_H - 15;
   const boxW = 120, boxH = HITZONE_H - 40;
-  const imgH = boxH * 0.92, imgW = imgH * HITZONE_IMG_ASPECT;
+  const imgH = boxH * 0.92 * 1.10, imgW = imgH * HITZONE_IMG_ASPECT;
   const leftBoxX0 = 10, rightBoxX1 = HITZONE_W - 10;
 
   const zoneX0 = HITZONE_W / 2 - HITZONE_ZONE_W / 2;
@@ -1322,12 +1322,11 @@ function buildHitZonesSVG(d, bats) {
     .join("");
 
   // Only ONE silhouette should ever be visible - the batter's own real
-  // hand - not the same image mirrored onto both sides. Same swapped-file
-  // correction and left/right-by-hand convention the Pitch Locations chart
-  // already uses (RHH box = right box on screen under Pitcher's View), so
-  // the invisible box is opacity 0 exactly like that chart's inactive side,
-  // not a second copy of the same real person.
-  const lhhFile = "batter_rhh.png", rhhFile = "batter_lhh.png";
+  // hand - not the same image mirrored onto both sides. Same left/right-by-hand
+  // convention the Pitch Locations chart uses (RHH box = right box on screen
+  // under Pitcher's View), so the invisible box is opacity 0 exactly like that
+  // chart's inactive side, not a second copy of the same real person.
+  const lhhFile = "batter_L.png", rhhFile = "batter_R.png";
   // Dashed batter's-box outline, same visual treatment as the Pitch
   // Locations card's own batterBox() - was missing here entirely, drawn
   // regardless of which side is active (matching that card's convention of
@@ -1581,7 +1580,7 @@ function buildPitchLocationsSVG(d, split, usage) {
   const rhhX0 = Math.min(rhhA, rhhB), rhhX1 = Math.max(rhhA, rhhB);
   const lhhA = toSvgX(HEATMAP_BOX_INNER_FT), lhhB = toSvgX(HEATMAP_BOX_OUTER_FT);
   const lhhX0 = Math.min(lhhA, lhhB), lhhX1 = Math.max(lhhA, lhhB);
-  const BATTER_IMG_ASPECT = 501 / 1262;
+  const BATTER_IMG_ASPECT = 435 / 1262;
   // Fit to the dashed batter box (not blown up past it to force an exact
   // knee/zone-bottom pixel match - tried that, it made the silhouette
   // dramatically bigger than the box, which looked wrong) - sized up only
@@ -1594,7 +1593,7 @@ function buildPitchLocationsSVG(d, split, usage) {
   // override the box's own size to force an exact match.
   const boxTop = zz1 - 6;
   const boxH = groundY - boxTop;
-  const imgH = boxH * 1.0;
+  const imgH = boxH * 1.10;
   const imgW = imgH * BATTER_IMG_ASPECT;
 
   // Zone (and every pitch dot, which is positioned relative to it) shifted
@@ -1616,12 +1615,8 @@ function buildPitchLocationsSVG(d, split, usage) {
   const batterBox = (x0, x1, label, active) => {
     const imgX = (x0 + x1) / 2 - imgW / 2;
     const imgY = groundY - imgH;
-    // Swapped, matching the same real-image-content correction already
-    // applied to tunnel3d.js/pitch3d's texture maps - the file named
-    // "_rhh" actually holds the pose that's visually correct for LHH
-    // (and vice versa), confirmed by the user directly after two
-    // earlier rounds of getting this backwards.
-    const file = label === "RHH" ? "batter_lhh.png" : "batter_rhh.png";
+    // batter_L.png is the left-handed hitter, batter_R.png the right-handed one.
+    const file = label === "RHH" ? "batter_R.png" : "batter_L.png";
     const inner = `<image href="img/${file}" x="${imgX.toFixed(1)}" y="${imgY.toFixed(1)}" width="${imgW.toFixed(1)}" height="${imgH.toFixed(1)}" opacity="${active ? 1 : 0}" preserveAspectRatio="xMidYMax meet" />`;
     return inner;
   };
