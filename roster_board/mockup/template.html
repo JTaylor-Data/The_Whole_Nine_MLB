@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roster Board - mockup</title>
+<style>
+:root{
+  --bg:#f7f1e6;--surface:#fff;--surface-alt:#efe4d0;--forest:#1b4332;--forest-dark:#123023;--forest-light:#2d6a4f;
+  --bark:#6b4423;--bark-light:#a87a48;--bark-tint:#f0e2c8;--text:#1a1f1c;--text-muted:#6b6153;--border:#ddceac;
+  --radius:10px;--shadow:0 1px 3px rgba(27,67,50,.08);
+  --font-data:"Bahnschrift","Arial Narrow","Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px}
+#nav{background:var(--forest);color:#f5f3ee;height:52px;display:flex;align-items:center;padding:0 24px;gap:12px;font-weight:800;letter-spacing:.02em}
+#nav .tag{font-weight:500;opacity:.7;font-size:13px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding:16px 24px 40px;max-width:1800px}
+
+/* team strip */
+.teams{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto;padding:6px 2px}
+.teams img{width:30px;height:30px;padding:4px;border-radius:8px;cursor:pointer;opacity:.55;transition:opacity .15s}
+.teams img:hover{opacity:1}.teams img.on{opacity:1;background:var(--surface);box-shadow:var(--shadow);outline:2px solid var(--forest-light)}
+
+/* board */
+.board{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:20px 22px 24px;overflow:hidden}
+.board::before{content:"";position:absolute;right:-60px;top:40px;width:560px;height:560px;background:var(--logo) center/contain no-repeat;opacity:.05;pointer-events:none}
+.bhead{display:flex;align-items:center;gap:16px;position:relative}
+.bhead img.big{width:64px;height:64px}
+.bhead h1{margin:0;font-size:28px;color:var(--forest-dark);font-weight:800}
+.bhead .sub{color:var(--text-muted);font-size:13px}
+.counts{display:flex;gap:10px;margin-left:auto}
+.count{font-family:var(--font-data);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 12px;text-align:center;min-width:74px}
+.count b{display:block;font-size:22px;color:var(--forest-dark)}.count span{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em}
+.count.over b{color:#b45309}
+.reset{background:var(--forest);color:#fff;border:0;border-radius:8px;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;letter-spacing:.02em}
+.reset:hover{background:var(--forest-dark)}
+
+.label{font-size:12px;font-weight:800;color:var(--bark);text-transform:uppercase;letter-spacing:.08em;margin:22px 0 8px;display:flex;align-items:center;gap:8px}
+.label .n{font-family:var(--font-data);color:var(--text-muted);font-weight:600}
+.label::after{content:"";flex:1;height:1px;background:var(--border)}
+
+/* position depth chart */
+.depth{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:8px;position:relative}
+.col{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:8px 6px 10px;min-height:250px;display:flex;flex-direction:column;gap:6px}
+.col h3{margin:0 0 2px;text-align:center;font-family:var(--font-data);font-size:16px;color:var(--forest-dark)}
+
+/* pitching */
+.staff{display:grid;grid-template-columns:1fr;gap:4px}
+.lane{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px;display:grid;gap:6px;min-height:120px;align-content:start}
+.rot{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pen{grid-template-columns:repeat(4,minmax(0,1fr))}
+.short{display:none}.col .full{display:none}.col .short{display:inline}
+.lane .slot{position:relative}
+.rot .slot::before{content:attr(data-n);position:absolute;left:-2px;top:-8px;font-family:var(--font-data);font-size:11px;color:var(--bark-light);font-weight:700}
+.lower{display:grid;grid-template-columns:3fr 1fr;gap:14px}
+.tray{background:var(--bg);border:1px dashed var(--border);border-radius:var(--radius);padding:10px;display:flex;flex-wrap:wrap;gap:6px;min-height:60px;align-content:flex-start}
+.tray .card{width:150px}
+.il .card{opacity:.55}
+
+/* cards */
+.card{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 8px 6px;cursor:grab;user-select:none;
+  transition:box-shadow .14s ease,transform .14s ease,border-color .14s ease}
+.card:hover{border-color:var(--bark-light)}
+.card.start{border-left:3px solid var(--forest-light);padding:9px 8px 8px}
+.card .nm{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:18px}
+.card.start .nm{font-size:14px}
+.card .meta{font-size:11px;color:var(--text-muted);display:flex;gap:6px;margin-top:2px;font-family:var(--font-data)}
+.card .stat{margin-left:auto;color:var(--forest-dark);font-weight:700}
+.card .from{position:absolute;right:5px;top:5px;width:16px;height:16px}
+.card.dragging{opacity:.35}
+.card.lift{box-shadow:0 6px 16px rgba(27,67,50,.14);transform:translateY(-1px)}
+.drop{outline:1.5px dashed var(--forest-light);outline-offset:2px;background:#f3efe4}
+
+/* rail */
+.rail{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;max-height:calc(100vh - 120px);position:sticky;top:12px}
+.tabs{display:flex;border-bottom:1px solid var(--border)}
+.tabs button{flex:1;background:none;border:0;padding:12px 0;font-weight:700;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--forest-dark);border-bottom-color:var(--forest-light)}
+.pane{padding:12px;overflow-y:auto;display:none;flex-direction:column;gap:6px}.pane.on{display:flex}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+.chips span{font-family:var(--font-data);font-size:12px;border:1px solid var(--border);border-radius:20px;padding:3px 9px;cursor:pointer;background:var(--bg)}
+.chips span.on{background:var(--forest);color:#fff;border-color:var(--forest)}
+.search{border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;background:var(--bg)}
+.partner{display:flex;align-items:center;gap:10px;padding:6px 2px 8px}
+.partner img{width:40px;height:40px}.partner b{font-size:16px;color:var(--forest-dark)}
+.ledger{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px}
+.ledger h4{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--bark);display:flex;align-items:center;gap:5px}
+.ledger h4 img{width:16px}
+.move{font-size:12.5px;border-bottom:1px solid var(--border);padding:7px 2px;line-height:1.35}
+.move time{display:block;font-family:var(--font-data);color:var(--text-muted);font-size:11px}
+.note{font-size:11px;color:var(--text-muted);margin-top:6px}
+</style>
+</head>
+<body>
+<div id="nav">The Whole Nine <span class="tag">/ Roster Board - mockup (sample data, Dec 4 local snapshot)</span></div>
+<div class="wrap">
+  <div class="teams" id="teams"></div>
+
+  <section class="board" id="board">
+    <div class="bhead">
+      <img class="big" id="tlogo">
+      <div><h1 id="tname">Toronto Blue Jays</h1><div class="sub">Offseason board - drag players between slots, the rail, or a trade partner</div></div>
+      <div class="counts">
+        <div class="count"><b id="c26">-</b><span>Active / 26</span></div>
+        <div class="count"><b id="c40">-</b><span>40-Man</span></div>
+        <div class="count"><b id="cp">-</b><span>Active P</span></div>
+      </div>
+      <button class="reset" onclick="reset()">↺ Reset to MLB roster</button>
+    </div>
+
+    <div class="label">Position depth chart <span class="n">starter on top · bench and 40-man depth below</span></div>
+    <div class="depth" id="depth"></div>
+
+    <div class="label">Pitching staff</div>
+    <div class="staff">
+      <div><div class="label" style="margin-top:0">Rotation <span class="n" id="nrot"></span></div><div class="lane rot" id="rot"></div></div>
+      <div><div class="label" style="margin-top:0">Bullpen <span class="n" id="npen"></span></div><div class="lane pen" id="pen"></div></div>
+    </div>
+
+    <div class="lower">
+      <div><div class="label">40-man pitching depth <span class="n" id="npd"></span></div><div class="tray" id="pdepth"></div></div>
+      <div><div class="label">Injured list <span class="n" id="nil"></span></div><div class="tray il" id="il"></div></div>
+    </div>
+  </section>
+
+  <aside class="rail">
+    <div class="tabs">
+      <button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button><button data-p="mv">Moves</button>
+    </div>
+    <div class="pane on" id="p-fa">
+      <input class="search" placeholder="Search free agents">
+      <div class="chips" id="fachips"></div>
+      <div id="falist" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+    <div class="pane" id="p-tr">
+      <div class="partner"><img id="plogo"><div><div class="sub" style="font-size:11px;color:var(--text-muted)">Trade partner</div><b id="pname">Seattle Mariners</b></div></div>
+      <div class="ledger">
+        <div><h4><img id="lg1">Outgoing</h4><div id="out" class="muted">-</div></div>
+        <div><h4><img id="lg2">Incoming</h4><div id="in" class="muted">-</div></div>
+      </div>
+      <div class="label" style="margin-top:10px">Partner 40-man</div>
+      <div id="plist" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+    <div class="pane" id="p-mv">
+      <div class="move"><time>Dec 3</time>Toronto Blue Jays signed free agent RHP <b>Dylan Cease</b>. <span class="muted">(placeholder text - real feed comes from MLB transactions)</span></div>
+      <div class="move"><time>Dec 2</time>Toronto Blue Jays selected the contract of RHP <b>Juan Rodríguez</b>.</div>
+      <div class="move"><time>Nov 20</time>Toronto Blue Jays activated SS <b>Andrés Giménez</b> from the 60-day injured list.</div>
+      <div class="note">Moves tab shows the last 14 days for the selected team.</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const D = __DATA__;
+const TEAMS=[108,109,110,111,112,113,114,115,116,117,118,119,120,121,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,158];
+const LOGO=id=>`https://www.mlbstatic.com/team-logos/${id}.svg`;
+const POS=["C","1B","2B","3B","SS","LF","CF","RF","DH"];
+const ABBR={136:"SEA",141:"TOR"};
+let incoming=[],outgoing=[];
+
+function card(p,{start=false,from=null}={}){
+  const el=document.createElement("div");
+  el.className="card"+(start?" start":"");el.draggable=true;el.dataset.id=p.player_id;
+  const isP=p.position==="P"||p.ip!==undefined||(p.stuff_plus!=null);
+  const bt=[p.bats,p.throws].filter(Boolean).join("/");
+  const stat=p.war!=null?`${p.war.toFixed(1)} WAR`:(p.stuff_plus!=null?`${Math.round(p.stuff_plus)} Stuff+`:"");
+  el.innerHTML=`<div class="nm"><span class="full">${p.name}</span><span class="short">${p.name.replace(/^(\S)\S*\s/,"$1. ")}</span></div><div class="meta"><span>${isP?"P":(p.position||"")}</span><span>${bt}</span><span class="stat">${stat}</span></div>`+
+    (from?`<img class="from" src="${LOGO(from)}" title="from ${ABBR[from]||""}">`:"");
+  el.addEventListener("dragstart",e=>{el.classList.add("dragging");e.dataTransfer.effectAllowed="move";window._drag=el;});
+  el.addEventListener("dragend",()=>{el.classList.remove("dragging");document.querySelectorAll(".drop").forEach(x=>x.classList.remove("drop"));count();});
+  el.addEventListener("mouseenter",()=>el.classList.add("lift"));el.addEventListener("mouseleave",()=>el.classList.remove("lift"));
+  return el;
+}
+function zone(el,onDrop){
+  el.addEventListener("dragover",e=>{e.preventDefault();el.classList.add("drop");});
+  el.addEventListener("dragleave",()=>el.classList.remove("drop"));
+  el.addEventListener("drop",e=>{e.preventDefault();el.classList.remove("drop");const c=window._drag;if(!c)return;
+    const before=[...el.querySelectorAll(".card")].find(x=>e.clientY<x.getBoundingClientRect().top+x.offsetHeight/2&&x!==c);
+    before?el.insertBefore(c,before):el.appendChild(c);onDrop&&onDrop(c);});
+}
+function build(){
+  const t=D.tor;
+  document.getElementById("board").style.setProperty("--logo",`url(${LOGO(141)})`);
+  tlogo.src=LOGO(141);plogo.src=LOGO(136);lg1.src=LOGO(141);lg2.src=LOGO(136);
+  teams.innerHTML=TEAMS.map(id=>`<img src="${LOGO(id)}" class="${id===141?"on":""}">`).join("");
+  depth.innerHTML="";const cols={};
+  POS.forEach(p=>{const c=document.createElement("div");c.className="col";c.innerHTML=`<h3>${p}</h3>`;depth.appendChild(c);cols[p]=c;zone(c);});
+  const norm=p=>({LF:"LF",CF:"CF",RF:"RF",OF:"CF",IF:"2B",DH:"DH",TWP:"DH"}[p]||p);
+  t.lineup.forEach(p=>cols[norm(p.position)]?.appendChild(card(p,{start:true})));
+  [...t.bench,...t.depth.filter(p=>p.position!=="P"&&!/^D\d/.test(p.status_code||""))].forEach(p=>(cols[norm(p.position)]||cols.DH).appendChild(card(p)));
+  rot.innerHTML="";pen.innerHTML="";pdepth.innerHTML="";il.innerHTML="";
+  t.rotation.forEach((p,i)=>rot.appendChild(card({...p,position:"P"},{start:true})));
+  t.bullpen.forEach(p=>pen.appendChild(card({...p,position:"P"})));
+  t.depth.filter(p=>/^D\d/.test(p.status_code||"")).forEach(p=>il.appendChild(card(p)));
+  t.depth.filter(p=>p.position==="P"&&!/^D\d/.test(p.status_code||"")).forEach(p=>pdepth.appendChild(card(p)));
+  [rot,pen,pdepth,il].forEach(z=>zone(z));
+  const pos=["ALL","P","C","1B","2B","3B","SS","OF","DH"];
+  fachips.innerHTML=pos.map((p,i)=>`<span class="${i?"":"on"}">${p}</span>`).join("");
+  falist.innerHTML="";D.fa.slice(0,40).forEach(p=>falist.appendChild(card(p,{from:p.ex_id})));zone(falist);
+  const s=D.sea;plist.innerHTML="";[...s.lineup,...s.rotation,...s.bullpen,...s.bench].forEach(p=>plist.appendChild(card({...p,position:p.position||"P"},{from:136})));
+  zone(plist,c=>{if(!outgoing.includes(c.querySelector(".nm").textContent))outgoing.push(c.querySelector(".nm").textContent);out.textContent=outgoing.join(", ");});
+  count();
+}
+function count(){
+  const onBoard=[...document.querySelectorAll("#depth .card,#rot .card,#pen .card")];
+  const all40=[...document.querySelectorAll("#board .card")];
+  c26.textContent=document.querySelectorAll("#depth .card.start,#depth .col .card").length>0?Math.min(onBoard.length,99):0;
+  c26.textContent=document.querySelectorAll(".col .card.start").length+document.querySelectorAll("#rot .card,#pen .card").length+4;
+  c40.textContent=all40.length;cp.textContent=document.querySelectorAll("#rot .card,#pen .card").length;
+  c40.parentElement.classList.toggle("over",all40.length>40);
+  nrot.textContent=rot.children.length+" / 5";npen.textContent=pen.children.length+" / 8";
+  npd.textContent=pdepth.children.length;nil.textContent=il.children.length;
+  const inc=[...document.querySelectorAll("#board .card .from")].map(i=>i.closest(".card").querySelector(".nm").textContent);
+  document.getElementById("in").textContent=inc.length?inc.join(", "):"-";
+}
+function reset(){incoming=[];outgoing=[];out.textContent="-";build();}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tabs button,.pane").forEach(x=>x.classList.remove("on"));b.classList.add("on");document.getElementById("p-"+b.dataset.p).classList.add("on");});
+build();
+</script>
+</body>
+</html>
