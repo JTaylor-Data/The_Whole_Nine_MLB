@@ -3,6 +3,11 @@
 const RB_SPOTS = { CF:[50,19], LF:[24,34], RF:[76,34], SS:[37,52], "2B":[63,52], "3B":[22,66], "1B":[78,66], C:[50,93], DH:[86,90] };
 const RB_LANES = ["rotation", "bullpen", "bench", "depth", "il"];
 const RB_STAFF = ["rotation", "bullpen", "bench"];
+// Primary club colours, used to tint the field.
+const RB_COLORS = { 108:"#BA0021", 109:"#A71930", 110:"#DF4601", 111:"#BD3039", 112:"#0E3386", 113:"#C6011F", 114:"#00385D",
+  115:"#33006F", 116:"#0C2340", 117:"#EB6E1F", 118:"#004687", 119:"#005A9C", 120:"#AB0003", 121:"#FF5910", 133:"#003831",
+  134:"#FDB827", 135:"#2F241D", 136:"#005C5C", 137:"#FD5A1E", 138:"#C41E3A", 139:"#092C5C", 140:"#003278", 141:"#134A8E",
+  142:"#002B5C", 143:"#E81828", 144:"#CE1141", 145:"#27251F", 146:"#00A3E0", 147:"#0C2340", 158:"#12284B" };
 const rbLogo = (id) => `https://www.mlbstatic.com/team-logos/${id}.svg`;
 const rbKey = (id) => `rosterBoard:${id}`;
 const $ = (id) => document.getElementById(id);
@@ -43,7 +48,7 @@ function rbCard(p) {
   let from = "";
   if (p.fa && p.from_team) from = `<span class="from"><small>formerly</small><img src="${rbLogo(p.from_team)}" alt=""></span>`;
   else if (p.from_team && p.from_team !== rb.teamId) from = `<span class="from"><img src="${rbLogo(p.from_team)}" alt=""></span>`;
-  el.innerHTML = `<div class="top"><div class="nm"></div>${from}</div><div class="meta"><span>${hand}</span>${bt ? `<span>${bt}</span>` : ""}${p.age != null ? `<span>${p.age}</span>` : ""}${pill}</div>`;
+  el.innerHTML = `<div class="top"><div class="nm"></div>${from}</div><div class="meta"><span>${hand}</span>${bt ? `<span>${bt}</span>` : ""}${p.age != null ? `<span>Age ${p.age}</span>` : ""}${pill}</div>`;
   el.querySelector(".nm").textContent = p.name;
   el.addEventListener("dragstart", (e) => {
     rb.drag = el; rb.src = el.parentElement; rb.srcNext = el.nextSibling;
@@ -139,7 +144,7 @@ function rbCounts() {
   const forty = active + n("#rb-depth .rb-card, #rb-il .rb-card");
   const pitchers = n("#rb-rotation .rb-card, #rb-bullpen .rb-card");
   const warn = (v, max) => v > max ? ` class="over"` : "";
-  $("rb-foot").innerHTML = `<span${warn(active, 26)}>${active} active</span> · <span${warn(forty, 40)}>${forty} on 40-man</span> · ${pitchers} pitchers`;
+  $("rb-foot").innerHTML = `<span${warn(active, 26)}><b>${active}</b> active</span> · <span${warn(forty, 40)}><b>${forty}</b> on 40-man</span> · <b>${pitchers}</b> pitchers`;
   $("rb-nrot").textContent = $("rb-rotation").children.length;
   $("rb-npen").textContent = $("rb-bullpen").children.length;
   $("rb-nbench").textContent = $("rb-bench").children.length;
@@ -187,6 +192,7 @@ async function rbLoadTeam(id) {
   try { rb.base = await getJSON(`/api/roster-board/teams/${id}`); } finally { setPageLoading(false); }
   $("rb-name").textContent = rb.base.name || "";
   $("rb-crest").src = rbLogo(id); $("rb-wm").src = rbLogo(id);
+  $("rb-field").style.setProperty("--team", RB_COLORS[id] || "#6b4423");
   // Where everyone started, for the "moved" highlight.
   rbRender(rbBaseState(rb.base));
   rb.orig = {};
