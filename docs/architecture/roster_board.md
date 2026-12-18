@@ -1,0 +1,30 @@
+# Roster board and player ages (branch `roster-board`)
+
+An offseason roster board page in the dashboard: field graphic with the
+lineup, rotation/bullpen/bench, 40-man depth and IL, plus free agent and
+trade panels with drag and drop. Edits stay in the visitor's browser.
+
+## Roster board
+- `api/routers/roster_board.py`: one router, reads existing tables
+  (current 40-man rows, players, pitcher roles, WAR, Stuff+, birth dates).
+  Results cached by `ttl_cache`.
+- `frontend/roster-board.html`, `frontend/js/roster-board.js`,
+  `frontend/css/roster-board.css`.
+- `roster_board_mockup/` holds the approved design reference.
+
+Unplug: delete the `roster_board` import and its `include_router` line in
+`api/main.py`, and the "Roster Board" line in `frontend/js/nav.js`.
+
+## Player ages (shared, independent of the roster board)
+- `pulls/daily/pull_birth_dates.py`: fills `player_birth_dates`. Only looks
+  up players with no birth date stored, so after the first run it is one or
+  two API calls. Runs as its own step in the nightly pull (`api/pull.py`).
+- `analytics/ages.py`: `ages_for(conn, ids)` returns `{player_id: age}`.
+  Returns nothing if the table doesn't exist yet, so pages just omit age.
+- Used by the player page header (`api/routers/players.py`, `player.js`)
+  and the roster board cards.
+- Table also listed in `schema.sql`.
+
+First run after merging (optional; the nightly run does it otherwise):
+
+    python pulls/daily/pull_birth_dates.py

@@ -12,6 +12,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
+from analytics.ages import ages_for
 from analytics.archetypes import ARCHETYPE_DESCRIPTIONS, classify_batter_archetype
 from analytics.boxscore import fetch_boxscore, pitcher_daily_stats, season_era
 from analytics.metrics import classify_pitcher_roles
@@ -689,6 +690,7 @@ def _build_player_steps(conn, player_id, role, split, season):
     # The last five games come from live box scores (five MLB API calls for a player nobody has opened
     # yet), so the page no longer waits for them: it renders at once and fills the card from
     # /player/{id}/last-5 (the top-performer highlight was already loaded that way).
+    base["age"] = ages_for(conn, [player_id]).get(player_id)
     base["last_5_games"] = []
     base["last_5_pending"] = True
     base["il_status"] = _il_status(conn, player_id)

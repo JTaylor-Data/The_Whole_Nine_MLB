@@ -159,12 +159,14 @@ function renderPlayerCard(data) {
 
   // Suppress generic "P" for pitchers — their role (SP/RP) already shows via handedness line
   const positionHtml = (data.position && data.role !== "pitcher") ? `<div class="player-card-position">${data.position}</div>` : "";
+  const ageHtml = data.age != null ? `<div class="player-card-position">Age ${data.age}</div>` : "";
   document.getElementById("player-card-mount").innerHTML = `
     <div class="card player-card">
       <div class="player-card-id">
         ${logo ? `<img src="${logo}" onerror="this.style.display='none'" />` : ""}
         <div class="player-card-name">${data.name}</div>
         ${positionHtml}
+        ${ageHtml}
         ${handednessHtml}
         ${ilHtml}
       </div>

@@ -26,7 +26,7 @@ function rbCard(p, start = false) {
   if (p.war != null) pill = `<span class="rb-pill"><i style="background:${rbGrad((p.war + 1) / 7 * 100, BLUE, GREY, RED)}"></i>${p.war.toFixed(1)} WAR</span>`;
   else if (p.stuff_plus != null) pill = `<span class="rb-pill"><i style="background:${rbGrad((p.stuff_plus - 80) / 40 * 100, RED, GREY, GREEN)}"></i>${p.stuff_plus} St+</span>`;
   const from = p.from_team && p.from_team !== rb.teamId ? `<img class="from" src="${rbLogo(p.from_team)}" alt="">` : "";
-  el.innerHTML = `<div class="nm"></div><div class="meta"><span>${p.position || ""}</span><span>${bt}</span>${pill}</div>${from}`;
+  el.innerHTML = `<div class="nm"></div><div class="meta"><span>${p.position || ""}</span><span>${bt}</span>${p.age != null ? `<span>${p.age}</span>` : ""}${pill}</div>${from}`;
   el.querySelector(".nm").textContent = p.name;
   el.addEventListener("dragstart", (e) => { rb.drag = el; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
   el.addEventListener("dragend", () => { el.classList.remove("dragging"); document.querySelectorAll(".rb-drop").forEach((z) => z.classList.remove("rb-drop")); rbAfterChange(); });

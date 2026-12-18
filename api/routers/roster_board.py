@@ -2,12 +2,14 @@
 
 Self-contained so the page can be unplugged: remove this router's
 include line in api/main.py and the nav link, and nothing else changes.
-Reads only tables the nightly pull already fills; no new tables or pulls.
+Reads only tables the nightly pull already fills (ages come from the shared
+analytics/ages.py).
 """
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from analytics.ages import ages_for
 from analytics.metrics import classify_pitcher_roles
 from api.cache import ttl_cache
 from api.db import get_conn
@@ -45,11 +47,11 @@ def _metrics(conn, season):
     return war, stuff, pa
 
 
-def _player(row, war, stuff):
+def _player(row, war, stuff, ages):
     pid = row["player_id"]
     w = war.get(pid)
     return {
-        "player_id": pid, "name": row["name"], "position": row["position"],
+        "player_id": pid, "name": row["name"], "position": row["position"], "age": ages.get(pid),
         "bats": row["bats"], "throws": row["throws"], "status_code": row["status_code"],
         "war": round(w, 1) if w is not None else None,
         "stuff_plus": round(stuff[pid]) if stuff.get(pid) is not None else None,
@@ -60,6 +62,7 @@ def _player(row, war, stuff):
 def _boards(conn):
     season = _season(conn)
     war, stuff, pa = _metrics(conn, season)
+    ages = ages_for(conn)
     roles = classify_pitcher_roles(conn, season)
     teams = {tid: {"team_id": tid, "name": name, "abbr": abbr}
              for tid, name, abbr in conn.execute("SELECT team_id, name, abbreviation FROM teams")}
@@ -91,11 +94,11 @@ def _boards(conn):
                 pick = next((r for r in hitters if r["position"] == "OF" and r["player_id"] not in used), None)
             if pick:
                 used.add(pick["player_id"])
-                lineup.append({**_player(pick, war, stuff), "slot": slot})
+                lineup.append({**_player(pick, war, stuff, ages), "slot": slot})
         dh = next((r for r in hitters if r["player_id"] not in used), None)
         if dh:
             used.add(dh["player_id"])
-            lineup.append({**_player(dh, war, stuff), "slot": "DH"})
+            lineup.append({**_player(dh, war, stuff, ages), "slot": "DH"})
         rest_hitters = [r for r in hitters if r["player_id"] not in used]
 
         sp = sorted(pitchers, key=lambda r: -starts(r))
@@ -106,11 +109,11 @@ def _boards(conn):
         out[tid] = {
             **teams.get(tid, {"team_id": tid}),
             "lineup": lineup,
-            "rotation": [_player(r, war, stuff) for r in rotation],
-            "bullpen": [_player(r, war, stuff) for r in bullpen],
-            "bench": [_player(r, war, stuff) for r in rest_hitters[:BENCH]],
-            "depth": [_player(r, war, stuff) for r in rest_hitters[BENCH:] + rp[BULLPEN:]],
-            "il": [_player(r, war, stuff) for r in il],
+            "rotation": [_player(r, war, stuff, ages) for r in rotation],
+            "bullpen": [_player(r, war, stuff, ages) for r in bullpen],
+            "bench": [_player(r, war, stuff, ages) for r in rest_hitters[:BENCH]],
+            "depth": [_player(r, war, stuff, ages) for r in rest_hitters[BENCH:] + rp[BULLPEN:]],
+            "il": [_player(r, war, stuff, ages) for r in il],
         }
 
     # Free agents: played this season, on no current 40-man. ex-team = last team in players.
@@ -123,7 +126,7 @@ def _boards(conn):
     for r in fa_rows:
         pid = r["player_id"]
         if pid in active and pid not in on_40 and (pa.get(pid, 0) >= 100 or games(r) >= 15):
-            free_agents.append({**_player(r, war, stuff), "ex_team_id": r["ex_team_id"]})
+            free_agents.append({**_player(r, war, stuff, ages), "ex_team_id": r["ex_team_id"]})
     free_agents.sort(key=lambda p: -(p["war"] or 0))
     return {"season": season, "teams": out, "free_agents": free_agents}
 

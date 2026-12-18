@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS players (
     active_flag INTEGER DEFAULT 1
 );
 
+-- Birth dates for ages (pulls/daily/pull_birth_dates.py, read via analytics/ages.py).
+CREATE TABLE IF NOT EXISTS player_birth_dates (
+    player_id  INTEGER PRIMARY KEY,
+    birth_date TEXT NOT NULL
+);
+
 -- One row per game. Populated in a later session (schedule/boxscore ingestion).
 CREATE TABLE IF NOT EXISTS games (
     game_id     INTEGER PRIMARY KEY,   -- MLBAM game_pk
