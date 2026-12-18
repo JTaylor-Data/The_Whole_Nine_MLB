@@ -140,34 +140,22 @@ function renderPlayerCard(data) {
     stuffHtml = buildPlusPlaquesAlt(data, plusBadgeAlt);
   }
 
-  let handednessHtml = "";
-  if (data.role === "batter" && data.bats) {
-    // Two-line "BATS/THROWS" + "R/R" for batters (a fielder's throwing hand
-    // is real, distinct info a single "Bats R" line dropped entirely) -
-    // pitchers keep their existing single "RHP"/"LHP" line, unambiguous
-    // on its own.
-    handednessHtml = `
-      <div class="player-card-handedness player-card-handedness-stacked">
-        <div class="handedness-label">BATS/THROWS</div>
-        <div class="handedness-value">${data.bats}/${data.throws || "-"}</div>
-      </div>
-    `;
-  } else if (data.handedness) {
-    handednessHtml = `<div class="player-card-handedness">${data.handedness}</div>`;
-  }
+  // One plaque: position (or pitcher role), age, and handedness. Cells with no data are left out.
+  const isPitcher = data.role === "pitcher";
+  const cells = isPitcher
+    ? [["Role", data.handedness], ["Age", data.age], ["Throws", data.throws]]
+    : [["Pos", data.position], ["Age", data.age], ["B/T", data.bats ? `${data.bats}/${data.throws || "-"}` : null]];
+  const plaqueCells = cells.filter(([, v]) => v != null && v !== "")
+    .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join("");
+  const plaqueHtml = plaqueCells ? `<div class="player-card-plaque">${plaqueCells}</div>` : "";
   const ilHtml = buildIlBadge(data.il_status);
 
-  // Suppress generic "P" for pitchers — their role (SP/RP) already shows via handedness line
-  const positionHtml = (data.position && data.role !== "pitcher") ? `<div class="player-card-position">${data.position}</div>` : "";
-  const ageHtml = data.age != null ? `<div class="player-card-position">Age ${data.age}</div>` : "";
   document.getElementById("player-card-mount").innerHTML = `
     <div class="card player-card">
       <div class="player-card-id">
         ${logo ? `<img src="${logo}" onerror="this.style.display='none'" />` : ""}
         <div class="player-card-name">${data.name}</div>
-        ${positionHtml}
-        ${ageHtml}
-        ${handednessHtml}
+        ${plaqueHtml}
         ${ilHtml}
       </div>
       <div class="player-card-stats">${statBlocks}</div>

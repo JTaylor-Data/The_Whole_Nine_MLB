@@ -701,6 +701,7 @@ def _build_player_steps(conn, player_id, role, split, season):
         # the games-started lookup below already needs.
         pitcher_roles = _pitcher_roles(conn, season)
         base["handedness"] = pitcher_roles.loc[player_id, "role"] if player_id in pitcher_roles.index else None
+        base["throws"] = throws
     else:
         base["handedness"] = f"Bats {bats}" if bats else None
         base["bats"], base["throws"] = bats, throws
