@@ -41,6 +41,7 @@ from api.routers import (
     prospects, similar_players, splits, standings, stuff_model_report, team_card, top_performers,
     trends, tunneling_report, tunneling_3d, probable_pitchers, news,
 )
+from api.routers import roster_board  # roster board page - remove with its include_router line to unplug
 from api.warmup import warm_cache_background
 from config.season_phase import SEASON_PHASE
 from config.model_policy import CURRENT_SEASON
@@ -190,6 +191,7 @@ app.include_router(probable_pitchers.router)
 app.include_router(news.router)
 app.include_router(trends.router)
 app.include_router(career.router)
+app.include_router(roster_board.router)  # roster board page - unplug here
 
 
 # Report-only for now: several pages still have inline <script> blocks and

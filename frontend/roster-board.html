@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Roster Board - The Whole Nine</title>
+  <link rel="stylesheet" href="css/theme.css?v=55" />
+  <link rel="stylesheet" href="css/roster-board.css?v=1" />
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="loading-bar" id="page-loading"><div class="loading-bar-fill"></div></div>
+  <div class="rb-wrap">
+    <main id="rb-main">
+      <div class="rb-teams" id="rb-teams"></div>
+      <div class="rb-head">
+        <img class="crest" id="rb-crest" alt="">
+        <div><h1 id="rb-name">&nbsp;</h1><div class="sub">Offseason board · drag players anywhere · changes stay in this browser</div></div>
+        <div class="rb-counts">
+          <div class="rb-count"><b id="rb-c26">-</b><span>Active / 26</span></div>
+          <div class="rb-count"><b id="rb-c40">-</b><span>40-Man</span></div>
+          <div class="rb-count"><b id="rb-cp">-</b><span>Pitchers</span></div>
+        </div>
+        <button class="rb-reset" id="rb-reset">↺ Reset</button>
+      </div>
+
+      <div class="rb-board">
+        <div class="rb-field" id="rb-field">
+          <svg viewBox="0 0 1000 800" preserveAspectRatio="none" aria-hidden="true">
+            <defs><pattern id="rb-mow" width="80" height="80" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="40" height="80" fill="#2d6a4f" opacity=".05"/></pattern></defs>
+            <path d="M500 770 L40 310 Q500 -120 960 310 Z" fill="#dfe8dc"/>
+            <path d="M500 770 L40 310 Q500 -120 960 310 Z" fill="url(#rb-mow)"/>
+            <path d="M500 770 L40 310 Q500 -120 960 310 Z" fill="none" stroke="#a87a48" stroke-width="5" opacity=".55"/>
+            <path d="M500 740 L300 540 Q500 340 700 540 Z" fill="#f0e2c8"/>
+            <path d="M500 700 L400 600 L500 500 L600 600 Z" fill="#dfe8dc" stroke="#fff" stroke-width="4"/>
+            <circle cx="500" cy="610" r="22" fill="#f0e2c8"/>
+            <g fill="#fff"><rect x="490" y="690" width="20" height="20" transform="rotate(45 500 700)"/><rect x="592" y="592" width="16" height="16" transform="rotate(45 600 600)"/><rect x="492" y="492" width="16" height="16" transform="rotate(45 500 500)"/><rect x="392" y="592" width="16" height="16" transform="rotate(45 400 600)"/></g>
+            <path d="M500 770 L40 310 M500 770 L960 310" stroke="#fff" stroke-width="3" opacity=".9"/>
+          </svg>
+          <img class="wm" id="rb-wm" alt="">
+        </div>
+        <aside class="rb-staff">
+          <div class="rb-grp"><h2>Rotation <span id="rb-nrot"></span></h2><div class="rb-lane rot" id="rb-rotation"></div></div>
+          <div class="rb-grp"><h2>Bullpen <span id="rb-npen"></span></h2><div class="rb-lane" id="rb-bullpen"></div></div>
+          <div class="rb-grp"><h2>Bench <span id="rb-nbench"></span></h2><div class="rb-lane" id="rb-bench"></div></div>
+        </aside>
+      </div>
+
+      <details class="rb-drawer" open>
+        <summary>40-man depth &amp; injured list <span id="rb-ndepth" class="muted"></span></summary>
+        <div class="rb-dgrid"><div class="rb-tray" id="rb-depth"></div><div class="rb-tray il" id="rb-il"></div></div>
+      </details>
+    </main>
+
+    <aside class="rb-rail">
+      <div class="rb-tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button></div>
+      <div class="rb-pane on" id="rb-p-fa">
+        <input class="rb-search" id="rb-search" placeholder="Search free agents…">
+        <div class="rb-chips" id="rb-chips"></div>
+        <div class="rb-lane" id="rb-fa" style="min-height:200px"></div>
+      </div>
+      <div class="rb-pane" id="rb-p-tr">
+        <div class="rb-partners" id="rb-partners"></div>
+        <div class="rb-partner"><img id="rb-plogo" alt=""><div><small>Trade partner</small><b id="rb-pname">&nbsp;</b></div></div>
+        <div class="rb-ledger"><div><h4>Outgoing</h4><span id="rb-out">-</span></div><div><h4>Incoming</h4><span id="rb-in">-</span></div></div>
+        <div class="rb-lane" id="rb-partner-list" style="min-height:200px"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="js/api.js?v=20"></script>
+  <script src="js/nav.js?v=119"></script>
+  <script src="js/roster-board.js?v=1"></script>
+</body>
+</html>

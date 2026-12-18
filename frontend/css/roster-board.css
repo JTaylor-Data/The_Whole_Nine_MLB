@@ -1,0 +1,73 @@
+/* Roster board page - uses theme.css tokens only. */
+.rb-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;padding:18px 24px 40px;max-width:1800px;margin:0 auto}
+
+.rb-teams{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+.rb-teams img{width:28px;height:28px;padding:3px;border-radius:7px;cursor:pointer;opacity:.45;transition:opacity .15s}
+.rb-teams img:hover{opacity:.9}
+.rb-teams img.on{opacity:1;background:var(--surface);box-shadow:var(--shadow)}
+
+.rb-head{display:flex;align-items:center;gap:16px;padding:4px 4px 14px;border-bottom:2px solid var(--bark-tint)}
+.rb-head .crest{width:60px;height:60px}
+.rb-head h1{margin:0;font-size:28px}
+.rb-head .sub{font-size:13px;color:var(--text-muted)}
+.rb-counts{display:flex;gap:24px;margin-left:auto;font-family:var(--font-data)}
+.rb-count b{display:block;font-size:28px;line-height:1;color:var(--bark-dark)}
+.rb-count span{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em}
+.rb-count.over b{color:#b45309}
+.rb-reset{margin-left:8px;background:var(--forest);color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:800;font-size:14px;cursor:pointer}
+.rb-reset:hover{background:var(--forest-dark)}
+
+.rb-board{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;margin-top:16px}
+.rb-field{position:relative;aspect-ratio:1.25/1;border-radius:16px;overflow:hidden;background:var(--surface-alt)}
+.rb-field svg{position:absolute;inset:0;width:100%;height:100%}
+.rb-field .wm{position:absolute;left:50%;top:36%;width:16%;transform:translate(-50%,-50%);opacity:.18;filter:grayscale(.4);pointer-events:none}
+.rb-spot{position:absolute;width:17%;min-width:150px;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:12px;transition:background .15s}
+.rb-spot .pos{font-family:var(--font-data);font-weight:700;font-size:13px;color:var(--bark-dark);letter-spacing:.06em;text-align:center;opacity:.8}
+
+.rb-staff{display:flex;flex-direction:column;gap:14px}
+.rb-grp h2{margin:0 0 6px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--bark);font-weight:800;display:flex;justify-content:space-between}
+.rb-grp h2 span{font-family:var(--font-data);color:var(--text-muted);letter-spacing:.02em}
+.rb-lane{display:flex;flex-direction:column;gap:5px;min-height:40px;border-radius:10px;padding:3px;transition:background .15s}
+.rb-lane.rot{counter-reset:rot}
+.rb-lane.rot .rb-card{padding-left:34px}
+.rb-lane.rot .rb-card::before{counter-increment:rot;content:counter(rot);position:absolute;left:11px;top:50%;transform:translateY(-50%);font-family:var(--font-data);font-size:18px;font-weight:700;color:var(--bark-light)}
+
+.rb-drawer{margin-top:18px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 16px}
+.rb-drawer summary{cursor:pointer;list-style:none;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--bark);font-weight:800}
+.rb-drawer summary::before{content:"▸ "}.rb-drawer[open] summary::before{content:"▾ "}
+.rb-dgrid{display:grid;grid-template-columns:3fr 1fr;gap:18px;margin-top:10px}
+.rb-tray{display:flex;flex-wrap:wrap;gap:5px;min-height:44px;border-radius:10px;padding:3px;align-content:flex-start}
+.rb-tray .rb-card{width:165px}
+.rb-tray.il .rb-card{opacity:.5}
+
+.rb-card{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:7px 9px 6px;cursor:grab;user-select:none;transition:box-shadow .14s ease,transform .14s ease}
+.rb-card.start{box-shadow:0 1px 3px rgba(63,39,18,.12)}
+.rb-card .nm{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:20px}
+.rb-card .meta{display:flex;align-items:center;gap:6px;margin-top:2px;font-family:var(--font-data);font-size:11.5px;color:var(--text-muted)}
+.rb-pill{margin-left:auto;font-family:var(--font-data);font-weight:700;font-size:11px;padding:1px 6px;border-radius:999px;background:var(--bark-tint);color:var(--bark-dark);white-space:nowrap}
+.rb-pill i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.rb-card .from{position:absolute;right:6px;top:6px;width:16px;height:16px}
+.rb-card:hover{transform:translateY(-1px);box-shadow:0 5px 12px rgba(63,39,18,.14)}
+.rb-card.dragging{opacity:.3}
+.rb-drop{background:rgba(168,122,72,.12);outline:1.5px dashed var(--bark-light);outline-offset:-1px}
+
+.rb-rail{display:flex;flex-direction:column;max-height:calc(100vh - 90px);position:sticky;top:14px}
+.rb-tabs{display:flex;gap:4px;margin-bottom:10px;background:var(--surface-alt);border-radius:999px;padding:3px}
+.rb-tabs button{flex:1;background:transparent;border:0;border-radius:999px;padding:8px 0;font-weight:700;color:var(--text-muted);cursor:pointer;font-size:13px}
+.rb-tabs button.on{background:var(--surface);color:var(--forest-dark);box-shadow:0 1px 2px rgba(63,39,18,.12)}
+.rb-pane{overflow-y:auto;display:none;flex-direction:column;gap:5px;padding:2px}
+.rb-pane.on{display:flex}
+.rb-search{border:0;border-bottom:2px solid var(--border);padding:8px 2px;font-size:14px;background:transparent;margin-bottom:6px;outline:none}
+.rb-chips{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
+.rb-chips span{font-family:var(--font-data);font-size:12px;border-radius:999px;padding:3px 9px;cursor:pointer;color:var(--text-muted)}
+.rb-chips span.on{background:var(--bark-tint);color:var(--bark-dark);font-weight:700}
+.rb-partners{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:8px}
+.rb-partners img{width:24px;height:24px;padding:2px;border-radius:6px;cursor:pointer;opacity:.4}
+.rb-partners img.on{opacity:1;background:var(--surface)}
+.rb-partner{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:2px solid var(--bark-tint);margin-bottom:8px}
+.rb-partner img{width:38px;height:38px}
+.rb-partner small{display:block;color:var(--text-muted);font-size:11px;text-transform:uppercase;letter-spacing:.1em}
+.rb-partner b{color:var(--forest-dark)}
+.rb-ledger{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px;margin-bottom:10px}
+.rb-ledger div{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px}
+.rb-ledger h4{margin:0 0 3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--bark)}

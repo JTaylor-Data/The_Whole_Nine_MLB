@@ -40,6 +40,7 @@ const NAV_LINKS = [
   { href: "top-performers.html", label: "Top Performers" },
   { href: "playoffs-bracket.html", label: "Playoffs", group: PLAYOFFS_GROUP },
   { href: "prospects.html", label: "Prospects" },
+  { href: "roster-board.html", label: "Roster Board" }, // unplug: delete this line
   { href: "about.html", label: "About", group: MODELS_GROUP },
 ];
 
