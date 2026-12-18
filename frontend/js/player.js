@@ -143,7 +143,7 @@ function renderPlayerCard(data) {
   // One plaque: position (or pitcher role), age, and handedness. Cells with no data are left out.
   const isPitcher = data.role === "pitcher";
   const cells = isPitcher
-    ? [["Role", data.handedness], ["Age", data.age], ["Throws", data.throws]]
+    ? [["Pos", data.handedness], ["Age", data.age], ["Throws", data.throws]]
     : [["Pos", data.position], ["Age", data.age], ["B/T", data.bats ? `${data.bats}/${data.throws || "-"}` : null]];
   const plaqueCells = cells.filter(([, v]) => v != null && v !== "")
     .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join("");

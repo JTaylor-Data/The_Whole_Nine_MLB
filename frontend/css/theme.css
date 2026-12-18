@@ -1068,8 +1068,8 @@ tr.roster-highlight td.team-cell { color: var(--forest-dark); font-weight: 800; 
 tr.roster-highlight { background: var(--bark-tint); }
 
 /* Player header plaque: position/role, age, handedness in one box */
-.player-card-plaque{display:flex;align-items:stretch;background:var(--bark-tint);border:1px solid var(--bark-light);border-radius:8px;flex-shrink:0}
-.player-card-plaque>div{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 12px;line-height:1.15}
-.player-card-plaque>div+div{border-left:1px solid rgba(168,122,72,.45)}
-.player-card-plaque small{font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--text-muted);text-transform:uppercase}
-.player-card-plaque b{font-family:var(--font-data);font-size:15px;color:var(--forest-dark)}
+.player-card-plaque{display:flex;align-items:stretch;background:#f8f0e1;border:1px solid var(--border);border-radius:8px;flex-shrink:0}
+.player-card-plaque>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:46px;padding:3px 14px}
+.player-card-plaque>div+div{border-left:1px solid rgba(168,122,72,.4)}
+.player-card-plaque small{font-size:10.5px;color:var(--text-muted);white-space:nowrap}
+.player-card-plaque b{font-size:15px;font-weight:600;color:var(--text);white-space:nowrap;line-height:1.15}
