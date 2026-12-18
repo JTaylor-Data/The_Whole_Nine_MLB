@@ -1,38 +1,71 @@
 // Roster board - offseason whiteboard. Data from /api/roster-board/*;
 // every edit is kept in localStorage per team until Reset.
-const RB_TEAMS = [108,109,110,111,112,113,114,115,116,117,118,119,120,121,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,158];
-const RB_SPOTS = { CF:[50,14], LF:[20,30], RF:[80,30], SS:[37,52], "2B":[63,52], "3B":[22,66], "1B":[78,66], C:[50,93], DH:[86,90] };
+const RB_SPOTS = { CF:[50,19], LF:[24,34], RF:[76,34], SS:[37,52], "2B":[63,52], "3B":[22,66], "1B":[78,66], C:[50,93], DH:[86,90] };
 const RB_LANES = ["rotation", "bullpen", "bench", "depth", "il"];
+const RB_STAFF = ["rotation", "bullpen", "bench"];
 const rbLogo = (id) => `https://www.mlbstatic.com/team-logos/${id}.svg`;
 const rbKey = (id) => `rosterBoard:${id}`;
 const $ = (id) => document.getElementById(id);
 
-const rb = { teamId: Number(new URLSearchParams(location.search).get("team")) || 141, partnerId: null, base: null, freeAgents: [], faPos: "All", drag: null };
+const rb = { teamId: Number(new URLSearchParams(location.search).get("team")) || 141, partnerId: null, base: null,
+  orig: {}, teams: [], freeAgents: [], faPos: "All", drag: null, src: null, srcNext: null, menuPlayer: null };
 
 function rbMix(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); }
 function rbGrad(pct, lo, mid, hi) {
   pct = Math.max(0, Math.min(100, pct));
-  return `rgb(${pct <= 50 ? rbMix(lo, mid, pct / 50) : rbMix(mid, hi, (pct - 50) / 50)})`;
+  return pct <= 50 ? rbMix(lo, mid, pct / 50) : rbMix(mid, hi, (pct - 50) / 50);
 }
-const BLUE = [37,99,235], GREY = [156,163,175], RED = [220,38,38], GREEN = [22,163,74];
+const BLUE = [37,99,235], GREY = [156,163,175], RED = [220,38,38];
+const rbShort = (name) => { const i = name.indexOf(" "); return i > 0 ? `${name[0]}. ${name.slice(i + 1)}` : name; };
 
-function rbCard(p, start = false) {
+// Names that don't fit their card switch to "V. Guerrero Jr." form. Checked after every render, move, tab
+// switch and window resize, and by a ResizeObserver for anything else that changes a card's width.
+function rbFitName(card) {
+  if (!card.clientWidth) return;
+  const nm = card.querySelector(".nm"), full = rbPlayer(card).name;
+  nm.textContent = full;
+  if (nm.scrollWidth > nm.clientWidth) nm.textContent = rbShort(full);
+}
+const rbFitAll = () => document.querySelectorAll(".rb-card").forEach(rbFitName);
+const rbFit = new ResizeObserver((entries) => entries.forEach(({ target }) => rbFitName(target)));
+
+function rbCard(p) {
   const el = document.createElement("div");
-  el.className = "rb-card" + (start ? " start" : "");
+  el.className = "rb-card";
   el.draggable = true;
   el.dataset.player = JSON.stringify(p);
-  const bt = [p.bats, p.throws].filter(Boolean).join("/");
+  const pitcher = p.position === "P";
+  const hand = pitcher ? (p.throws ? `${p.throws}HP` : "P") : p.position || "";
+  const bt = pitcher ? "" : [p.bats, p.throws].filter(Boolean).join("/");
   let pill = "";
-  if (p.war != null) pill = `<span class="rb-pill"><i style="background:${rbGrad((p.war + 1) / 7 * 100, BLUE, GREY, RED)}"></i>${p.war.toFixed(1)} WAR</span>`;
-  else if (p.stuff_plus != null) pill = `<span class="rb-pill"><i style="background:${rbGrad((p.stuff_plus - 80) / 40 * 100, RED, GREY, GREEN)}"></i>${p.stuff_plus} St+</span>`;
-  const from = p.from_team && p.from_team !== rb.teamId ? `<img class="from" src="${rbLogo(p.from_team)}" alt="">` : "";
-  el.innerHTML = `<div class="nm"></div><div class="meta"><span>${p.position || ""}</span><span>${bt}</span>${p.age != null ? `<span>${p.age}</span>` : ""}${pill}</div>${from}`;
+  if (p.war != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.war + 1) / 7 * 100, BLUE, GREY, RED)},.26)">${p.war.toFixed(1)} WAR</span>`;
+  else if (p.stuff_plus != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.stuff_plus - 80) / 40 * 100, BLUE, GREY, RED)},.26)">${p.stuff_plus} St+</span>`;
+  let from = "";
+  if (p.fa && p.from_team) from = `<span class="from"><small>formerly</small><img src="${rbLogo(p.from_team)}" alt=""></span>`;
+  else if (p.from_team && p.from_team !== rb.teamId) from = `<span class="from"><img src="${rbLogo(p.from_team)}" alt=""></span>`;
+  el.innerHTML = `<div class="top"><div class="nm"></div>${from}</div><div class="meta"><span>${hand}</span>${bt ? `<span>${bt}</span>` : ""}${p.age != null ? `<span>${p.age}</span>` : ""}${pill}</div>`;
   el.querySelector(".nm").textContent = p.name;
-  el.addEventListener("dragstart", (e) => { rb.drag = el; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
-  el.addEventListener("dragend", () => { el.classList.remove("dragging"); document.querySelectorAll(".rb-drop").forEach((z) => z.classList.remove("rb-drop")); rbAfterChange(); });
+  el.addEventListener("dragstart", (e) => {
+    rb.drag = el; rb.src = el.parentElement; rb.srcNext = el.nextSibling;
+    el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
+  });
+  el.addEventListener("dragend", () => {
+    el.classList.remove("dragging"); rb.drag = null;
+    document.querySelectorAll(".rb-drop").forEach((z) => z.classList.remove("rb-drop"));
+    rbAfterChange();
+  });
+  rbFit.observe(el);
   return el;
 }
 const rbPlayer = (el) => JSON.parse(el.dataset.player);
+const rbInMain = (el) => $("rb-main").contains(el) && !$("rb-fa").contains(el) && !$("rb-partner-list").contains(el);
+
+// Puts `other` where the dragged card came from (a swap), when that was on this team's board; otherwise to `fallback`.
+function rbSendBack(other, fallback) {
+  if (rb.src && rbInMain(rb.src) && !rb.src.classList.contains("rb-spot")) rb.src.insertBefore(other, rb.srcNext && rb.srcNext.parentElement === rb.src ? rb.srcNext : null);
+  else if (rb.src && rb.src.classList.contains("rb-spot")) rb.src.appendChild(other);
+  else if (fallback) fallback.appendChild(other);
+}
 
 function rbZone(el, onDrop) {
   el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("rb-drop"); });
@@ -40,16 +73,22 @@ function rbZone(el, onDrop) {
   el.addEventListener("drop", (e) => {
     e.preventDefault(); el.classList.remove("rb-drop");
     const c = rb.drag; if (!c) return;
+    if (onDrop) return onDrop(el, c, e);
+    const onto = e.target.closest(".rb-card");
+    // Dropped onto a staff player from somewhere else on the board: the two trade places.
+    if (onto && onto !== c && el.parentElement.classList.contains("rb-staff") && rb.src !== el && rbInMain(rb.src)) {
+      el.insertBefore(c, onto); rbSendBack(onto); return;
+    }
     const before = [...el.querySelectorAll(".rb-card")].find((x) => x !== c && e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2);
     before ? el.insertBefore(c, before) : el.appendChild(c);
-    if (onDrop) onDrop(el, c);
   });
 }
 
-// A field spot holds one starter; whoever was there moves to the bench.
+// A field spot holds one starter; whoever was there swaps to where the new one came from (or the bench).
 function rbSpotDrop(spot, c) {
-  spot.querySelectorAll(".rb-card").forEach((x) => { if (x !== c) $("rb-bench").appendChild(x); x.classList.remove("start"); });
-  c.classList.add("start");
+  const old = [...spot.querySelectorAll(".rb-card")].find((x) => x !== c);
+  spot.appendChild(c);
+  if (old) rbSendBack(old, $("rb-bench"));
 }
 
 // ---- state <-> DOM ----
@@ -66,6 +105,7 @@ function rbReadState() {
   RB_LANES.forEach((k) => { state[k] = [...$("rb-" + k).children].map(rbPlayer); });
   return state;
 }
+const rbWhere = (c) => { const s = c.closest(".rb-spot"); return s ? "spot:" + s.dataset.pos : c.parentElement.id; };
 function rbRender(state) {
   const field = $("rb-field");
   field.querySelectorAll(".rb-spot").forEach((s) => s.remove());
@@ -73,44 +113,52 @@ function rbRender(state) {
     const s = document.createElement("div");
     s.className = "rb-spot"; s.dataset.pos = pos; s.style.left = x + "%"; s.style.top = y + "%";
     s.innerHTML = `<div class="pos">${pos}</div>`;
-    if (state.spots[pos]) s.appendChild(rbCard(state.spots[pos], true));
+    if (state.spots[pos]) s.appendChild(rbCard(state.spots[pos]));
     field.appendChild(s); rbZone(s, rbSpotDrop);
   }
   RB_LANES.forEach((k) => {
     const lane = $("rb-" + k); lane.innerHTML = "";
-    state[k].forEach((p) => lane.appendChild(rbCard(p, k === "rotation")));
+    state[k].forEach((p) => lane.appendChild(rbCard(p)));
   });
 }
 function rbAfterChange() {
   localStorage.setItem(rbKey(rb.teamId), JSON.stringify(rbReadState()));
-  rbCounts();
+  rbCounts(); rbMarkMoved(); rbFitAll();
+}
+// Slight highlight on anyone not where they started: moved within the board, or arrived from elsewhere.
+function rbMarkMoved() {
+  document.querySelectorAll("#rb-main .rb-card").forEach((c) => {
+    const p = rbPlayer(c), where = rbWhere(c);
+    const moved = rbInMain(c) ? (p.from_team !== rb.teamId || p.fa || rb.orig[p.player_id] !== where) : p.from_team === rb.teamId;
+    c.classList.toggle("moved", moved);
+  });
 }
 function rbCounts() {
   const n = (sel) => document.querySelectorAll(sel).length;
-  const active = n(".rb-spot .rb-card") + n("#rb-rotation .rb-card, #rb-bullpen .rb-card, #rb-bench .rb-card");
-  const forty = n("#rb-main .rb-card");
-  $("rb-c26").textContent = active; $("rb-c40").textContent = forty;
-  $("rb-cp").textContent = n("#rb-rotation .rb-card, #rb-bullpen .rb-card");
-  $("rb-c26").parentElement.classList.toggle("over", active > 26);
-  $("rb-c40").parentElement.classList.toggle("over", forty > 40);
-  $("rb-nrot").textContent = `${$("rb-rotation").children.length} / 5`;
-  $("rb-npen").textContent = `${$("rb-bullpen").children.length} / 8`;
-  $("rb-nbench").textContent = `${$("rb-bench").children.length} / 4`;
-  $("rb-ndepth").textContent = `· ${$("rb-depth").children.length} depth · ${$("rb-il").children.length} IL`;
+  const active = n(".rb-spot .rb-card, #rb-rotation .rb-card, #rb-bullpen .rb-card, #rb-bench .rb-card");
+  const forty = active + n("#rb-depth .rb-card, #rb-il .rb-card");
+  const pitchers = n("#rb-rotation .rb-card, #rb-bullpen .rb-card");
+  const warn = (v, max) => v > max ? ` class="over"` : "";
+  $("rb-foot").innerHTML = `<span${warn(active, 26)}>${active} active</span> · <span${warn(forty, 40)}>${forty} on 40-man</span> · ${pitchers} pitchers`;
+  $("rb-nrot").textContent = $("rb-rotation").children.length;
+  $("rb-npen").textContent = $("rb-bullpen").children.length;
+  $("rb-nbench").textContent = $("rb-bench").children.length;
+  $("rb-ndepth").textContent = `· ${$("rb-depth").children.length} depth · ${$("rb-il").children.length} injured`;
   const names = (els) => els.map((c) => rbPlayer(c).name).join(", ") || "-";
-  $("rb-in").textContent = names([...document.querySelectorAll("#rb-main .rb-card")].filter((c) => rbPlayer(c).from_team !== rb.teamId));
+  $("rb-in").textContent = names([...document.querySelectorAll("#rb-main .rb-card")].filter((c) => rbInMain(c) && rbPlayer(c).from_team !== rb.teamId && !rbPlayer(c).fa));
   $("rb-out").textContent = names([...$("rb-partner-list").children].filter((c) => rbPlayer(c).from_team === rb.teamId));
 }
 
 // ---- rail ----
 function rbRenderFreeAgents() {
   const q = $("rb-search").value.trim().toLowerCase();
-  const onBoard = new Set([...document.querySelectorAll("#rb-main .rb-card")].map((c) => rbPlayer(c).player_id));
+  const onBoard = new Set([...document.querySelectorAll("#rb-main .rb-card")].filter(rbInMain).map((c) => rbPlayer(c).player_id));
   const pos = rb.faPos;
   const match = (p) => pos === "All" || (pos === "OF" ? ["LF", "CF", "RF", "OF"].includes(p.position) : p.position === pos);
   const list = $("rb-fa"); list.innerHTML = "";
   rb.freeAgents.filter((p) => !onBoard.has(p.player_id) && match(p) && (!q || p.name.toLowerCase().includes(q)))
-    .slice(0, 80).forEach((p) => list.appendChild(rbCard({ ...p, from_team: p.ex_team_id })));
+    .slice(0, 80).forEach((p) => list.appendChild(rbCard({ ...p, from_team: p.ex_team_id, fa: true })));
+  rbFitAll();
 }
 async function rbLoadPartner(id) {
   rb.partnerId = id;
@@ -119,42 +167,112 @@ async function rbLoadPartner(id) {
   $("rb-plogo").src = rbLogo(id); $("rb-pname").textContent = b.name || "";
   const list = $("rb-partner-list"); list.innerHTML = "";
   [...b.lineup, ...b.rotation, ...b.bullpen, ...b.bench, ...b.depth].forEach((p) => list.appendChild(rbCard({ ...p, from_team: id })));
-  rbCounts();
+  rbCounts(); rbFitAll();
+}
+
+// ---- team picker: division dropdown + that division's five logos ----
+function rbDivisionOf(id) { return (rb.teams.find((t) => t.team_id === id) || {}).division; }
+function rbShowDivision(div) {
+  $("rb-div").value = div;
+  $("rb-teams").innerHTML = rb.teams.filter((t) => t.division === div)
+    .map((t) => `<img src="${rbLogo(t.team_id)}" data-id="${t.team_id}" title="${t.name}" class="${t.team_id === rb.teamId ? "on" : ""}" alt="">`).join("");
 }
 
 // ---- team ----
 async function rbLoadTeam(id) {
   rb.teamId = id;
   history.replaceState(null, "", `?team=${id}`);
-  document.querySelectorAll("#rb-teams img").forEach((i) => i.classList.toggle("on", Number(i.dataset.id) === id));
+  if (rb.teams.length) rbShowDivision(rbDivisionOf(id));
   setPageLoading(true);
-  try {
-    rb.base = await getJSON(`/api/roster-board/teams/${id}`);
-  } finally { setPageLoading(false); }
+  try { rb.base = await getJSON(`/api/roster-board/teams/${id}`); } finally { setPageLoading(false); }
   $("rb-name").textContent = rb.base.name || "";
   $("rb-crest").src = rbLogo(id); $("rb-wm").src = rbLogo(id);
+  // Where everyone started, for the "moved" highlight.
+  rbRender(rbBaseState(rb.base));
+  rb.orig = {};
+  document.querySelectorAll("#rb-main .rb-card").forEach((c) => { rb.orig[rbPlayer(c).player_id] = rbWhere(c); });
   const saved = localStorage.getItem(rbKey(id));
-  rbRender(saved ? JSON.parse(saved) : rbBaseState(rb.base));
-  rbCounts(); rbRenderFreeAgents();
-  if (!rb.partnerId || rb.partnerId === id) rbLoadPartner(RB_TEAMS.find((t) => t !== id));
+  if (saved) rbRender(JSON.parse(saved));
+  rbCounts(); rbMarkMoved(); rbRenderFreeAgents(); rbFitAll();
+  if (!rb.partnerId || rb.partnerId === id) rbLoadPartner(rb.teams.map((t) => t.team_id).find((t) => t !== id) || 147);
+}
+
+function rbStaffTab(lane) {
+  document.querySelectorAll("#rb-stabs button").forEach((b) => b.classList.toggle("on", b.dataset.lane === lane));
+  RB_STAFF.forEach((k) => $("rb-" + k).classList.toggle("on", k === lane));
+  rbFitAll();
+}
+
+// Native drag-and-drop stops the mouse wheel, so the page (and the side panels) scroll when a dragged card nears an edge.
+function rbEdgeScroll(e) {
+  if (!rb.drag) return;
+  const edge = 70, step = 16;
+  if (e.clientY < edge) window.scrollBy(0, -step);
+  else if (e.clientY > innerHeight - edge) window.scrollBy(0, step);
+  const pane = e.target.closest && e.target.closest(".rb-pane");
+  if (pane) {
+    const r = pane.getBoundingClientRect();
+    if (e.clientY < r.top + 50) pane.scrollTop -= step;
+    else if (e.clientY > r.bottom - 50) pane.scrollTop += step;
+  }
 }
 
 function rbInit() {
-  $("rb-teams").innerHTML = RB_TEAMS.map((id) => `<img src="${rbLogo(id)}" data-id="${id}" alt="">`).join("");
-  $("rb-partners").innerHTML = RB_TEAMS.map((id) => `<img src="${rbLogo(id)}" data-id="${id}" alt="">`).join("");
   $("rb-teams").onclick = (e) => { const id = Number(e.target.dataset.id); if (id) rbLoadTeam(id); };
+  $("rb-div").onchange = () => rbShowDivision($("rb-div").value);
   $("rb-partners").onclick = (e) => { const id = Number(e.target.dataset.id); if (id && id !== rb.teamId) rbLoadPartner(id); };
-  $("rb-reset").onclick = () => { localStorage.removeItem(rbKey(rb.teamId)); rbRender(rbBaseState(rb.base)); rbCounts(); rbRenderFreeAgents(); if (rb.partnerId) rbLoadPartner(rb.partnerId); };
+  $("rb-reset").onclick = () => {
+    localStorage.removeItem(rbKey(rb.teamId)); rbRender(rbBaseState(rb.base));
+    rbCounts(); rbMarkMoved(); rbRenderFreeAgents(); if (rb.partnerId) rbLoadPartner(rb.partnerId);
+  };
   $("rb-chips").innerHTML = ["All", "P", "C", "1B", "2B", "3B", "SS", "OF", "DH"].map((p) => `<span data-pos="${p}" class="${p === "All" ? "on" : ""}">${p}</span>`).join("");
   $("rb-chips").onclick = (e) => { if (!e.target.dataset.pos) return; rb.faPos = e.target.dataset.pos; document.querySelectorAll("#rb-chips span").forEach((s) => s.classList.toggle("on", s === e.target)); rbRenderFreeAgents(); };
   $("rb-search").oninput = rbRenderFreeAgents;
   document.querySelectorAll(".rb-tabs button").forEach((b) => b.onclick = () => {
     document.querySelectorAll(".rb-tabs button, .rb-pane").forEach((x) => x.classList.remove("on"));
-    b.classList.add("on"); $("rb-p-" + b.dataset.p).classList.add("on");
+    b.classList.add("on"); $("rb-p-" + b.dataset.p).classList.add("on"); rbFitAll();
+  });
+
+  // Staff tabs: click to switch; hover a dragged card over one to open it; drop on one to add to the end.
+  document.querySelectorAll("#rb-stabs button").forEach((b) => {
+    let t = null;
+    b.onclick = () => rbStaffTab(b.dataset.lane);
+    b.addEventListener("dragenter", () => { clearTimeout(t); t = setTimeout(() => rbStaffTab(b.dataset.lane), 300); });
+    b.addEventListener("dragleave", () => clearTimeout(t));
+    b.addEventListener("dragover", (e) => e.preventDefault());
+    b.addEventListener("drop", (e) => { e.preventDefault(); clearTimeout(t); if (rb.drag) { $("rb-" + b.dataset.lane).appendChild(rb.drag); rbStaffTab(b.dataset.lane); } });
   });
   RB_LANES.forEach((k) => rbZone($("rb-" + k)));
   rbZone($("rb-fa")); rbZone($("rb-partner-list"));
+  document.addEventListener("dragover", rbEdgeScroll);
+  window.addEventListener("resize", rbFitAll);
+
+  // Only the big crest opens the team stats card here; the other logos are for picking.
+  document.querySelector(".rb-wrap").addEventListener("click", (e) => { if (e.target.id !== "rb-crest") e.stopPropagation(); });
+
+  // Right-click a player: "Go to player page".
+  const menu = $("rb-menu");
+  document.addEventListener("contextmenu", (e) => {
+    const c = e.target.closest(".rb-card");
+    if (!c) return menu.classList.remove("on");
+    e.preventDefault();
+    rb.menuPlayer = rbPlayer(c);
+    menu.style.left = e.pageX + "px"; menu.style.top = e.pageY + "px"; menu.classList.add("on");
+  });
+  document.addEventListener("click", () => menu.classList.remove("on"), true);
+  $("rb-goto").onclick = () => {
+    const p = rb.menuPlayer; if (!p) return;
+    location.href = `index.html?player_id=${p.player_id}&role=${p.position === "P" ? "pitcher" : "batter"}`;
+  };
+
   getJSON("/api/roster-board/free-agents").then((fa) => { rb.freeAgents = fa; rbRenderFreeAgents(); });
-  rbLoadTeam(rb.teamId);
+  getJSON("/api/roster-board/teams").then((teams) => {
+    rb.teams = teams;
+    const divs = [...new Set(teams.map((t) => t.division))].sort();
+    $("rb-div").innerHTML = divs.map((d) => `<option>${d}</option>`).join("");
+    $("rb-partners").innerHTML = teams.map((t) => `<img src="${rbLogo(t.team_id)}" data-id="${t.team_id}" title="${t.name}" alt="">`).join("");
+    rbShowDivision(rbDivisionOf(rb.teamId));
+    rbLoadTeam(rb.teamId);
+  });
 }
 rbInit();

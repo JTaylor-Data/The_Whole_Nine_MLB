@@ -64,8 +64,8 @@ def _boards(conn):
     war, stuff, pa = _metrics(conn, season)
     ages = ages_for(conn)
     roles = classify_pitcher_roles(conn, season)
-    teams = {tid: {"team_id": tid, "name": name, "abbr": abbr}
-             for tid, name, abbr in conn.execute("SELECT team_id, name, abbreviation FROM teams")}
+    teams = {tid: {"team_id": tid, "name": name, "abbr": abbr, "division": div}
+             for tid, name, abbr, div in conn.execute("SELECT team_id, name, abbreviation, division FROM teams")}
     rows_cur = conn.cursor()
     rows_cur.row_factory = sqlite3.Row
     by_team = {}
@@ -101,9 +101,16 @@ def _boards(conn):
             lineup.append({**_player(dh, war, stuff, ages), "slot": "DH"})
         rest_hitters = [r for r in hitters if r["player_id"] not in used]
 
-        sp = sorted(pitchers, key=lambda r: -starts(r))
-        rotation = [r for r in sp if starts(r) >= 3][:ROTATION]
-        rp = sorted((r for r in pitchers if r not in rotation), key=lambda r: -games(r))
+        # Starters are pitchers who mostly started last season; both groups are then ordered by
+        # last season's pitching WAR (Stuff+ breaks ties / ranks those with no WAR), so the ace
+        # leads the rotation and the best reliever (usually the closer) leads the bullpen.
+        def quality(r):
+            pid = r["player_id"]
+            return (war.get(pid) if war.get(pid) is not None else -9, stuff.get(pid) or 0)
+        starters = [r for r in pitchers if starts(r) > 0 and starts(r) >= games(r) / 2]
+        rotation = sorted(starters, key=quality, reverse=True)[:ROTATION]
+        rp = sorted((r for r in pitchers if r not in rotation and games(r) > 0), key=quality, reverse=True)
+        rp += [r for r in pitchers if r not in rotation and games(r) == 0]
         bullpen = rp[:BULLPEN]
 
         out[tid] = {
@@ -128,7 +135,13 @@ def _boards(conn):
         if pid in active and pid not in on_40 and (pa.get(pid, 0) >= 100 or games(r) >= 15):
             free_agents.append({**_player(r, war, stuff, ages), "ex_team_id": r["ex_team_id"]})
     free_agents.sort(key=lambda p: -(p["war"] or 0))
-    return {"season": season, "teams": out, "free_agents": free_agents}
+    return {"season": season, "teams": out, "free_agents": free_agents,
+            "team_list": sorted((t for t in teams.values() if t["team_id"] in out), key=lambda t: t["name"])}
+
+
+@router.get("/teams")
+def team_list(conn=Depends(get_conn)):
+    return _boards(conn)["team_list"]
 
 
 @router.get("/teams/{team_id}")

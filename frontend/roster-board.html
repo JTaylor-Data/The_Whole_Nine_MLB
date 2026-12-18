@@ -5,26 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Roster Board - The Whole Nine</title>
   <link rel="stylesheet" href="css/theme.css?v=55" />
-  <link rel="stylesheet" href="css/roster-board.css?v=1" />
+  <link rel="stylesheet" href="css/roster-board.css?v=2" />
 </head>
 <body>
   <div id="nav"></div>
   <div class="loading-bar" id="page-loading"><div class="loading-bar-fill"></div></div>
   <div class="rb-wrap">
-    <main id="rb-main">
-      <div class="rb-teams" id="rb-teams"></div>
-      <div class="rb-head">
-        <img class="crest" id="rb-crest" alt="">
-        <div><h1 id="rb-name">&nbsp;</h1><div class="sub">Offseason board · drag players anywhere · changes stay in this browser</div></div>
-        <div class="rb-counts">
-          <div class="rb-count"><b id="rb-c26">-</b><span>Active / 26</span></div>
-          <div class="rb-count"><b id="rb-c40">-</b><span>40-Man</span></div>
-          <div class="rb-count"><b id="rb-cp">-</b><span>Pitchers</span></div>
-        </div>
-        <button class="rb-reset" id="rb-reset">↺ Reset</button>
+    <header class="rb-head">
+      <img class="crest" id="rb-crest" alt="">
+      <div class="rb-title">
+        <h1 id="rb-name">&nbsp;</h1>
+        <div class="sub">Offseason board · drag players anywhere · right-click for player page · changes stay in this browser</div>
+        <div class="rb-foot" id="rb-foot"></div>
       </div>
+      <div class="rb-picker">
+        <select id="rb-div" aria-label="Division"></select>
+        <div class="rb-divteams" id="rb-teams"></div>
+      </div>
+      <button class="rb-reset" id="rb-reset">↺ Reset</button>
+    </header>
 
-      <div class="rb-board">
+    <main class="rb-board" id="rb-main">
+      <div class="rb-left">
         <div class="rb-field" id="rb-field">
           <svg viewBox="0 0 1000 800" preserveAspectRatio="none" aria-hidden="true">
             <defs><pattern id="rb-mow" width="80" height="80" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="40" height="80" fill="#2d6a4f" opacity=".05"/></pattern></defs>
@@ -39,37 +41,43 @@
           </svg>
           <img class="wm" id="rb-wm" alt="">
         </div>
-        <aside class="rb-staff">
-          <div class="rb-grp"><h2>Rotation <span id="rb-nrot"></span></h2><div class="rb-lane rot" id="rb-rotation"></div></div>
-          <div class="rb-grp"><h2>Bullpen <span id="rb-npen"></span></h2><div class="rb-lane" id="rb-bullpen"></div></div>
-          <div class="rb-grp"><h2>Bench <span id="rb-nbench"></span></h2><div class="rb-lane" id="rb-bench"></div></div>
-        </aside>
+        <section class="rb-depthbox">
+          <h2>40-man depth <span id="rb-ndepth"></span></h2>
+          <div class="rb-dgrid"><div class="rb-tray" id="rb-depth"></div><div class="rb-tray il" id="rb-il"></div></div>
+        </section>
       </div>
 
-      <details class="rb-drawer" open>
-        <summary>40-man depth &amp; injured list <span id="rb-ndepth" class="muted"></span></summary>
-        <div class="rb-dgrid"><div class="rb-tray" id="rb-depth"></div><div class="rb-tray il" id="rb-il"></div></div>
-      </details>
+      <aside class="rb-staff">
+        <div class="rb-stabs" id="rb-stabs">
+          <button class="on" data-lane="rotation">Rotation <span id="rb-nrot"></span></button>
+          <button data-lane="bullpen">Bullpen <span id="rb-npen"></span></button>
+          <button data-lane="bench">Bench <span id="rb-nbench"></span></button>
+        </div>
+        <div class="rb-lane rot on" id="rb-rotation"></div>
+        <div class="rb-lane rot" id="rb-bullpen"></div>
+        <div class="rb-lane" id="rb-bench"></div>
+      </aside>
+
+      <aside class="rb-rail">
+        <div class="rb-tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button></div>
+        <div class="rb-pane on" id="rb-p-fa">
+          <input class="rb-search" id="rb-search" placeholder="Search free agents…">
+          <div class="rb-chips" id="rb-chips"></div>
+          <div class="rb-lane" id="rb-fa"></div>
+        </div>
+        <div class="rb-pane" id="rb-p-tr">
+          <div class="rb-partners" id="rb-partners"></div>
+          <div class="rb-partner"><img id="rb-plogo" alt=""><div><small>Trade partner</small><b id="rb-pname">&nbsp;</b></div></div>
+          <div class="rb-ledger"><div><h4>Outgoing</h4><span id="rb-out">-</span></div><div><h4>Incoming</h4><span id="rb-in">-</span></div></div>
+          <div class="rb-lane" id="rb-partner-list"></div>
+        </div>
+      </aside>
     </main>
-
-    <aside class="rb-rail">
-      <div class="rb-tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button></div>
-      <div class="rb-pane on" id="rb-p-fa">
-        <input class="rb-search" id="rb-search" placeholder="Search free agents…">
-        <div class="rb-chips" id="rb-chips"></div>
-        <div class="rb-lane" id="rb-fa" style="min-height:200px"></div>
-      </div>
-      <div class="rb-pane" id="rb-p-tr">
-        <div class="rb-partners" id="rb-partners"></div>
-        <div class="rb-partner"><img id="rb-plogo" alt=""><div><small>Trade partner</small><b id="rb-pname">&nbsp;</b></div></div>
-        <div class="rb-ledger"><div><h4>Outgoing</h4><span id="rb-out">-</span></div><div><h4>Incoming</h4><span id="rb-in">-</span></div></div>
-        <div class="rb-lane" id="rb-partner-list" style="min-height:200px"></div>
-      </div>
-    </aside>
   </div>
+  <div class="rb-menu" id="rb-menu"><button id="rb-goto">Go to player page</button></div>
 
   <script src="js/api.js?v=20"></script>
   <script src="js/nav.js?v=119"></script>
-  <script src="js/roster-board.js?v=2"></script>
+  <script src="js/roster-board.js?v=4"></script>
 </body>
 </html>
