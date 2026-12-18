@@ -5,215 +5,209 @@
 <title>Roster Board - mockup</title>
 <style>
 :root{
-  --bg:#f7f1e6;--surface:#fff;--surface-alt:#efe4d0;--forest:#1b4332;--forest-dark:#123023;--forest-light:#2d6a4f;
+  --bg:#f7f1e6;--surface:#fff;--forest:#1b4332;--forest-dark:#123023;--forest-light:#2d6a4f;
   --bark:#6b4423;--bark-light:#a87a48;--bark-tint:#f0e2c8;--text:#1a1f1c;--text-muted:#6b6153;--border:#ddceac;
-  --radius:10px;--shadow:0 1px 3px rgba(27,67,50,.08);
   --font-data:"Bahnschrift","Arial Narrow","Segoe UI",sans-serif;
+  --team:#134a8e;--team2:#e8291c;
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px}
-#nav{background:var(--forest);color:#f5f3ee;height:52px;display:flex;align-items:center;padding:0 24px;gap:12px;font-weight:800;letter-spacing:.02em}
-#nav .tag{font-weight:500;opacity:.7;font-size:13px}
-.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding:16px 24px 40px;max-width:1800px}
+#nav{background:var(--forest);color:#f5f3ee;height:52px;display:flex;align-items:center;padding:0 24px;gap:12px;font-weight:800}
+#nav .tag{font-weight:500;opacity:.65;font-size:13px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;padding:18px 24px 40px;max-width:1800px}
 
-/* team strip */
-.teams{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto;padding:6px 2px}
-.teams img{width:30px;height:30px;padding:4px;border-radius:8px;cursor:pointer;opacity:.55;transition:opacity .15s}
-.teams img:hover{opacity:1}.teams img.on{opacity:1;background:var(--surface);box-shadow:var(--shadow);outline:2px solid var(--forest-light)}
+/* ---------- board: deep forest field, team colour accents ---------- */
+.board{position:relative;border-radius:18px;overflow:hidden;color:#f5f0e4;
+  background:radial-gradient(1200px 600px at 85% 0%,color-mix(in srgb,var(--team) 38%,transparent),transparent 60%),
+             linear-gradient(160deg,#1e4a37 0%,#123023 70%);
+  box-shadow:0 10px 30px rgba(18,48,35,.25)}
+.board::before{content:"";position:absolute;right:-90px;bottom:-90px;width:620px;height:620px;background:var(--logo) center/contain no-repeat;opacity:.07;pointer-events:none;filter:grayscale(1) brightness(3)}
+.stripe{height:6px;background:linear-gradient(90deg,var(--team) 0 70%,var(--team2) 70% 100%)}
+.inner{padding:22px 28px 28px;position:relative}
 
-/* board */
-.board{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:20px 22px 24px;overflow:hidden}
-.board::before{content:"";position:absolute;right:-60px;top:40px;width:560px;height:560px;background:var(--logo) center/contain no-repeat;opacity:.05;pointer-events:none}
-.bhead{display:flex;align-items:center;gap:16px;position:relative}
-.bhead img.big{width:64px;height:64px}
-.bhead h1{margin:0;font-size:28px;color:var(--forest-dark);font-weight:800}
-.bhead .sub{color:var(--text-muted);font-size:13px}
-.counts{display:flex;gap:10px;margin-left:auto}
-.count{font-family:var(--font-data);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 12px;text-align:center;min-width:74px}
-.count b{display:block;font-size:22px;color:var(--forest-dark)}.count span{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em}
-.count.over b{color:#b45309}
-.reset{background:var(--forest);color:#fff;border:0;border-radius:8px;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;letter-spacing:.02em}
-.reset:hover{background:var(--forest-dark)}
+.bhead{display:flex;align-items:center;gap:18px}
+.crest{width:78px;height:78px;border-radius:50%;background:#f7f1e6;display:grid;place-items:center;box-shadow:0 0 0 4px color-mix(in srgb,var(--team) 60%,transparent)}
+.crest img{width:58px;height:58px}
+.bhead h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.01em;color:#fff}
+.bhead .sub{font-size:13px;opacity:.6;margin-top:2px}
+.counts{display:flex;gap:22px;margin-left:auto;font-family:var(--font-data)}
+.count b{display:block;font-size:30px;line-height:1;color:#fff}
+.count span{font-size:11px;opacity:.6;text-transform:uppercase;letter-spacing:.08em}
+.count.over b{color:#f4a340}
+.reset{margin-left:10px;background:#f7f1e6;color:var(--forest-dark);border:0;border-radius:999px;padding:13px 22px;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.25);transition:background .15s}
+.reset:hover{background:#fff}
 
-.label{font-size:12px;font-weight:800;color:var(--bark);text-transform:uppercase;letter-spacing:.08em;margin:22px 0 8px;display:flex;align-items:center;gap:8px}
-.label .n{font-family:var(--font-data);color:var(--text-muted);font-weight:600}
-.label::after{content:"";flex:1;height:1px;background:var(--border)}
+.sec{margin-top:30px}
+.sec h2{margin:0 0 12px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--bark-light);font-weight:800;display:flex;gap:10px;align-items:baseline}
+.sec h2 .n{font-family:var(--font-data);color:#f5f0e4;opacity:.5;letter-spacing:.04em}
 
-/* position depth chart */
-.depth{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:8px;position:relative}
-.col{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:8px 6px 10px;min-height:250px;display:flex;flex-direction:column;gap:6px}
-.col h3{margin:0 0 2px;text-align:center;font-family:var(--font-data);font-size:16px;color:var(--forest-dark)}
+/* lineup: 9 open columns, no boxes */
+.lineup{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:12px}
+.col{display:flex;flex-direction:column;gap:6px;min-height:180px;border-radius:12px;padding:4px;transition:background .15s}
+.col .pos{font-family:var(--font-data);font-size:22px;font-weight:700;color:#fff;opacity:.9;padding-left:2px}
 
 /* pitching */
-.staff{display:grid;grid-template-columns:1fr;gap:4px}
-.lane{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px;display:grid;gap:6px;min-height:120px;align-content:start}
-.rot{grid-template-columns:repeat(5,minmax(0,1fr))}
-.pen{grid-template-columns:repeat(4,minmax(0,1fr))}
-.short{display:none}.col .full{display:none}.col .short{display:inline}
-.lane .slot{position:relative}
-.rot .slot::before{content:attr(data-n);position:absolute;left:-2px;top:-8px;font-family:var(--font-data);font-size:11px;color:var(--bark-light);font-weight:700}
-.lower{display:grid;grid-template-columns:3fr 1fr;gap:14px}
-.tray{background:var(--bg);border:1px dashed var(--border);border-radius:var(--radius);padding:10px;display:flex;flex-wrap:wrap;gap:6px;min-height:60px;align-content:flex-start}
-.tray .card{width:150px}
-.il .card{opacity:.55}
+.rot{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;border-radius:12px;padding:4px}
+.rot .card,.rot .card.start{padding-left:44px}
+.rot .card::before{content:attr(data-n);position:absolute;left:12px;top:50%;transform:translateY(-50%);font-family:var(--font-data);font-size:26px;font-weight:700;color:var(--team);opacity:.85}
+.pen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;border-radius:12px;padding:4px}
 
-/* cards */
-.card{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 8px 6px;cursor:grab;user-select:none;
-  transition:box-shadow .14s ease,transform .14s ease,border-color .14s ease}
-.card:hover{border-color:var(--bark-light)}
-.card.start{border-left:3px solid var(--forest-light);padding:9px 8px 8px}
-.card .nm{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:18px}
-.card.start .nm{font-size:14px}
-.card .meta{font-size:11px;color:var(--text-muted);display:flex;gap:6px;margin-top:2px;font-family:var(--font-data)}
-.card .stat{margin-left:auto;color:var(--forest-dark);font-weight:700}
-.card .from{position:absolute;right:5px;top:5px;width:16px;height:16px}
-.card.dragging{opacity:.35}
-.card.lift{box-shadow:0 6px 16px rgba(27,67,50,.14);transform:translateY(-1px)}
-.drop{outline:1.5px dashed var(--forest-light);outline-offset:2px;background:#f3efe4}
+/* drawer for 40-man depth + IL */
+.drawer{margin-top:26px;border-top:1px solid rgba(245,240,228,.15);padding-top:14px}
+.drawer summary{cursor:pointer;list-style:none;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--bark-light);font-weight:800}
+.drawer summary::before{content:"▸ ";}.drawer[open] summary::before{content:"▾ ";}
+.dgrid{display:grid;grid-template-columns:3fr 1fr;gap:20px;margin-top:12px}
+.tray{display:flex;flex-wrap:wrap;gap:6px;min-height:50px;border-radius:12px;padding:4px;align-content:flex-start}
+.tray .card{width:170px}
+.il .card{opacity:.5}
 
-/* rail */
-.rail{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;max-height:calc(100vh - 120px);position:sticky;top:12px}
-.tabs{display:flex;border-bottom:1px solid var(--border)}
-.tabs button{flex:1;background:none;border:0;padding:12px 0;font-weight:700;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent}
-.tabs button.on{color:var(--forest-dark);border-bottom-color:var(--forest-light)}
-.pane{padding:12px;overflow-y:auto;display:none;flex-direction:column;gap:6px}.pane.on{display:flex}
-.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
-.chips span{font-family:var(--font-data);font-size:12px;border:1px solid var(--border);border-radius:20px;padding:3px 9px;cursor:pointer;background:var(--bg)}
-.chips span.on{background:var(--forest);color:#fff;border-color:var(--forest)}
-.search{border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;background:var(--bg)}
-.partner{display:flex;align-items:center;gap:10px;padding:6px 2px 8px}
-.partner img{width:40px;height:40px}.partner b{font-size:16px;color:var(--forest-dark)}
-.ledger{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px}
-.ledger h4{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--bark);display:flex;align-items:center;gap:5px}
-.ledger h4 img{width:16px}
-.move{font-size:12.5px;border-bottom:1px solid var(--border);padding:7px 2px;line-height:1.35}
+/* ---------- cards: cream chips with team stripe and a coloured metric ---------- */
+.card{position:relative;background:#f7f1e6;color:var(--text);border-radius:10px;padding:9px 10px 8px 12px;cursor:grab;user-select:none;
+  box-shadow:inset 4px 0 0 var(--cteam,var(--team));transition:box-shadow .14s ease,transform .14s ease}
+.card.start{background:#fff;padding:12px 12px 11px 14px}
+.card .nm{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:22px}
+.card.start .nm{font-size:14.5px}
+.card .meta{display:flex;align-items:center;gap:6px;margin-top:4px;font-family:var(--font-data);font-size:11.5px;color:var(--text-muted)}
+.pill{margin-left:auto;font-family:var(--font-data);font-weight:700;font-size:11.5px;padding:2px 7px;border-radius:999px;color:#fff}
+.card .from{position:absolute;right:7px;top:7px;width:18px;height:18px}
+.card:hover{transform:translateY(-1px);box-shadow:inset 4px 0 0 var(--cteam,var(--team)),0 6px 14px rgba(0,0,0,.18)}
+.card.dragging{opacity:.3}
+.drop{background:rgba(245,240,228,.08);outline:1.5px dashed rgba(245,240,228,.45);outline-offset:-2px}
+.col .full{display:none}.short{display:none}.col .short{display:inline}
+
+/* ---------- rail: quiet cream column ---------- */
+.rail{display:flex;flex-direction:column;max-height:calc(100vh - 100px);position:sticky;top:14px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;background:transparent;border:1px solid var(--border);border-radius:999px;padding:9px 0;font-weight:700;color:var(--text-muted);cursor:pointer;font-size:13px}
+.tabs button.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.pane{overflow-y:auto;display:none;flex-direction:column;gap:6px;padding:2px}.pane.on{display:flex}
+.pane .card{background:#fff;box-shadow:inset 4px 0 0 var(--cteam),0 1px 2px rgba(27,67,50,.08)}
+.search{border:0;border-bottom:2px solid var(--border);padding:8px 2px;font-size:14px;background:transparent;margin-bottom:6px;outline:none}
+.search:focus{border-color:var(--forest-light)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.chips span{font-family:var(--font-data);font-size:12px;border-radius:999px;padding:3px 10px;cursor:pointer;color:var(--text-muted)}
+.chips span.on{background:var(--bark-tint);color:var(--bark);font-weight:700}
+.partner{display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;color:#fff;background:linear-gradient(135deg,#0c2c56,#005c5c);margin-bottom:10px}
+.partner img{width:44px;height:44px;background:#f7f1e6;border-radius:50%;padding:6px}
+.partner small{display:block;opacity:.7;font-size:11px;text-transform:uppercase;letter-spacing:.1em}.partner b{font-size:17px}
+.ledger{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12.5px;margin-bottom:12px}
+.ledger div{background:#fff;border-radius:10px;padding:10px}
+.ledger h4{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--bark)}
+.move{font-size:13px;padding:10px 12px;line-height:1.4;background:#fff;border-radius:10px;box-shadow:inset 4px 0 0 var(--team)}
 .move time{display:block;font-family:var(--font-data);color:var(--text-muted);font-size:11px}
-.note{font-size:11px;color:var(--text-muted);margin-top:6px}
 </style>
 </head>
 <body>
 <div id="nav">The Whole Nine <span class="tag">/ Roster Board - mockup (sample data, Dec 4 local snapshot)</span></div>
 <div class="wrap">
-  <div class="teams" id="teams"></div>
-
   <section class="board" id="board">
-    <div class="bhead">
-      <img class="big" id="tlogo">
-      <div><h1 id="tname">Toronto Blue Jays</h1><div class="sub">Offseason board - drag players between slots, the rail, or a trade partner</div></div>
-      <div class="counts">
-        <div class="count"><b id="c26">-</b><span>Active / 26</span></div>
-        <div class="count"><b id="c40">-</b><span>40-Man</span></div>
-        <div class="count"><b id="cp">-</b><span>Active P</span></div>
+    <div class="stripe"></div>
+    <div class="inner">
+      <div class="bhead">
+        <div class="crest"><img id="tlogo"></div>
+        <div><h1>Toronto Blue Jays</h1><div class="sub">Offseason board · drag between slots, free agents and a trade partner</div></div>
+        <div class="counts">
+          <div class="count"><b id="c26">-</b><span>Active / 26</span></div>
+          <div class="count"><b id="c40">-</b><span>40-Man</span></div>
+          <div class="count"><b id="cp">-</b><span>Pitchers</span></div>
+        </div>
+        <button class="reset" onclick="build()">↺ Reset</button>
       </div>
-      <button class="reset" onclick="reset()">↺ Reset to MLB roster</button>
-    </div>
 
-    <div class="label">Position depth chart <span class="n">starter on top · bench and 40-man depth below</span></div>
-    <div class="depth" id="depth"></div>
+      <div class="sec"><h2>Lineup &amp; bench</h2><div class="lineup" id="lineup"></div></div>
+      <div class="sec"><h2>Rotation <span class="n" id="nrot"></span></h2><div class="rot" id="rot"></div></div>
+      <div class="sec"><h2>Bullpen <span class="n" id="npen"></span></h2><div class="pen" id="pen"></div></div>
 
-    <div class="label">Pitching staff</div>
-    <div class="staff">
-      <div><div class="label" style="margin-top:0">Rotation <span class="n" id="nrot"></span></div><div class="lane rot" id="rot"></div></div>
-      <div><div class="label" style="margin-top:0">Bullpen <span class="n" id="npen"></span></div><div class="lane pen" id="pen"></div></div>
-    </div>
-
-    <div class="lower">
-      <div><div class="label">40-man pitching depth <span class="n" id="npd"></span></div><div class="tray" id="pdepth"></div></div>
-      <div><div class="label">Injured list <span class="n" id="nil"></span></div><div class="tray il" id="il"></div></div>
+      <details class="drawer">
+        <summary>40-man depth &amp; injured list <span id="ndepth" style="opacity:.6"></span></summary>
+        <div class="dgrid"><div class="tray" id="pdepth"></div><div class="tray il" id="il"></div></div>
+      </details>
     </div>
   </section>
 
   <aside class="rail">
-    <div class="tabs">
-      <button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button><button data-p="mv">Moves</button>
-    </div>
+    <div class="tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button><button data-p="mv">Moves</button></div>
     <div class="pane on" id="p-fa">
-      <input class="search" placeholder="Search free agents">
+      <input class="search" placeholder="Search free agents…">
       <div class="chips" id="fachips"></div>
-      <div id="falist" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div id="falist" style="display:flex;flex-direction:column;gap:6px;min-height:200px"></div>
     </div>
     <div class="pane" id="p-tr">
-      <div class="partner"><img id="plogo"><div><div class="sub" style="font-size:11px;color:var(--text-muted)">Trade partner</div><b id="pname">Seattle Mariners</b></div></div>
-      <div class="ledger">
-        <div><h4><img id="lg1">Outgoing</h4><div id="out" class="muted">-</div></div>
-        <div><h4><img id="lg2">Incoming</h4><div id="in" class="muted">-</div></div>
-      </div>
-      <div class="label" style="margin-top:10px">Partner 40-man</div>
-      <div id="plist" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div class="partner"><img id="plogo"><div><small>Trade partner</small><b>Seattle Mariners</b></div></div>
+      <div class="ledger"><div><h4>Outgoing</h4><span id="out" style="color:var(--text-muted)">-</span></div><div><h4>Incoming</h4><span id="in" style="color:var(--text-muted)">-</span></div></div>
+      <div id="plist" style="display:flex;flex-direction:column;gap:6px;min-height:200px"></div>
     </div>
     <div class="pane" id="p-mv">
-      <div class="move"><time>Dec 3</time>Toronto Blue Jays signed free agent RHP <b>Dylan Cease</b>. <span class="muted">(placeholder text - real feed comes from MLB transactions)</span></div>
+      <div class="move"><time>Dec 3</time>Placeholder - real feed comes from the MLB transactions pull.</div>
       <div class="move"><time>Dec 2</time>Toronto Blue Jays selected the contract of RHP <b>Juan Rodríguez</b>.</div>
-      <div class="move"><time>Nov 20</time>Toronto Blue Jays activated SS <b>Andrés Giménez</b> from the 60-day injured list.</div>
-      <div class="note">Moves tab shows the last 14 days for the selected team.</div>
+      <div class="move"><time>Nov 20</time>Toronto Blue Jays activated SS <b>Andrés Giménez</b> from the 60-day IL.</div>
     </div>
   </aside>
 </div>
 
 <script>
 const D = {"tor": {"lineup": [{"player_id": 672386, "name": "Alejandro Kirk", "position": "C", "pa": 313, "hr": 10, "ops": 0.767, "woba": 0.34, "war": 2.6, "bats": "R", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 665489, "name": "Vladimir Guerrero Jr.", "position": "1B", "pa": 610, "hr": 9, "ops": 0.688, "woba": 0.312, "war": 1.1, "bats": "R", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 676391, "name": "Ernie Clement", "position": "2B", "pa": 622, "hr": 9, "ops": 0.648, "woba": 0.295, "war": 1.0, "bats": "R", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 672960, "name": "Kazuma Okamoto", "position": "3B", "pa": 636, "hr": 33, "ops": 0.766, "woba": 0.338, "war": 3.1, "bats": "R", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 665926, "name": "Andrés Giménez", "position": "SS", "pa": 509, "hr": 9, "ops": 0.648, "woba": 0.286, "war": 2.7, "bats": "L", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 682818, "name": "Yohendrick Piñango", "position": "LF", "pa": 180, "hr": 5, "ops": 0.702, "woba": 0.314, "war": -0.1, "bats": "L", "throws": "L", "stuff_plus": null, "status_code": "A"}, {"player_id": 703520, "name": "Brett Bateman", "position": "CF", "pa": 182, "hr": 2, "ops": 0.821, "woba": 0.37, "war": 1.5, "bats": "L", "throws": "L", "stuff_plus": null, "status_code": "A"}, {"player_id": 664770, "name": "Nathan Lukes", "position": "RF", "pa": 450, "hr": 10, "ops": 0.715, "woba": 0.323, "war": 1.9, "bats": "L", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 815873, "name": "Sean Keys", "position": "DH", "pa": 67, "hr": 2, "ops": 0.561, "woba": 0.273, "war": -0.2, "bats": "L", "throws": "R", "stuff_plus": null, "status_code": "A"}], "bench": [{"player_id": 678218, "name": "Brandon Valenzuela", "position": "C", "pa": 272, "hr": 9, "ops": 0.685, "woba": 0.313, "war": 1.9, "bats": "S", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 807727, "name": "Charles McAdoo", "position": "2B", "pa": 106, "hr": 3, "ops": 0.694, "woba": 0.32, "war": 0.1, "bats": "R", "throws": "R", "stuff_plus": null, "status_code": "A"}], "rotation": [{"player_id": 667755, "name": "José Soriano", "ip": "174.0", "games_started": 32, "games_pitched": 32, "era": 3.91, "k_pct": 22.7, "bb_pct": 9.8, "war": 2.6, "bats": "R", "throws": "R", "stuff_plus": 100.5, "status_code": "A"}, {"player_id": 656302, "name": "Dylan Cease", "ip": "167.1", "games_started": 29, "games_pitched": 29, "era": 2.4, "k_pct": 34.7, "bb_pct": 11.3, "war": 5.5, "bats": "R", "throws": "R", "stuff_plus": 104.0, "status_code": "A"}, {"player_id": 681293, "name": "Spencer Arrighetti", "ip": "108.2", "games_started": 19, "games_pitched": 24, "era": 4.96, "k_pct": 21.5, "bb_pct": 13.0, "war": -0.0, "bats": "R", "throws": "R", "stuff_plus": 97.5, "status_code": "A"}, {"player_id": 702056, "name": "Trey Yesavage", "ip": "97.0", "games_started": 19, "games_pitched": 20, "era": 3.69, "k_pct": 24.1, "bb_pct": 11.7, "war": 1.3, "bats": "R", "throws": "R", "stuff_plus": 106.8, "status_code": "A"}], "bullpen": [{"player_id": 689254, "name": "Mason Fluharty", "ip": "62.0", "games_started": 4, "games_pitched": 83, "era": 3.3, "k_pct": 24.5, "bb_pct": 10.6, "war": 0.7, "bats": "R", "throws": "L", "stuff_plus": 107.3, "status_code": "A"}, {"player_id": 670970, "name": "Adrian Morejon", "ip": "84.2", "games_started": 0, "games_pitched": 76, "era": 2.83, "k_pct": 30.3, "bb_pct": 7.9, "war": 2.7, "bats": "L", "throws": "L", "stuff_plus": 111.8, "status_code": "A"}, {"player_id": 680755, "name": "Braydon Fisher", "ip": "73.2", "games_started": 10, "games_pitched": 75, "era": 3.21, "k_pct": 23.8, "bb_pct": 14.1, "war": 0.0, "bats": "R", "throws": "R", "stuff_plus": 99.6, "status_code": "A"}, {"player_id": 643511, "name": "Tyler Rogers", "ip": "69.2", "games_started": 0, "games_pitched": 74, "era": 1.77, "k_pct": 13.6, "bb_pct": 7.5, "war": 1.2, "bats": "R", "throws": "R", "stuff_plus": 109.4, "status_code": "A"}, {"player_id": 686973, "name": "Louis Varland", "ip": "77.2", "games_started": 0, "games_pitched": 71, "era": 1.27, "k_pct": 31.5, "bb_pct": 7.5, "war": 3.0, "bats": "L", "throws": "R", "stuff_plus": 104.9, "status_code": "A"}, {"player_id": 693686, "name": "Spencer Miles", "ip": "94.0", "games_started": 8, "games_pitched": 49, "era": 2.73, "k_pct": 23.8, "bb_pct": 6.4, "war": 1.8, "bats": "L", "throws": "R", "stuff_plus": 103.1, "status_code": "A"}, {"player_id": 663893, "name": "Brendon Little", "ip": "26.2", "games_started": 0, "games_pitched": 30, "era": 6.35, "k_pct": 32.8, "bb_pct": 18.7, "war": -0.2, "bats": "L", "throws": "L", "stuff_plus": 104.1, "status_code": "A"}], "depth": [{"player_id": 621244, "name": "José Berríos", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": null}, {"player_id": 623993, "name": "Anthony Santander", "position": "RF", "status_code": "A", "bats": "S", "throws": "R", "stuff_plus": null}, {"player_id": 664074, "name": "Cody Ponce", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 105.2}, {"player_id": 665862, "name": "Jazz Chisholm Jr.", "position": "2B", "status_code": "A", "bats": "L", "throws": "R", "stuff_plus": null}, {"player_id": 669701, "name": "Josh Smith", "position": "2B", "status_code": "A", "bats": "L", "throws": "R", "stuff_plus": null}, {"player_id": 670102, "name": "Bowden Francis", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": null}, {"player_id": 680718, "name": "Addison Barger", "position": "RF", "status_code": "A", "bats": "L", "throws": "R", "stuff_plus": null}, {"player_id": 682729, "name": "Jonatan Clase", "position": "LF", "status_code": "A", "bats": "S", "throws": "R", "stuff_plus": null}, {"player_id": 689149, "name": "Chad Dallas", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 103.2}, {"player_id": 692064, "name": "José Rodríguez", "position": "P", "status_code": "A", "bats": "S", "throws": "R", "stuff_plus": 102.7}, {"player_id": 693313, "name": "Carson Seymour", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 103.0}, {"player_id": 694357, "name": "Ricky Tiedemann", "position": "P", "status_code": "A", "bats": "L", "throws": "L", "stuff_plus": 99.3}, {"player_id": 702302, "name": "RJ Schreck", "position": "LF", "status_code": "A", "bats": "L", "throws": "R", "stuff_plus": null}, {"player_id": 804526, "name": "Nolan Perry", "position": "P", "status_code": "A", "bats": null, "throws": null, "stuff_plus": null}, {"player_id": 804619, "name": "John Klein", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 100.3}, {"player_id": 806413, "name": "Daniel Guerra", "position": "P", "status_code": "A", "bats": null, "throws": null, "stuff_plus": null}, {"player_id": 814005, "name": "Jake Bloss", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": null}, {"player_id": 838343, "name": "Kaima Taira", "position": "P", "status_code": "A", "bats": null, "throws": null, "stuff_plus": null}]}, "sea": {"lineup": [{"player_id": 663728, "name": "Cal Raleigh", "position": "C", "pa": 531, "hr": 23, "ops": 0.663, "woba": 0.296, "war": 1.9, "bats": "S", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 647304, "name": "Josh Naylor", "position": "1B", "pa": 652, "hr": 10, "ops": 0.665, "woba": 0.307, "war": 1.1, "bats": "L", "throws": "L", "stuff_plus": null, "status_code": "A"}, {"player_id": 702284, "name": "Cole Young", "position": "2B", "pa": 642, "hr": 17, "ops": 0.689, "woba": 0.312, "war": 1.9, "bats": "L", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 660844, "name": "Leo Rivas", "position": "3B", "pa": 148, "hr": 0, "ops": 0.461, "woba": 0.225, "war": -0.3, "bats": "S", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 801126, "name": "Brock Rodden", "position": "SS", "pa": 72, "hr": 0, "ops": 0.584, "woba": 0.284, "war": -0.3, "bats": "S", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 677594, "name": "Julio Rodríguez", "position": "CF", "pa": 655, "hr": 22, "ops": 0.707, "woba": 0.317, "war": 2.3, "bats": "R", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 703155, "name": "Lazaro Montes", "position": "RF", "pa": 59, "hr": 4, "ops": 0.786, "woba": 0.331, "war": 0.3, "bats": "L", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 686527, "name": "Dominic Canzone", "position": "DH", "pa": 534, "hr": 23, "ops": 0.818, "woba": 0.355, "war": 2.4, "bats": "L", "throws": "R", "stuff_plus": null, "status_code": "A"}], "bench": [{"player_id": 640902, "name": "Jhonny Pereda", "position": "C", "pa": 102, "hr": 2, "ops": 0.747, "woba": 0.333, "war": 0.7, "bats": "R", "throws": "R", "stuff_plus": 72.5, "status_code": "A"}, {"player_id": 703197, "name": "Michael Arroyo", "position": "SS", "pa": 41, "hr": 1, "ops": 0.953, "woba": 0.437, "war": 0.4, "bats": "R", "throws": "R", "stuff_plus": null, "status_code": "A"}, {"player_id": 669208, "name": "Ryan Bliss", "position": "2B", "pa": 10, "hr": 0, "ops": 0.325, "woba": 0.16, "war": -0.1, "bats": "R", "throws": "R", "stuff_plus": null, "status_code": "A"}], "rotation": [{"player_id": 669302, "name": "Logan Gilbert", "ip": "182.2", "games_started": 32, "games_pitched": 32, "era": 3.73, "k_pct": 27.2, "bb_pct": 6.5, "war": 2.7, "bats": "R", "throws": "R", "stuff_plus": 107.0, "status_code": "A"}, {"player_id": 669923, "name": "George Kirby", "ip": "171.2", "games_started": 30, "games_pitched": 30, "era": 4.33, "k_pct": 19.9, "bb_pct": 6.3, "war": 2.5, "bats": "R", "throws": "R", "stuff_plus": 101.6, "status_code": "A"}, {"player_id": 693433, "name": "Bryan Woo", "ip": "172.0", "games_started": 30, "games_pitched": 30, "era": 4.01, "k_pct": 24.6, "bb_pct": 5.5, "war": 3.9, "bats": "R", "throws": "R", "stuff_plus": 99.6, "status_code": "A"}, {"player_id": 676106, "name": "Emerson Hancock", "ip": "137.1", "games_started": 25, "games_pitched": 25, "era": 3.57, "k_pct": 22.2, "bb_pct": 5.6, "war": 1.7, "bats": "R", "throws": "R", "stuff_plus": 94.6, "status_code": "A"}, {"player_id": 807739, "name": "Kade Anderson", "ip": "35.2", "games_started": 7, "games_pitched": 7, "era": 3.79, "k_pct": 21.9, "bb_pct": 6.2, "war": 0.2, "bats": "L", "throws": "L", "stuff_plus": 100.7, "status_code": "A"}], "bullpen": [{"player_id": 660825, "name": "Eduard Bazardo", "ip": "67.0", "games_started": 0, "games_pitched": 73, "era": 4.01, "k_pct": 23.6, "bb_pct": 8.4, "war": -0.4, "bats": "R", "throws": "R", "stuff_plus": 100.7, "status_code": "A"}, {"player_id": 622554, "name": "Seranthony Domínguez", "ip": "61.0", "games_started": 0, "games_pitched": 67, "era": 3.63, "k_pct": 25.0, "bb_pct": 11.9, "war": -0.1, "bats": "R", "throws": "R", "stuff_plus": 101.6, "status_code": "A"}, {"player_id": 662253, "name": "Andrés Muñoz", "ip": "57.0", "games_started": 0, "games_pitched": 61, "era": 4.24, "k_pct": 37.1, "bb_pct": 10.0, "war": 1.0, "bats": "R", "throws": "R", "stuff_plus": 103.8, "status_code": "A"}, {"player_id": 642100, "name": "Gabe Speier", "ip": "45.2", "games_started": 0, "games_pitched": 54, "era": 2.93, "k_pct": 23.7, "bb_pct": 7.9, "war": 0.1, "bats": "L", "throws": "L", "stuff_plus": 101.8, "status_code": "A"}, {"player_id": 676755, "name": "Isaac Mattson", "ip": "37.2", "games_started": 0, "games_pitched": 38, "era": 5.35, "k_pct": 20.5, "bb_pct": 10.2, "war": 0.4, "bats": "R", "throws": "R", "stuff_plus": 102.0, "status_code": "A"}, {"player_id": 681867, "name": "Cooper Criswell", "ip": "40.0", "games_started": 0, "games_pitched": 37, "era": 3.32, "k_pct": 17.9, "bb_pct": 9.2, "war": 0.3, "bats": "R", "throws": "R", "stuff_plus": 100.7, "status_code": "A"}, {"player_id": 689546, "name": "Nick Davila", "ip": "26.2", "games_started": 0, "games_pitched": 24, "era": 4.94, "k_pct": 10.9, "bb_pct": 10.9, "war": -0.2, "bats": "R", "throws": "R", "stuff_plus": 99.7, "status_code": "A"}], "depth": [{"player_id": 663704, "name": "James McArthur", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": null}, {"player_id": 666374, "name": "Matt Brash", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 103.1}, {"player_id": 669911, "name": "Michael Toglia", "position": "1B", "status_code": "A", "bats": "S", "throws": "L", "stuff_plus": null}, {"player_id": 672580, "name": "Maikel Garcia", "position": "3B", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": null}, {"player_id": 672841, "name": "Carlos Vargas", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 103.1}, {"player_id": 673662, "name": "Robinson Ortiz", "position": "P", "status_code": "A", "bats": null, "throws": null, "stuff_plus": null}, {"player_id": 676609, "name": "José Caballero", "position": "SS", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": null}, {"player_id": 677961, "name": "Cole Wilcox", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 99.2}, {"player_id": 680695, "name": "Brennen Davis", "position": "CF", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": null}, {"player_id": 680862, "name": "Willie MacIver", "position": "C", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": null}, {"player_id": 680977, "name": "Brendan Donovan", "position": "3B", "status_code": "A", "bats": "L", "throws": "R", "stuff_plus": null}, {"player_id": 681252, "name": "Jack Anderson", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 97.0}, {"player_id": 687529, "name": "Grant McCray", "position": "CF", "status_code": "A", "bats": "L", "throws": "R", "stuff_plus": null}, {"player_id": 700187, "name": "Troy Taylor", "position": "P", "status_code": "A", "bats": "R", "throws": "R", "stuff_plus": 96.7}, {"player_id": 806068, "name": "Colt Emerson", "position": "SS", "status_code": "A", "bats": "L", "throws": "R", "stuff_plus": null}]}, "fa": [{"player_id": 664023, "name": "Ian Happ", "position": "LF", "bats": "S", "throws": "R", "ex": "CHC", "ex_id": 112, "g": 155}, {"player_id": 605137, "name": "Josh Bell", "position": "DH", "bats": "S", "throws": "R", "ex": "MIN", "ex_id": 142, "g": 154}, {"player_id": 668227, "name": "Randy Arozarena", "position": "LF", "bats": "R", "throws": "R", "ex": "SEA", "ex_id": 136, "g": 154}, {"player_id": 664040, "name": "Brandon Lowe", "position": "2B", "bats": "L", "throws": "R", "ex": "PIT", "ex_id": 134, "g": 150}, {"player_id": 643446, "name": "Jeff McNeil", "position": "2B", "bats": "L", "throws": "R", "ex": "ATH", "ex_id": 133, "g": 144}, {"player_id": 621493, "name": "Taylor Ward", "position": "DH", "bats": "R", "throws": "R", "ex": "SEA", "ex_id": 136, "g": 143}, {"player_id": 592626, "name": "Joc Pederson", "position": "DH", "bats": "L", "throws": "L", "ex": "TEX", "ex_id": 140, "g": 136}, {"player_id": 665750, "name": "Leody Taveras", "position": "CF", "bats": "S", "throws": "R", "ex": "BAL", "ex_id": 110, "g": 132}, {"player_id": 553993, "name": "Eugenio Suárez", "position": "DH", "bats": "R", "throws": "R", "ex": "CIN", "ex_id": 113, "g": 125}, {"player_id": 543807, "name": "George Springer", "position": "DH", "bats": "R", "throws": "R", "ex": "TOR", "ex_id": 141, "g": 124}, {"player_id": 663993, "name": "Nathaniel Lowe", "position": "1B", "bats": "L", "throws": "R", "ex": "CLE", "ex_id": 114, "g": 123}, {"player_id": 663616, "name": "Trevor Larnach", "position": "LF", "bats": "L", "throws": "R", "ex": "MIN", "ex_id": 142, "g": 122}, {"player_id": 666126, "name": "Carlos Cortes", "position": "RF", "bats": "L", "throws": "S", "ex": "ATH", "ex_id": 133, "g": 122}, {"player_id": 663757, "name": "Trent Grisham", "position": "CF", "bats": "L", "throws": "L", "ex": "NYY", "ex_id": 147, "g": 120}, {"player_id": 608348, "name": "Carson Kelly", "position": "C", "bats": "R", "throws": "R", "ex": "CHC", "ex_id": 112, "g": 116}, {"player_id": 641487, "name": "J.P. Crawford", "position": "SS", "bats": "L", "throws": "R", "ex": "SEA", "ex_id": 136, "g": 115}, {"player_id": 657041, "name": "Lane Thomas", "position": "LF", "bats": "R", "throws": "R", "ex": "ATL", "ex_id": 144, "g": 113}, {"player_id": 624424, "name": "Michael Conforto", "position": "DH", "bats": "L", "throws": "R", "ex": "CHC", "ex_id": 112, "g": 112}, {"player_id": 642086, "name": "Dominic Smith", "position": "DH", "bats": "L", "throws": "L", "ex": "ATL", "ex_id": 144, "g": 107}, {"player_id": 641680, "name": "Jonah Heim", "position": "C", "bats": "S", "throws": "R", "ex": "ATH", "ex_id": 133, "g": 105}, {"player_id": 660821, "name": "Jesús Sánchez", "position": "DH", "bats": "L", "throws": "R", "ex": "AZ", "ex_id": 109, "g": 103}, {"player_id": 500743, "name": "Miguel Rojas", "position": "2B", "bats": "R", "throws": "R", "ex": "LAD", "ex_id": 119, "g": 101}, {"player_id": 664728, "name": "Kyle Isbel", "position": "CF", "bats": "L", "throws": "R", "ex": "KC", "ex_id": 118, "g": 96}, {"player_id": 656555, "name": "Rhys Hoskins", "position": "1B", "bats": "R", "throws": "R", "ex": "CLE", "ex_id": 114, "g": 95}, {"player_id": 670032, "name": "Nicky Lopez", "position": "2B", "bats": "L", "throws": "R", "ex": "TEX", "ex_id": 140, "g": 95}, {"player_id": 650859, "name": "Luis Rengifo", "position": "LF", "bats": "S", "throws": "R", "ex": "SD", "ex_id": 135, "g": 94}, {"player_id": 666211, "name": "Taylor Trammell", "position": "LF", "bats": "L", "throws": "L", "ex": "HOU", "ex_id": 117, "g": 92}, {"player_id": 681807, "name": "David Fry", "position": "RF", "bats": "R", "throws": "R", "ex": "CLE", "ex_id": 114, "g": 89}, {"player_id": 624585, "name": "Jorge Soler", "position": "DH", "bats": "R", "throws": "R", "ex": "LAA", "ex_id": 108, "g": 86}, {"player_id": 642708, "name": "Amed Rosario", "position": "3B", "bats": "R", "throws": "R", "ex": "NYY", "ex_id": 147, "g": 86}, {"player_id": 666397, "name": "Edouard Julien", "position": "2B", "bats": "L", "throws": "R", "ex": "COL", "ex_id": 115, "g": 86}, {"player_id": 669357, "name": "Nolan Gorman", "position": "3B", "bats": "L", "throws": "R", "ex": "STL", "ex_id": 138, "g": 85}, {"player_id": 543877, "name": "Christian Vázquez", "position": "C", "bats": "R", "throws": "R", "ex": "HOU", "ex_id": 117, "g": 84}, {"player_id": 663837, "name": "Matt Vierling", "position": "CF", "bats": "R", "throws": "R", "ex": "DET", "ex_id": 116, "g": 84}, {"player_id": 670770, "name": "TJ Friedl", "position": "CF", "bats": "L", "throws": "L", "ex": "CIN", "ex_id": 113, "g": 81}, {"player_id": 622761, "name": "Jorge Mateo", "position": "SS", "bats": "R", "throws": "R", "ex": "TB", "ex_id": 139, "g": 79}, {"player_id": 656271, "name": "Brock Burke", "position": "P", "bats": "L", "throws": "L", "ex": "CIN", "ex_id": 113, "g": 77}, {"player_id": 671289, "name": "Tyler Freeman", "position": "RF", "bats": "R", "throws": "R", "ex": "COL", "ex_id": 115, "g": 77}, {"player_id": 553869, "name": "Elias Díaz", "position": "C", "bats": "R", "throws": "R", "ex": "TEX", "ex_id": 140, "g": 76}, {"player_id": 641302, "name": "Tyler Alexander", "position": "P", "bats": "R", "throws": "L", "ex": "TEX", "ex_id": 140, "g": 75}, {"player_id": 595978, "name": "Austin Hedges", "position": "C", "bats": "R", "throws": "R", "ex": "CLE", "ex_id": 114, "g": 74}, {"player_id": 609280, "name": "Miguel Andujar", "position": "DH", "bats": "R", "throws": "R", "ex": "SD", "ex_id": 135, "g": 73}, {"player_id": 664199, "name": "Taylor Clarke", "position": "P", "bats": "R", "throws": "R", "ex": "AZ", "ex_id": 109, "g": 71}, {"player_id": 592773, "name": "Ryne Stanek", "position": "P", "bats": "R", "throws": "R", "ex": "STL", "ex_id": 138, "g": 70}, {"player_id": 542303, "name": "Marcell Ozuna", "position": "DH", "bats": "R", "throws": "R", "ex": "PIT", "ex_id": 134, "g": 69}, {"player_id": 642397, "name": "Gregory Soto", "position": "P", "bats": "L", "throws": "L", "ex": "PIT", "ex_id": 134, "g": 69}, {"player_id": 621237, "name": "José Alvarado", "position": "P", "bats": "L", "throws": "L", "ex": "PHI", "ex_id": 143, "g": 68}, {"player_id": 666969, "name": "Adolis García", "position": "RF", "bats": "R", "throws": "R", "ex": "PHI", "ex_id": 143, "g": 67}, {"player_id": 670167, "name": "John Schreiber", "position": "P", "bats": "R", "throws": "R", "ex": "NYY", "ex_id": 147, "g": 66}, {"player_id": 573124, "name": "Taylor Rogers", "position": "P", "bats": "L", "throws": "L", "ex": "MIN", "ex_id": 142, "g": 65}, {"player_id": 594580, "name": "Sam Moll", "position": "P", "bats": "L", "throws": "L", "ex": "CIN", "ex_id": 113, "g": 65}, {"player_id": 641755, "name": "Tyler Kinley", "position": "P", "bats": "R", "throws": "R", "ex": "DET", "ex_id": 116, "g": 64}, {"player_id": 677870, "name": "Leo Jiménez", "position": "3B", "bats": "R", "throws": "R", "ex": "MIA", "ex_id": 146, "g": 64}, {"player_id": 642215, "name": "Weston Wilson", "position": "3B", "bats": "R", "throws": "R", "ex": "SEA", "ex_id": 136, "g": 63}, {"player_id": 623149, "name": "Paul Sewald", "position": "P", "bats": "R", "throws": "R", "ex": "TOR", "ex_id": 141, "g": 62}, {"player_id": 681546, "name": "James Outman", "position": "CF", "bats": "L", "throws": "R", "ex": "DET", "ex_id": 116, "g": 62}, {"player_id": 518585, "name": "Fernando Cruz", "position": "P", "bats": "R", "throws": "R", "ex": "NYY", "ex_id": 147, "g": 61}, {"player_id": 548384, "name": "Brooks Raley", "position": "P", "bats": "L", "throws": "L", "ex": "PHI", "ex_id": 143, "g": 61}, {"player_id": 656484, "name": "Tristan Gray", "position": "SS", "bats": "L", "throws": "R", "ex": "MIN", "ex_id": 142, "g": 61}, {"player_id": 656794, "name": "Sean Newcomb", "position": "P", "bats": "L", "throws": "L", "ex": "CWS", "ex_id": 145, "g": 60}, {"player_id": 676914, "name": "Davis Schneider", "position": "LF", "bats": "R", "throws": "R", "ex": "TOR", "ex_id": 141, "g": 60}, {"player_id": 624428, "name": "Adam Frazier", "position": "2B", "bats": "L", "throws": "R", "ex": "LAA", "ex_id": 108, "g": 59}, {"player_id": 628452, "name": "Raisel Iglesias", "position": "P", "bats": "R", "throws": "R", "ex": "ATL", "ex_id": 144, "g": 59}, {"player_id": 656638, "name": "Alex Lange", "position": "P", "bats": "R", "throws": "R", "ex": "KC", "ex_id": 118, "g": 59}, {"player_id": 642701, "name": "Dennis Santana", "position": "P", "bats": "R", "throws": "R", "ex": "AZ", "ex_id": 109, "g": 57}, {"player_id": 516782, "name": "Starling Marte", "position": "RF", "bats": "R", "throws": "R", "ex": "KC", "ex_id": 118, "g": 56}, {"player_id": 572955, "name": "Pierce Johnson", "position": "P", "bats": "R", "throws": "R", "ex": "CIN", "ex_id": 113, "g": 56}, {"player_id": 552640, "name": "Andrew Kittredge", "position": "P", "bats": "R", "throws": "R", "ex": "BAL", "ex_id": 110, "g": 55}, {"player_id": 664774, "name": "LaMonte Wade Jr.", "position": "LF", "bats": "L", "throws": "L", "ex": "HOU", "ex_id": 117, "g": 55}, {"player_id": 669004, "name": "MJ Melendez", "position": "DH", "bats": "L", "throws": "R", "ex": "NYM", "ex_id": 121, "g": 55}, {"player_id": 668670, "name": "Jake Rogers", "position": "C", "bats": "R", "throws": "R", "ex": "CWS", "ex_id": 145, "g": 54}, {"player_id": 670950, "name": "Trevor Richards", "position": "P", "bats": "R", "throws": "R", "ex": "CWS", "ex_id": 145, "g": 54}, {"player_id": 543309, "name": "Kyle Higashioka", "position": "C", "bats": "R", "throws": "R", "ex": "TEX", "ex_id": 140, "g": 53}, {"player_id": 596001, "name": "Jakob Junis", "position": "P", "bats": "R", "throws": "R", "ex": "TEX", "ex_id": 140, "g": 53}, {"player_id": 608701, "name": "Rob Refsnyder", "position": "DH", "bats": "R", "throws": "R", "ex": "SEA", "ex_id": 136, "g": 53}, {"player_id": 666971, "name": "Lourdes Gurriel Jr.", "position": "LF", "bats": "R", "throws": "R", "ex": "AZ", "ex_id": 109, "g": 51}, {"player_id": 667463, "name": "John King", "position": "P", "bats": "L", "throws": "L", "ex": "MIA", "ex_id": 146, "g": 50}, {"player_id": 621345, "name": "A.J. Minter", "position": "P", "bats": "L", "throws": "L", "ex": "MIN", "ex_id": 142, "g": 48}, {"player_id": 663423, "name": "Trent Thornton", "position": "P", "bats": "R", "throws": "R", "ex": "CHC", "ex_id": 112, "g": 48}, {"player_id": 489446, "name": "Kirby Yates", "position": "P", "bats": "L", "throws": "R", "ex": "PIT", "ex_id": 134, "g": 46}]};
-const TEAMS=[108,109,110,111,112,113,114,115,116,117,118,119,120,121,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,158];
 const LOGO=id=>`https://www.mlbstatic.com/team-logos/${id}.svg`;
 const POS=["C","1B","2B","3B","SS","LF","CF","RF","DH"];
-const ABBR={136:"SEA",141:"TOR"};
-let incoming=[],outgoing=[];
+const TCOL={141:"#134a8e",136:"#005c5c",108:"#ba0021",109:"#a71930",110:"#df4601",111:"#bd3039",112:"#0e3386",113:"#c6011f",114:"#e50022",115:"#33006f",116:"#0c2340",117:"#eb6e1f",118:"#004687",119:"#005a9c",120:"#ab0003",121:"#ff5910",133:"#003831",134:"#fdb827",135:"#2f241d",137:"#fd5a1e",138:"#c41e3a",139:"#092c5c",140:"#003278",142:"#002b5c",143:"#e81828",144:"#ce1141",145:"#27251f",146:"#00a3e0",147:"#0c2340",158:"#12284b"};
+const mix=(a,b,t)=>a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+function grad(pct,lo,mid,hi){pct=Math.max(0,Math.min(100,pct));const c=pct<=50?mix(lo,mid,pct/50):mix(mid,hi,(pct-50)/50);return `rgb(${c})`;}
+const BLUE=[37,99,235],GREY=[156,163,175],RED=[220,38,38],GREEN=[22,163,74];
 
-function card(p,{start=false,from=null}={}){
+function card(p,{start=false,from=null,n=null}={}){
   const el=document.createElement("div");
-  el.className="card"+(start?" start":"");el.draggable=true;el.dataset.id=p.player_id;
-  const isP=p.position==="P"||p.ip!==undefined||(p.stuff_plus!=null);
+  el.className="card"+(start?" start":"");el.draggable=true;
+  if(n)el.dataset.n=n;
+  el.style.setProperty("--cteam",TCOL[from||141]);
+  const isP=p.position==="P"||p.ip!==undefined;
   const bt=[p.bats,p.throws].filter(Boolean).join("/");
-  const stat=p.war!=null?`${p.war.toFixed(1)} WAR`:(p.stuff_plus!=null?`${Math.round(p.stuff_plus)} Stuff+`:"");
-  el.innerHTML=`<div class="nm"><span class="full">${p.name}</span><span class="short">${p.name.replace(/^(\S)\S*\s/,"$1. ")}</span></div><div class="meta"><span>${isP?"P":(p.position||"")}</span><span>${bt}</span><span class="stat">${stat}</span></div>`+
-    (from?`<img class="from" src="${LOGO(from)}" title="from ${ABBR[from]||""}">`:"");
+  let pill="";
+  if(p.war!=null)pill=`<span class="pill" style="background:${grad((p.war+1)/7*100,BLUE,GREY,RED)}">${p.war.toFixed(1)}</span>`;
+  else if(p.stuff_plus!=null)pill=`<span class="pill" style="background:${grad((p.stuff_plus-80)/40*100,RED,GREY,GREEN)}">${Math.round(p.stuff_plus)}</span>`;
+  const short=p.name.replace(/^(\S)\S*\s/,"$1. ");
+  el.innerHTML=`<div class="nm"><span class="full">${p.name}</span><span class="short">${short}</span></div><div class="meta"><span>${isP?"P":(p.position||"")}</span><span>${bt}</span>${pill}</div>`+(from?`<img class="from" src="${LOGO(from)}">`:"");
   el.addEventListener("dragstart",e=>{el.classList.add("dragging");e.dataTransfer.effectAllowed="move";window._drag=el;});
   el.addEventListener("dragend",()=>{el.classList.remove("dragging");document.querySelectorAll(".drop").forEach(x=>x.classList.remove("drop"));count();});
-  el.addEventListener("mouseenter",()=>el.classList.add("lift"));el.addEventListener("mouseleave",()=>el.classList.remove("lift"));
   return el;
 }
-function zone(el,onDrop){
+function zone(el){
   el.addEventListener("dragover",e=>{e.preventDefault();el.classList.add("drop");});
-  el.addEventListener("dragleave",()=>el.classList.remove("drop"));
+  el.addEventListener("dragleave",e=>{if(!el.contains(e.relatedTarget))el.classList.remove("drop");});
   el.addEventListener("drop",e=>{e.preventDefault();el.classList.remove("drop");const c=window._drag;if(!c)return;
-    const before=[...el.querySelectorAll(".card")].find(x=>e.clientY<x.getBoundingClientRect().top+x.offsetHeight/2&&x!==c);
-    before?el.insertBefore(c,before):el.appendChild(c);onDrop&&onDrop(c);});
+    const before=[...el.querySelectorAll(".card")].find(x=>x!==c&&e.clientY<x.getBoundingClientRect().top+x.offsetHeight/2&&e.clientX<x.getBoundingClientRect().right);
+    before?el.insertBefore(c,before):el.appendChild(c);});
 }
 function build(){
   const t=D.tor;
-  document.getElementById("board").style.setProperty("--logo",`url(${LOGO(141)})`);
-  tlogo.src=LOGO(141);plogo.src=LOGO(136);lg1.src=LOGO(141);lg2.src=LOGO(136);
-  teams.innerHTML=TEAMS.map(id=>`<img src="${LOGO(id)}" class="${id===141?"on":""}">`).join("");
-  depth.innerHTML="";const cols={};
-  POS.forEach(p=>{const c=document.createElement("div");c.className="col";c.innerHTML=`<h3>${p}</h3>`;depth.appendChild(c);cols[p]=c;zone(c);});
-  const norm=p=>({LF:"LF",CF:"CF",RF:"RF",OF:"CF",IF:"2B",DH:"DH",TWP:"DH"}[p]||p);
+  board.style.setProperty("--logo",`url(${LOGO(141)})`);tlogo.src=LOGO(141);plogo.src=LOGO(136);
+  lineup.innerHTML="";const cols={};
+  POS.forEach(p=>{const c=document.createElement("div");c.className="col";c.innerHTML=`<div class="pos">${p}</div>`;lineup.appendChild(c);cols[p]=c;zone(c);});
+  const norm=p=>({OF:"CF",IF:"2B",TWP:"DH"}[p]||p);
+  const isIL=p=>/^D\d/.test(p.status_code||"");
   t.lineup.forEach(p=>cols[norm(p.position)]?.appendChild(card(p,{start:true})));
-  [...t.bench,...t.depth.filter(p=>p.position!=="P"&&!/^D\d/.test(p.status_code||""))].forEach(p=>(cols[norm(p.position)]||cols.DH).appendChild(card(p)));
-  rot.innerHTML="";pen.innerHTML="";pdepth.innerHTML="";il.innerHTML="";
-  t.rotation.forEach((p,i)=>rot.appendChild(card({...p,position:"P"},{start:true})));
+  t.bench.forEach(p=>(cols[norm(p.position)]||cols.DH).appendChild(card(p)));
+  [rot,pen,pdepth,il].forEach(z=>z.innerHTML="");
+  t.rotation.forEach((p,i)=>rot.appendChild(card({...p,position:"P"},{start:true,n:i+1})));
   t.bullpen.forEach(p=>pen.appendChild(card({...p,position:"P"})));
-  t.depth.filter(p=>/^D\d/.test(p.status_code||"")).forEach(p=>il.appendChild(card(p)));
-  t.depth.filter(p=>p.position==="P"&&!/^D\d/.test(p.status_code||"")).forEach(p=>pdepth.appendChild(card(p)));
-  [rot,pen,pdepth,il].forEach(z=>zone(z));
-  const pos=["ALL","P","C","1B","2B","3B","SS","OF","DH"];
-  fachips.innerHTML=pos.map((p,i)=>`<span class="${i?"":"on"}">${p}</span>`).join("");
+  t.depth.filter(p=>!isIL(p)).forEach(p=>pdepth.appendChild(card(p)));
+  t.depth.filter(isIL).forEach(p=>il.appendChild(card(p)));
+  [rot,pen,pdepth,il].forEach(zone);
+  fachips.innerHTML=["All","P","C","1B","2B","3B","SS","OF","DH"].map((p,i)=>`<span class="${i?"":"on"}">${p}</span>`).join("");
   falist.innerHTML="";D.fa.slice(0,40).forEach(p=>falist.appendChild(card(p,{from:p.ex_id})));zone(falist);
-  const s=D.sea;plist.innerHTML="";[...s.lineup,...s.rotation,...s.bullpen,...s.bench].forEach(p=>plist.appendChild(card({...p,position:p.position||"P"},{from:136})));
-  zone(plist,c=>{if(!outgoing.includes(c.querySelector(".nm").textContent))outgoing.push(c.querySelector(".nm").textContent);out.textContent=outgoing.join(", ");});
+  const s=D.sea;plist.innerHTML="";[...s.lineup,...s.rotation.map(p=>({...p,position:"P"})),...s.bullpen.map(p=>({...p,position:"P"})),...s.bench].forEach(p=>plist.appendChild(card(p,{from:136})));zone(plist);
   count();
 }
 function count(){
-  const onBoard=[...document.querySelectorAll("#depth .card,#rot .card,#pen .card")];
-  const all40=[...document.querySelectorAll("#board .card")];
-  c26.textContent=document.querySelectorAll("#depth .card.start,#depth .col .card").length>0?Math.min(onBoard.length,99):0;
-  c26.textContent=document.querySelectorAll(".col .card.start").length+document.querySelectorAll("#rot .card,#pen .card").length+4;
-  c40.textContent=all40.length;cp.textContent=document.querySelectorAll("#rot .card,#pen .card").length;
-  c40.parentElement.classList.toggle("over",all40.length>40);
+  const act=document.querySelectorAll("#lineup .card,#rot .card,#pen .card");
+  const all=document.querySelectorAll("#board .card");
+  c26.textContent=act.length;c40.textContent=all.length;cp.textContent=document.querySelectorAll("#rot .card,#pen .card").length;
+  c26.parentElement.classList.toggle("over",act.length>26);c40.parentElement.classList.toggle("over",all.length>40);
   nrot.textContent=rot.children.length+" / 5";npen.textContent=pen.children.length+" / 8";
-  npd.textContent=pdepth.children.length;nil.textContent=il.children.length;
-  const inc=[...document.querySelectorAll("#board .card .from")].map(i=>i.closest(".card").querySelector(".nm").textContent);
-  document.getElementById("in").textContent=inc.length?inc.join(", "):"-";
+  ndepth.textContent=`· ${pdepth.children.length} depth · ${il.children.length} IL`;
+  const nm=c=>c.querySelector(".full").textContent;
+  document.getElementById("in").textContent=[...document.querySelectorAll("#board .card .from")].map(i=>nm(i.closest(".card"))).join(", ")||"-";
+  out.textContent=[...plist.querySelectorAll(".card:not(:has(.from))")].map(nm).join(", ")||"-";
 }
-function reset(){incoming=[];outgoing=[];out.textContent="-";build();}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tabs button,.pane").forEach(x=>x.classList.remove("on"));b.classList.add("on");document.getElementById("p-"+b.dataset.p).classList.add("on");});
 build();
 </script>
