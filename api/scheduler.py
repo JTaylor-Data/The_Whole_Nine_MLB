@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 
 log = logging.getLogger("scheduler")
 
-from api import pull
+from api import pull, refresh_window
 from config.season_phase import SEASON_PHASE, REGULAR_SEASON
 
 SCHEDULE_TZ = ZoneInfo("America/Toronto")
@@ -138,7 +138,9 @@ def _daily_loop():
         time.sleep(_seconds_until_next_run())
         # restart_after: once the pull is saved the app restarts and rebuilds in a fresh process
         # (see pull._REBUILD_PENDING_FILE), so this loop normally ends here and starts again at boot.
-        pull.start_pull(full_warmup=True, restart_after=True)
+        refresh_window.begin()  # visitors see the "refreshing" screen until the rebuild finishes
+        if not pull.start_pull(full_warmup=True, restart_after=True):
+            refresh_window.clear()
         _wait_for_pull_to_finish()
 
 
@@ -192,9 +194,11 @@ def start():
             # The scheduled run saved its pull and restarted the app to rebuild here, in a fresh process.
             pull.start_rebuild_after_restart(pending)
         else:
+            refresh_window.clear()  # no rebuild to wait for, so no screen
             from api.warmup import warm_cache_background
             warm_cache_background()
     else:
+        refresh_window.clear()
         # A note older than the window is stale: this boot pulls and rebuilds everything anyway.
         if pending is not None:
             pull.clear_rebuild_pending()
