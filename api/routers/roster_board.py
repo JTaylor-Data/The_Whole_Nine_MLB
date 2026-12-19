@@ -1,7 +1,8 @@
 """/api/roster-board/* - data for the offseason roster board page.
 
 Self-contained so the page can be unplugged: remove this router's
-include line in api/main.py and the nav link, and nothing else changes.
+include line in api/main.py, its line in api/warmup.py and the nav link,
+and nothing else changes.
 Reads only tables the nightly pull already fills (ages come from the shared
 analytics/ages.py).
 """
@@ -10,9 +11,9 @@ import sqlite3
 from fastapi import APIRouter, Depends, HTTPException
 
 from analytics.ages import ages_for
-from analytics.metrics import classify_pitcher_roles
 from api.cache import ttl_cache
 from api.db import get_conn
+from api.routers.players import _pitcher_roles
 
 router = APIRouter(prefix="/api/roster-board")
 
@@ -63,7 +64,7 @@ def _boards(conn):
     season = _season(conn)
     war, stuff, pa = _metrics(conn, season)
     ages = ages_for(conn)
-    roles = classify_pitcher_roles(conn, season)
+    roles = _pitcher_roles(conn, season)
     teams = {tid: {"team_id": tid, "name": name, "abbr": abbr, "division": div}
              for tid, name, abbr, div in conn.execute("SELECT team_id, name, abbreviation, division FROM teams")}
     rows_cur = conn.cursor()

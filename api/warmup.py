@@ -252,6 +252,7 @@ def _warm(conn, full):
         )
         from api.routers.players import _league_avg_xwoba, _league_swing_profile
         from api.routers.prospects import _farm_rankings, _teams_with_prospects, _top100
+        from api.routers.roster_board import _boards as _roster_boards
         from api.routers.stuff_model_report import _stuff_leaderboard_overall
         from api.routers.tunneling_report import _v3_leaderboard
         from api.routers.trends import _league_averages_cached
@@ -331,6 +332,7 @@ def _warm(conn, full):
             _top100(conn, season)
             _farm_rankings(conn, season)
             _teams_with_prospects(conn, season)
+            _roster_boards(conn)  # full-season scan: minutes on the live machine if a visitor pays for it
 
         for label, fn in (
             ("inputs", phase_inputs),
