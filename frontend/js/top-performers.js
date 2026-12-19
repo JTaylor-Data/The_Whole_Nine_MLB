@@ -2,17 +2,22 @@ const dateInput = document.getElementById("date-input");
 
 const RANK_BG = { 1: "#e3c48c", 2: "#ecd7ab", 3: "#f3e6cb" };
 
+const performerRowBg = (rank) => RANK_BG[rank] || (rank % 2 ? "#fff" : "#fafafa");
+
 // Every row - batter or pitcher - renders exactly 6 stat cells sharing the
 // same .performer-row grid-template-columns (32px 46px 240px repeat(6,1fr)
 // 84px, defined once in theme.css) so column N lands at the same x
 // regardless of role. Each cell is a real <div>, never an empty string, so
 // every column track stays reserved.
-function statCells(entry) {
+function performerStats(entry) {
   const s = entry.stats || {};
-  const defs = entry.role === "batter"
+  return entry.role === "batter"
     ? [["AB", s.ab ?? "-"], ["H", s.h ?? "-"], ["HR", s.hr ?? 0], ["RBI", s.rbi ?? 0], ["SB", s.sb ?? 0], ["OPS", s.season_ops ?? "-"]]
     : [["IP", s.ip ?? "-"], ["H", s.h ?? 0], ["K", s.k ?? 0], ["R", s.r ?? 0], ["ER", s.er ?? 0], ["ERA", s.season_era ?? "-"]];
-  return defs
+}
+
+function statCells(entry) {
+  return performerStats(entry)
     .map(([label, value]) => `<div class="stat-cell"><div class="stat-cell-value">${value}</div><div class="stat-cell-label">${label}</div></div>`)
     .join("");
 }
@@ -20,7 +25,7 @@ function statCells(entry) {
 function performerRowHtml(rank, entry) {
   const logo = entry.team_id ? `https://www.mlbstatic.com/team-logos/${entry.team_id}.svg` : "";
   const walkoff = entry.walkoff ? `<span class="walkoff-badge">WALK-OFF</span>` : "";
-  const bg = RANK_BG[rank] || (rank % 2 ? "#fff" : "#fafafa");
+  const bg = performerRowBg(rank);
   const roleTag = entry.role === "pitcher" ? "PITCHER" : "BATTER";
 
   return `
@@ -106,9 +111,6 @@ async function loadTopPerformers() {
   }
 }
 
-dateInput.addEventListener("change", loadTopPerformers);
-window.onDataRefresh = loadTopPerformers;
-
 // Clicking a name takes you to the Player tab already loaded on that
 // person - PlayerContext is the same cross-page mechanism the player/
 // radar/splits/model pages already read on their own init.
@@ -124,6 +126,9 @@ document.addEventListener("click", (e) => {
 });
 
 (async function init() {
+  if (await showWinterPerformers()) return; // offseason view, js/winter-top-performers.js
+  dateInput.addEventListener("change", loadTopPerformers);
+  window.onDataRefresh = loadTopPerformers;
   const meta = await getJSON("/api/meta");
   const today = new Date().toISOString().slice(0, 10);
   const schedDate = meta.latest_schedule_date;
