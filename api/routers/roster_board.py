@@ -153,6 +153,17 @@ def team_board(team_id: int, conn=Depends(get_conn)):
     return board
 
 
+@router.get("/teams/{team_id}/moves")
+def team_moves(team_id: int, conn=Depends(get_conn)):
+    try:
+        rows = conn.execute(
+            "SELECT move_date, type_code, description FROM team_moves WHERE team_id = ? "
+            "ORDER BY move_date DESC, description LIMIT 60", (team_id,)).fetchall()
+    except sqlite3.OperationalError:  # table not created until the first pull
+        return []
+    return [{"date": d, "type": t, "text": x} for d, t, x in rows]
+
+
 @router.get("/free-agents")
 def free_agents(conn=Depends(get_conn)):
     return _boards(conn)["free_agents"]

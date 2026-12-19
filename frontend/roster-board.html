@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Rosters - The Whole Nine</title>
   <link rel="stylesheet" href="css/theme.css?v=61" />
-  <link rel="stylesheet" href="css/roster-board.css?v=8" />
+  <link rel="stylesheet" href="css/roster-board.css?v=9" />
 </head>
 <body>
   <div id="nav"></div>
@@ -60,7 +60,7 @@
       </aside>
 
       <aside class="rb-rail">
-        <div class="rb-tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button></div>
+        <div class="rb-tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button><button data-p="mv">Moves</button></div>
         <div class="rb-pane on" id="rb-p-fa">
           <input class="rb-search" id="rb-search" placeholder="Search free agents…">
           <div class="rb-chips" id="rb-chips"></div>
@@ -72,6 +72,7 @@
           <div class="rb-ledger"><div><h4>Outgoing</h4><span id="rb-out">-</span></div><div><h4>Incoming</h4><span id="rb-in">-</span></div></div>
           <div class="rb-lane" id="rb-partner-list"></div>
         </div>
+        <div class="rb-pane" id="rb-p-mv"></div>
       </aside>
     </main>
   </div>
@@ -79,6 +80,6 @@
 
   <script src="js/api.js?v=20"></script>
   <script src="js/nav.js?v=121"></script>
-  <script src="js/roster-board.js?v=6"></script>
+  <script src="js/roster-board.js?v=7"></script>
 </body>
 </html>

@@ -16,6 +16,11 @@ Unplug: delete the `roster_board` import and its `include_router` line in
 `api/main.py`, the two `_roster_boards` lines in `api/warmup.py`, and the
 "Rosters" line in `frontend/js/nav.js`.
 
+## Moves tab
+`pulls/daily/pull_team_moves.py` fills `team_moves` from the MLB transactions
+feed, one request a night as its own step in `api/pull.py`. It re-reads the last
+two weeks each time. The tab reads `/api/roster-board/teams/{id}/moves`.
+
 ## Player ages (shared, independent of the roster board)
 - `pulls/daily/pull_birth_dates.py`: fills `player_birth_dates`. Only looks
   up players with no birth date stored, so after the first run it is one or
