@@ -64,6 +64,7 @@ async function loadStandings() {
 window.onDataRefresh = loadStandings;
 
 (async function init() {
+  showWinterStandings(); // offseason tabs, js/winter-standings.js
   state.season = await seasonSelect.load();
   await loadStandings();
 })();

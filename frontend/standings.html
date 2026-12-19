@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Standings - MLB Dashboard</title>
-  <link rel="stylesheet" href="css/theme.css?v=61" />
+  <link rel="stylesheet" href="css/theme.css?v=62" />
+  <link rel="stylesheet" href="css/winter-leagues.css?v=3" />
 </head>
 <body>
   <div id="nav"></div>
@@ -12,6 +13,7 @@
     <h1>Standings</h1>
     <div class="loading-bar" id="page-loading"><div class="loading-bar-fill"></div></div>
 
+    <div id="mlb-standings">
     <div class="controls-row" style="align-items:flex-end;">
       <div>
         <span class="control-label">League</span>
@@ -38,13 +40,16 @@
     </div>
 
     <div id="divisions-mount"></div>
+    </div>
   </div>
 
   <script src="js/api.js?v=21"></script>
   <script src="js/gradient.js?v=23"></script>
   <script src="js/nav.js?v=121"></script>
   <script src="js/season-select.js?v=20"></script>
-  <script src="js/standings.js?v=12"></script>
+  <script src="js/winter-leagues.js?v=3"></script>
+  <script src="js/winter-standings.js?v=1"></script>
+  <script src="js/standings.js?v=13"></script>
 </body>
 </html>
 

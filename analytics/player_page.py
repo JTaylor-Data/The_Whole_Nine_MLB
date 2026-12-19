@@ -846,11 +846,13 @@ def batter_counting_stats(conn, season, batter_id, throws_filter=None):
     outcomes = _pa_outcome_metrics(pa)
     return dict(
         n_pitches=len(df),
-        n_pa=len(pa),
+        n_pa=outcomes["n_pa"],
         gp=df["game_id"].nunique(),
         k=int(pa["events"].isin(STRIKEOUT_EVENTS).sum()),
         bb=int(pa["events"].isin(WALK_EVENTS).sum()),
         hr=int((pa["events"] == "home_run").sum()),
+        AVG=outcomes["AVG"],
+        OBP=outcomes["OBP"],
         OPS=outcomes["OPS"],
         wOBA=outcomes["wOBA"],
         xwOBA=outcomes["xwOBA"],

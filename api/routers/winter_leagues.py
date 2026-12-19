@@ -1,5 +1,5 @@
 """/api/winter-leagues/* - winter league scores and box scores for the Games tab,
-and the day's best lines for Top Performers.
+the day's best lines for Top Performers, and the winter tabs of Standings.
 
 Self-contained: everything is read live from the MLB Stats API and held in
 small short-lived caches, nothing is stored. To unplug, see
@@ -276,6 +276,107 @@ def _checked_day(day):
         raise HTTPException(404, "No winter league games for this date.")
     return day.isoformat()
 
+
+# --- Standings ---
+
+# Puerto Rico and the Caribbean Series are on the Standings page only.
+STANDINGS_LEAGUES = {
+    **LEAGUES,
+    133: {"abbr": "LBPRC", "country": "Puerto Rico"},
+    162: {"abbr": "Caribbean Series", "country": None},
+}
+# These two play a second stage in January as a round robin. (The others use game
+# type "L" for semifinal series, which have no table.)
+ROUND_ROBIN_LEAGUES = (131, 135)
+_STANDINGS_FIELDS = (
+    "records,league,id,teamRecords,team,name,wins,losses,runDifferential,streak,streakCode,splitRecords,type")
+_ROUND_ROBIN_FIELDS = "dates,date,games,teams,home,away,team,id,name,league,score,isWinner"
+
+
+def _standings_table(rows):
+    """Best record first, with games back from first place (MLB's own gamesBack is
+    measured from the last playoff spot in these leagues)."""
+    for row in rows:
+        played = row["wins"] + row["losses"]
+        row["win_pct"] = round(row["wins"] / played, 3) if played else 0.0
+    rows.sort(key=lambda r: (-r["win_pct"], -r["wins"]))
+    for row in rows:
+        row["games_back"] = (rows[0]["wins"] - row["wins"] + row["losses"] - rows[0]["losses"]) / 2
+    return rows
+
+
+def _regular_season(records):
+    rows = []
+    for rec in records:
+        splits = {s["type"]: f"{s['wins']}-{s['losses']}" for s in rec.get("records", {}).get("splitRecords", [])}
+        rows.append({
+            "team_id": rec["team"]["id"], "name": rec["team"]["name"], "wins": rec["wins"], "losses": rec["losses"],
+            "run_diff": rec.get("runDifferential", 0), "one_run": splits.get("oneRun"), "last_10": splits.get("lastTen"),
+            "streak": rec.get("streak", {}).get("streakCode"),
+        })
+    return _standings_table(rows)
+
+
+def _round_robins(year):
+    """{league id: table} built from game results; a league is missing until its games are scheduled."""
+    data = _get("schedule", sportId=17, leagueId=",".join(map(str, ROUND_ROBIN_LEAGUES)), gameType="L",
+                startDate=f"{year}-12-15", endDate=f"{year + 1}-02-15", hydrate="team", fields=_ROUND_ROBIN_FIELDS)
+    results = {}  # league id -> team id -> {"name", "games": [(won, run difference)]}
+    for game in (g for d in data.get("dates", []) for g in d["games"]):
+        home, away = game["teams"]["home"], game["teams"]["away"]
+        league = results.setdefault(home["team"].get("league", {}).get("id"), {})
+        for side, other in ((home, away), (away, home)):
+            team = league.setdefault(side["team"]["id"], {"name": side["team"]["name"], "games": []})
+            if home.get("isWinner") or away.get("isWinner"):  # played to a result
+                team["games"].append((bool(side.get("isWinner")), side["score"] - other["score"]))
+    tables = {}
+    for league_id in ROUND_ROBIN_LEAGUES:
+        rows = []
+        for team_id, team in results.get(league_id, {}).items():
+            games = team["games"]
+            wins = [won for won, _ in games]
+            run = next((i for i, won in enumerate(reversed(wins)) if won != wins[-1]), len(wins))
+            count = lambda won_list: f"{sum(won_list)}-{len(won_list) - sum(won_list)}"
+            rows.append({
+                "team_id": team_id, "name": team["name"], "wins": sum(wins), "losses": len(wins) - sum(wins),
+                "run_diff": sum(diff for _, diff in games), "one_run": count([won for won, diff in games if abs(diff) == 1]),
+                "last_10": count(wins[-10:]), "streak": f"{'W' if wins[-1] else 'L'}{run}" if wins else None,
+            })
+        if rows:
+            tables[league_id] = _standings_table(rows)
+    return tables
+
+
+@ttl_cache_all_args(600)
+def _winter_standings(year):
+    data = _get("standings", leagueId=",".join(map(str, STANDINGS_LEAGUES)), season=year, hydrate="team",
+                fields=_STANDINGS_FIELDS + ",records")
+    regular = {r["league"]["id"]: _regular_season(r["teamRecords"]) for r in data.get("records", [])}
+    second_stage = _round_robins(year)
+    leagues = []
+    for league_id, league in STANDINGS_LEAGUES.items():
+        tables = []
+        if second_stage.get(league_id):
+            tables.append({"name": "Round robin", "teams": second_stage[league_id]})
+        if regular.get(league_id):
+            tables.append({"name": "Regular season" if league["country"] else "Standings", "teams": regular[league_id]})
+        if tables:  # the Caribbean Series has none until it starts in February
+            leagues.append({**league, "tables": tables})
+    return leagues
+
+
+@router.get("/standings")
+def winter_standings():
+    window = _active_window()
+    if not window:
+        return {"active": False}
+    try:
+        return {"active": True, "leagues": _winter_standings(window[0].year)}
+    except StatsApiDown:
+        raise _unavailable()
+
+
+# --- Pages ---
 
 @router.get("")
 def winter_status():

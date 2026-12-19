@@ -94,7 +94,7 @@ def _boot(monkeypatch):
     monkeypatch.setattr(pull, "start_pull", lambda **kw: started.append(("pull", kw)))
     monkeypatch.setattr(pull, "start_rebuild_after_restart", lambda pending: started.append(("rebuild", pending)))
     import api.warmup
-    monkeypatch.setattr(api.warmup, "warm_cache_background", lambda: started.append(("warm", None)))
+    monkeypatch.setattr(api.warmup, "warm_cache_background", lambda then=None: started.append(("warm", None)))
     scheduler.start()
     return started
 

@@ -87,3 +87,26 @@ def test_leaders_mix_roles_and_split_by_league(monkeypatch):
     assert leaders["LVBP"] == []
     assert leaders["LIDOM"][1]["player_id"] == 1 and leaders["LIDOM"][0]["player_id"] is None  # link only known players
     assert leaders["LIDOM"][0]["opponent"] == "@ T11"
+
+
+def test_standings_sorted_with_games_back_from_first():
+    rows = wl._standings_table([{"wins": 20, "losses": 20}, {"wins": 25, "losses": 16}, {"wins": 0, "losses": 0}])
+    assert [(r["wins"], r["games_back"]) for r in rows] == [(25, 0.0), (20, 4.5), (0, 4.5 + 0.0)]
+
+
+def test_round_robin_counts_only_played_games(monkeypatch):
+    def game(home, away, score=None):
+        sides = {}
+        for side, team, runs, other in (("home", home, 0, 1), ("away", away, 1, 0)):
+            sides[side] = {"team": {"id": team, "name": f"T{team}", "league": {"id": 131}}}
+            if score:
+                sides[side].update(score=score[runs], isWinner=score[runs] > score[other])
+        return {"teams": sides}
+    games = [game(1, 2, (3, 2)), game(2, 1, (0, 5)), game(1, 2), game(2, 3, (4, 1))]  # the third was postponed
+    monkeypatch.setattr(wl, "_get", lambda path, **params: {"dates": [{"games": games}]})
+    table = wl._round_robins(2026)
+    assert list(table) == [131]
+    rows = {r["team_id"]: r for r in table[131]}
+    assert [r["team_id"] for r in table[131]] == [1, 2, 3]
+    assert (rows[1]["wins"], rows[1]["losses"], rows[1]["run_diff"], rows[1]["one_run"], rows[1]["streak"]) == (2, 0, 6, "1-0", "W2")
+    assert (rows[2]["wins"], rows[2]["losses"], rows[2]["last_10"], rows[2]["streak"]) == (1, 2, "1-2", "W1")

@@ -1,4 +1,5 @@
-/* Winter league views of the Games tab and Top Performers (js/winter-leagues.js, js/winter-top-performers.js) */
+/* Winter league views of the Games tab and Top Performers (js/winter-leagues.js, js/winter-top-performers.js)
+   and the winter tabs of Standings (js/winter-standings.js) */
 .winter-view #rs-freeze-banner { display: none !important; } /* about MLB data; shown by an inline style */
 
 .wl-nav-btn {
@@ -56,3 +57,8 @@ table.wl-table td.wl-total { font-weight: 800; }
 .performer-row .wl-logo { width: 42px; height: 42px; }
 .performer-row span.performer-name { cursor: default; text-decoration: none; }
 .winter-view #performers-mount .date-section-label { margin-bottom: 10px; font-weight: 700; }
+
+.wl-standings-tabs { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; margin-bottom: 18px; }
+.wl-standings-sub { font-size: 13px; font-weight: 600; }
+.wl-table-scroll .division-table { white-space: nowrap; }
+.division-table .wl-logo { vertical-align: middle; }

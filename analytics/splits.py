@@ -24,6 +24,8 @@ HBP_EVENTS = {"hit_by_pitch"}
 SAC_FLY_EVENTS = {"sac_fly", "sac_fly_double_play"}
 SAC_BUNT_EVENTS = {"sac_bunt", "sac_bunt_double_play"}
 STRIKEOUT_EVENTS = {"strikeout", "strikeout_double_play"}
+# The inning ended on the bases mid-at-bat (e.g. a caught stealing). Officially not a plate appearance.
+UNFINISHED_PA_EVENTS = {"truncated_pa"}
 NOT_AB_EVENTS = WALK_EVENTS | HBP_EVENTS | SAC_FLY_EVENTS | SAC_BUNT_EVENTS | {"catcher_interf"}
 
 SWING_DESCRIPTIONS = {
@@ -86,13 +88,14 @@ def _barrel_rate(pa_df):
 
 
 def _pa_outcome_metrics(pa_df):
-    """OPS, wOBA, xwOBA, K%, BABIP from a slice of PA-ending rows (events
+    """AVG, OBP, OPS, wOBA, xwOBA, K%, BABIP from a slice of PA-ending rows (events
     not null). BABIP = (H - HR) / (AB - K - HR + SF), the standard formula -
     balls actually put in play that fell for hits, excluding the outcomes
     (strikeouts, homers) that never involve a fielder at all."""
+    pa_df = pa_df[~pa_df["events"].isin(UNFINISHED_PA_EVENTS)]
     n_pa = len(pa_df)
     if n_pa == 0:
-        return dict(OPS=np.nan, wOBA=np.nan, xwOBA=np.nan, K_pct=np.nan, babip=np.nan, n_pa=0)
+        return dict(AVG=np.nan, OBP=np.nan, OPS=np.nan, wOBA=np.nan, xwOBA=np.nan, K_pct=np.nan, babip=np.nan, n_pa=0)
 
     events = pa_df["events"]
     bases = events.map(HIT_BASES).fillna(0)
@@ -108,6 +111,7 @@ def _pa_outcome_metrics(pa_df):
 
     obp_den = ab + bb + hbp + sf
     obp = (hits + bb + hbp) / obp_den if obp_den else np.nan
+    avg = hits / ab if ab else np.nan
     slg = tb / ab if ab else np.nan
     ops = obp + slg if pd.notna(obp) and pd.notna(slg) else np.nan
 
@@ -119,7 +123,7 @@ def _pa_outcome_metrics(pa_df):
     woba = pa_df.loc[qualifying, "woba_value"].sum() / denom if denom else np.nan
     xwoba = pa_df.loc[qualifying, "estimated_woba_using_speedangle"].sum() / denom if denom else np.nan
 
-    return dict(OPS=ops, wOBA=woba, xwOBA=xwoba, K_pct=k / n_pa, babip=babip, n_pa=n_pa)
+    return dict(AVG=avg, OBP=obp, OPS=ops, wOBA=woba, xwOBA=xwoba, K_pct=k / n_pa, babip=babip, n_pa=n_pa)
 
 
 def compute_pitcher_splits(conn, season, split_by, pitcher_id=None, pitch_type=None):
