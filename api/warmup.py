@@ -460,5 +460,12 @@ def warm_cache_sync(full=True):
         conn.close()
 
 
-def warm_cache_background():
-    threading.Thread(target=warm_cache_sync, daemon=True).start()
+def warm_cache_background(then=None):
+    """`then` is called once the warm-up has finished, or failed."""
+    def run():
+        try:
+            warm_cache_sync()
+        finally:
+            if then:
+                then()
+    threading.Thread(target=run, daemon=True).start()

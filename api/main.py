@@ -270,15 +270,16 @@ async def no_cache_static(request, call_next):
 
 @app.middleware("http")
 async def refresh_screen(request, call_next):
-    # During the nightly refresh every page gets a small "back by ..." screen instead of the site
-    # (see api/refresh_window.py). Admin endpoints stay reachable.
-    eta = refresh_window.active()
-    if eta is None or request.url.path.startswith("/api/admin/"):
+    # During the nightly refresh, and while a restart warms up, every page gets a small "back by ..."
+    # screen instead of the site (see api/refresh_window.py). Admin endpoints stay reachable.
+    closed = refresh_window.active()
+    if closed is None or request.url.path.startswith("/api/admin/") or request.url.path == refresh_window.LOGO_PATH:
         return await call_next(request)
+    kind, eta = closed
     headers = {"Retry-After": "120", "Cache-Control": "no-store"}
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": "refreshing", "back_at": eta}, status_code=503, headers=headers)
-    return HTMLResponse(refresh_window.screen_html(eta), status_code=503, headers=headers)
+    return HTMLResponse(refresh_window.screen_html(kind, eta), status_code=503, headers=headers)
 
 
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
