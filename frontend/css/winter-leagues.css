@@ -1,0 +1,58 @@
+/* Winter league views of the Games tab and Top Performers (js/winter-leagues.js, js/winter-top-performers.js) */
+.winter-view #rs-freeze-banner { display: none !important; } /* about MLB data; shown by an inline style */
+
+.wl-nav-btn {
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; padding: 8px 12px; cursor: pointer;
+}
+.wl-nav-btn:hover:not(:disabled) { background: var(--bark-tint); }
+.wl-nav-btn:disabled { opacity: 0.4; cursor: default; }
+.winter-view .controls-row .wl-nav-btn { margin: 0 4px; }
+.winter-view .controls-row .control-label + .wl-nav-btn { margin-left: 0; }
+.wl-jumps { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.wl-league-title { margin: 12px 0 0; }
+.wl-league-title .muted { font-size: 13px; font-weight: 600; }
+.wl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; grid-auto-flow: dense; }
+.wl-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); overflow: hidden; min-width: 0;
+}
+.wl-card.open { grid-column: 1 / -1; border-color: var(--bark); }
+
+.wl-card-main {
+  display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px 14px;
+  background: none; border: none; font: inherit; color: inherit; text-align: left;
+}
+button.wl-card-main { cursor: pointer; }
+button.wl-card-main:hover { background: var(--bark-tint); }
+button.wl-card-main:focus-visible { outline: 2px solid var(--forest-light); outline-offset: -2px; }
+.wl-card-top, .wl-card-foot { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.wl-card-foot { color: var(--text-muted); }
+.wl-league { font-weight: 800; letter-spacing: 0.5px; color: var(--bark); }
+.wl-status { font-weight: 700; color: var(--text-muted); text-align: right; }
+.wl-status.live { color: var(--forest-light); }
+.wl-toggle { color: var(--forest-light); font-weight: 700; white-space: nowrap; }
+
+.wl-team { display: flex; align-items: center; gap: 10px; }
+.wl-logo { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
+.wl-team-name { flex: 1; min-width: 0; font-weight: 600; }
+.wl-score { font-family: var(--font-data); font-size: 20px; font-weight: 700; }
+.wl-team.won .wl-team-name, .wl-team.won .wl-score { font-weight: 900; color: var(--forest-dark); }
+
+.wl-box { border-top: 1px solid var(--border); padding: 12px 14px; }
+.wl-error { padding: 0 14px 12px; font-size: 12px; }
+.wl-box-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 12px 28px; margin-top: 16px; }
+.wl-box-team { min-width: 0; }
+.wl-table-scroll { overflow-x: auto; margin-bottom: 12px; }
+.wl-table { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+table.wl-table th, table.wl-table td { padding: 5px 6px; }
+table.wl-table td.wl-name { text-align: left; white-space: nowrap; }
+table.wl-table td.wl-sub { padding-left: 20px; }
+table.wl-table td.wl-total { font-weight: 800; }
+
+.winter-view .performers-list { overflow-x: auto; }
+.winter-view .performer-row { min-width: 860px; }
+.performer-row .wl-logo { width: 42px; height: 42px; }
+.performer-row span.performer-name { cursor: default; text-decoration: none; }
+.winter-view #performers-mount .date-section-label { margin-bottom: 10px; font-weight: 700; }

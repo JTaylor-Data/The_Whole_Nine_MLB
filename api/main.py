@@ -44,6 +44,7 @@ from api.routers import (
     trends, tunneling_report, tunneling_3d, probable_pitchers, news,
 )
 from api.routers import roster_board  # roster board page - remove with its include_router line to unplug
+from api.routers import winter_leagues  # offseason Games tab - see docs/architecture/winter_leagues.md to unplug
 from api.warmup import warm_cache_background
 from config.season_phase import SEASON_PHASE
 from config.model_policy import CURRENT_SEASON
@@ -194,6 +195,7 @@ app.include_router(news.router)
 app.include_router(trends.router)
 app.include_router(career.router)
 app.include_router(roster_board.router)  # roster board page - unplug here
+app.include_router(winter_leagues.router)  # offseason Games tab - unplug here
 
 
 # Report-only for now: several pages still have inline <script> blocks and
@@ -206,7 +208,7 @@ CSP_REPORT_ONLY_POLICY = (
     "script-src 'self' 'unsafe-inline'; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src 'self' https://fonts.gstatic.com; "
-    "img-src 'self' data: https://img.mlbstatic.com https://www.mlbstatic.com; "
+    "img-src 'self' data: https://img.mlbstatic.com https://www.mlbstatic.com https://midfield.mlbstatic.com; "
     "connect-src 'self'; "
     "object-src 'none'; "
     "base-uri 'self'; "

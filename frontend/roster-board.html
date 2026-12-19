@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Roster Board - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=56" />
-  <link rel="stylesheet" href="css/roster-board.css?v=6" />
+  <title>Rosters - The Whole Nine</title>
+  <link rel="stylesheet" href="css/theme.css?v=61" />
+  <link rel="stylesheet" href="css/roster-board.css?v=10" />
 </head>
 <body>
   <div id="nav"></div>
@@ -42,8 +42,9 @@
           <img class="wm" id="rb-wm" alt="">
         </div>
         <section class="rb-depthbox">
-          <h2>40-man depth <span id="rb-ndepth"></span></h2>
-          <div class="rb-dgrid"><div class="rb-tray" id="rb-depth"></div><div class="rb-tray il" id="rb-il"></div></div>
+          <h2>Next guy up</h2>
+          <div class="rb-tray" id="rb-depth"></div>
+          <div class="rb-tray il" id="rb-il"></div>
         </section>
       </div>
 
@@ -59,7 +60,7 @@
       </aside>
 
       <aside class="rb-rail">
-        <div class="rb-tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button></div>
+        <div class="rb-tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button><button data-p="mv">Moves</button></div>
         <div class="rb-pane on" id="rb-p-fa">
           <input class="rb-search" id="rb-search" placeholder="Search free agents…">
           <div class="rb-chips" id="rb-chips"></div>
@@ -71,13 +72,14 @@
           <div class="rb-ledger"><div><h4>Outgoing</h4><span id="rb-out">-</span></div><div><h4>Incoming</h4><span id="rb-in">-</span></div></div>
           <div class="rb-lane" id="rb-partner-list"></div>
         </div>
+        <div class="rb-pane" id="rb-p-mv"></div>
       </aside>
     </main>
   </div>
   <div class="rb-menu" id="rb-menu"><button id="rb-goto">Go to player page</button></div>
 
-  <script src="js/api.js?v=20"></script>
-  <script src="js/nav.js?v=119"></script>
-  <script src="js/roster-board.js?v=5"></script>
+  <script src="js/api.js?v=21"></script>
+  <script src="js/nav.js?v=121"></script>
+  <script src="js/roster-board.js?v=7"></script>
 </body>
 </html>

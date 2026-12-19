@@ -31,6 +31,15 @@ CREATE TABLE IF NOT EXISTS player_birth_dates (
     birth_date TEXT NOT NULL
 );
 
+-- Roster moves per team (pulls/daily/pull_team_moves.py, shown on the Rosters page).
+CREATE TABLE IF NOT EXISTS team_moves (
+    team_id     INTEGER NOT NULL,
+    move_date   TEXT NOT NULL,
+    type_code   TEXT NOT NULL,
+    description TEXT NOT NULL,
+    PRIMARY KEY (team_id, move_date, description)
+);
+
 -- One row per game. Populated in a later session (schedule/boxscore ingestion).
 CREATE TABLE IF NOT EXISTS games (
     game_id     INTEGER PRIMARY KEY,   -- MLBAM game_pk

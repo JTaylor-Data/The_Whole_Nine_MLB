@@ -151,3 +151,15 @@ async function _readStream(url, onProgress, signal) {
   }
   return result;
 }
+
+// YYYY-MM-DD helpers (noon UTC, so no time zone can shift the day)
+function dateOffsetStr(base, daysAhead) {
+  const d = new Date(base + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + daysAhead);
+  return d.toISOString().slice(0, 10);
+}
+
+function formatDateLabel(dateStr) {
+  const d = new Date(dateStr + "T12:00:00Z");
+  return d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+}

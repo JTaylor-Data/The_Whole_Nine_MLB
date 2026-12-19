@@ -40,7 +40,7 @@ const NAV_LINKS = [
   { href: "top-performers.html", label: "Top Performers" },
   { href: "playoffs-bracket.html", label: "Playoffs", group: PLAYOFFS_GROUP },
   { href: "prospects.html", label: "Prospects" },
-  { href: "roster-board.html", label: "Roster Board" }, // unplug: delete this line
+  { href: "roster-board.html", label: "Rosters" }, // unplug: delete this line
   { href: "about.html", label: "About", group: MODELS_GROUP },
 ];
 
@@ -77,8 +77,8 @@ function initNav() {
           : null;
         const parts = [];
         if (refreshed) parts.push(`Refreshed ${refreshed}`);
-        if (pitchDate) parts.push(`games through ${pitchDate}`);
-        if (parts.length) el.textContent = parts.join(" · ");
+        if (pitchDate) parts.push(`Games through ${pitchDate}`);
+        if (parts.length) el.innerHTML = parts.map((p) => `<span>${p}</span>`).join("");
       }
     })
     .catch(() => {});

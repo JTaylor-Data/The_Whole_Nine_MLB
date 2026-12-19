@@ -2,6 +2,9 @@
 // every edit is kept in localStorage per team until Reset.
 const RB_SPOTS = { CF:[50,19], LF:[24,34], RF:[76,34], SS:[37,52], "2B":[63,52], "3B":[22,66], "1B":[78,66], C:[50,93], DH:[86,90] };
 const RB_LANES = ["rotation", "bullpen", "bench", "depth", "il"];
+// "Next guy up" shows this many hitters and pitchers; the rest of the 40-man stays loaded (it counts
+// toward the 40 and is saved) but isn't drawn.
+const RB_NEXT_UP = 4;
 const RB_STAFF = ["rotation", "bullpen", "bench"];
 // Primary club colours, used to tint the field.
 const RB_COLORS = { 108:"#BA0021", 109:"#A71930", 110:"#DF4601", 111:"#BD3039", 112:"#0E3386", 113:"#C6011F", 114:"#00385D",
@@ -43,8 +46,8 @@ function rbCard(p) {
   const hand = pitcher ? (p.throws ? `${p.throws}HP` : "P") : p.position || "";
   const bt = pitcher ? "" : [p.bats, p.throws].filter(Boolean).join("/");
   let pill = "";
-  if (p.war != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.war + 1) / 7 * 100, BLUE, GREY, RED)},.26)">${p.war.toFixed(1)} WAR</span>`;
-  else if (p.stuff_plus != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.stuff_plus - 80) / 40 * 100, BLUE, GREY, RED)},.26)">${p.stuff_plus} St+</span>`;
+  if (p.war != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.war + 1) / 7 * 100, BLUE, GREY, RED)},.26)">${p.war.toFixed(1)}<i> WAR</i></span>`;
+  else if (p.stuff_plus != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.stuff_plus - 80) / 40 * 100, BLUE, GREY, RED)},.26)">${p.stuff_plus}<i> St+</i></span>`;
   let from = "";
   if (p.fa && p.from_team) from = `<span class="from"><small>formerly</small><img src="${rbLogo(p.from_team)}" alt=""></span>`;
   else if (p.from_team && p.from_team !== rb.teamId) from = `<span class="from"><img src="${rbLogo(p.from_team)}" alt=""></span>`;
@@ -125,6 +128,9 @@ function rbRender(state) {
     const lane = $("rb-" + k); lane.innerHTML = "";
     state[k].forEach((p) => lane.appendChild(rbCard(p)));
   });
+  const depth = rb.base.depth, next = [true, false].flatMap((pit) => depth.filter((p) => (p.position === "P") === pit).slice(0, RB_NEXT_UP));
+  const extra = new Set(depth.filter((p) => !next.includes(p)).map((p) => p.player_id));
+  [...$("rb-depth").children].forEach((c) => c.classList.toggle("extra", extra.has(rbPlayer(c).player_id)));
 }
 function rbAfterChange() {
   localStorage.setItem(rbKey(rb.teamId), JSON.stringify(rbReadState()));
@@ -148,7 +154,6 @@ function rbCounts() {
   $("rb-nrot").textContent = $("rb-rotation").children.length;
   $("rb-npen").textContent = $("rb-bullpen").children.length;
   $("rb-nbench").textContent = $("rb-bench").children.length;
-  $("rb-ndepth").textContent = `· ${$("rb-depth").children.length} depth · ${$("rb-il").children.length} injured`;
   const names = (els) => els.map((c) => rbPlayer(c).name).join(", ") || "-";
   $("rb-in").textContent = names([...document.querySelectorAll("#rb-main .rb-card")].filter((c) => rbInMain(c) && rbPlayer(c).from_team !== rb.teamId && !rbPlayer(c).fa));
   $("rb-out").textContent = names([...$("rb-partner-list").children].filter((c) => rbPlayer(c).from_team === rb.teamId));
@@ -175,6 +180,32 @@ async function rbLoadPartner(id) {
   rbCounts(); rbFitAll();
 }
 
+// Official moves for the team on the board, newest first. Loaded only while its tab is open.
+const RB_MOVES = { TR: "Trade", SFA: "Signed", CLW: "Waiver claim", DES: "DFA", DFA: "Free agent", REL: "Released", OUT: "Outrighted", SE: "Added to 40", RTN: "Returned", R5: "Rule 5" };
+async function rbLoadMoves() {
+  if (!$("rb-p-mv").classList.contains("on")) return;
+  const id = rb.teamId;
+  const moves = await getJSON(`/api/roster-board/teams/${id}/moves`);
+  if (id !== rb.teamId) return; // another team was picked while this loaded
+  const pane = $("rb-p-mv");
+  pane.innerHTML = moves.length ? "" : `<p class="rb-none">No recent moves.</p>`;
+  let day = null;
+  moves.forEach((m) => {
+    if (m.date !== day) {
+      day = m.date;
+      const h = document.createElement("h4");
+      h.textContent = new Date(`${day}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      pane.appendChild(h);
+    }
+    const el = document.createElement("div");
+    el.className = "rb-move";
+    el.innerHTML = `<b>${RB_MOVES[m.type] || "Move"}</b><span></span>`;
+    el.lastChild.textContent = m.text;
+    pane.appendChild(el);
+  });
+  pane.scrollTop = 0;
+}
+
 // ---- team picker: division dropdown + that division's five logos ----
 function rbDivisionOf(id) { return (rb.teams.find((t) => t.team_id === id) || {}).division; }
 function rbShowDivision(div) {
@@ -199,7 +230,7 @@ async function rbLoadTeam(id) {
   document.querySelectorAll("#rb-main .rb-card").forEach((c) => { rb.orig[rbPlayer(c).player_id] = rbWhere(c); });
   const saved = localStorage.getItem(rbKey(id));
   if (saved) rbRender(JSON.parse(saved));
-  rbCounts(); rbMarkMoved(); rbRenderFreeAgents(); rbFitAll();
+  rbCounts(); rbMarkMoved(); rbRenderFreeAgents(); rbFitAll(); rbLoadMoves();
   if (!rb.partnerId || rb.partnerId === id) rbLoadPartner(rb.teams.map((t) => t.team_id).find((t) => t !== id) || 147);
 }
 
@@ -236,7 +267,7 @@ function rbInit() {
   $("rb-search").oninput = rbRenderFreeAgents;
   document.querySelectorAll(".rb-tabs button").forEach((b) => b.onclick = () => {
     document.querySelectorAll(".rb-tabs button, .rb-pane").forEach((x) => x.classList.remove("on"));
-    b.classList.add("on"); $("rb-p-" + b.dataset.p).classList.add("on"); rbFitAll();
+    b.classList.add("on"); $("rb-p-" + b.dataset.p).classList.add("on"); rbFitAll(); rbLoadMoves();
   });
 
   // Staff tabs: click to switch; hover a dragged card over one to open it; drop on one to add to the end.

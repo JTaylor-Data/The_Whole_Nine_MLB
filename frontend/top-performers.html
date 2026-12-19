@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Top Performers - MLB Dashboard</title>
-  <link rel="stylesheet" href="css/theme.css?v=56" />
+  <link rel="stylesheet" href="css/theme.css?v=61" />
+  <link rel="stylesheet" href="css/winter-leagues.css?v=2" />
   <style>
     /* .controls-row's shared align-items:center vertically centers each
        sibling's WHOLE block - fine on every other page, where every
@@ -43,7 +44,7 @@
       Data includes postseason results.
     </div>
     <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&m.season_phase!=='REGULAR_SEASON'){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
-    <div class="muted" style="font-size:12px; margin-bottom:14px;">
+    <div class="muted" id="performers-note" style="font-size:12px; margin-bottom:14px;">
       Ranked by a per-day weighted score (batters: HR, then H, then RBI, then SB; pitchers: ER (lower is better),
       then IP, then K, then H allowed). WPA (Win Probability Added, straight from Statcast's own per-pitch win
       expectancy) is still shown but no longer drives the order. Box score stats and season OPS/ERA are live,
@@ -53,11 +54,13 @@
     <div id="performers-mount"></div>
   </div>
 
-  <script src="js/api.js?v=20"></script>
+  <script src="js/api.js?v=21"></script>
   <script src="js/gradient.js?v=23"></script>
-  <script src="js/nav.js?v=119"></script>
+  <script src="js/nav.js?v=121"></script>
   <script src="js/player-context.js?v=1"></script>
-  <script src="js/top-performers.js?v=13"></script>
+  <script src="js/winter-leagues.js?v=3"></script>
+  <script src="js/winter-top-performers.js?v=1"></script>
+  <script src="js/top-performers.js?v=14"></script>
 </body>
 </html>
 

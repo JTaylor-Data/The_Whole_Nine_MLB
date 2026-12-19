@@ -45,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pulls.daily import pull_players_games
 from pulls.daily import pull_birth_dates
+from pulls.daily import pull_team_moves
 from pulls.daily import pull_team_stats
 from pulls.daily import pull_remaining_schedule
 from api import refresh_window
@@ -333,6 +334,7 @@ def _pull_steps(full_warmup, season):
     _step("updating rosters + schedule via MLB Stats API", rosters, failed)
     _step("updating prospect rankings + scouting", prospects, failed)
     _step("updating birth dates", lambda: pull_birth_dates.run(str(DB_PATH)), failed)
+    _step("updating team moves", lambda: pull_team_moves.run(str(DB_PATH)), failed)
 
     if pull_succeeded:
         _record_pull_finished()
