@@ -36,7 +36,7 @@ _GAME_FIELDS = (
 _BOX_FIELDS = (
     "teams,away,home,batters,pitchers,players,person,id,fullName,position,allPositions,abbreviation,"
     "battingOrder,stats,seasonStats,batting,pitching,note,atBats,runs,hits,rbi,baseOnBalls,strikeOuts,"
-    "homeRuns,avg,era,inningsPitched,earnedRuns")
+    "homeRuns,ops,era,inningsPitched,earnedRuns")
 
 
 # --- Stats API access ---
@@ -191,7 +191,7 @@ def _box_team(team, known):
     hitters = [pid for pid in team["batters"] if team["players"].get(f"ID{pid}", {}).get("battingOrder")]
     return {
         "batting": rows(hitters, "batting",
-                        ("atBats", "runs", "hits", "rbi", "baseOnBalls", "strikeOuts", "homeRuns"), "avg"),
+                        ("atBats", "runs", "hits", "rbi", "baseOnBalls", "strikeOuts", "homeRuns"), "ops"),
         "pitching": rows(team["pitchers"], "pitching",
                          ("inningsPitched", "hits", "runs", "earnedRuns", "baseOnBalls", "strikeOuts", "homeRuns"),
                          "era"),

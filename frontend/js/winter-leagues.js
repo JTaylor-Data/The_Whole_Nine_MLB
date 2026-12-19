@@ -4,7 +4,7 @@
 // All text from the API goes in through textContent.
 
 const WL_BATTING = [["AB", "atBats"], ["R", "runs"], ["H", "hits"], ["RBI", "rbi"], ["BB", "baseOnBalls"],
-  ["SO", "strikeOuts"], ["HR", "homeRuns"], ["AVG", "season"]];
+  ["SO", "strikeOuts"], ["HR", "homeRuns"], ["OPS", "season"]];
 const WL_PITCHING = [["IP", "inningsPitched"], ["H", "hits"], ["R", "runs"], ["ER", "earnedRuns"],
   ["BB", "baseOnBalls"], ["SO", "strikeOuts"], ["HR", "homeRuns"], ["ERA", "season"]];
 
