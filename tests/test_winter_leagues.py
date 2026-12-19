@@ -110,3 +110,40 @@ def test_round_robin_counts_only_played_games(monkeypatch):
     assert [r["team_id"] for r in table[131]] == [1, 2, 3]
     assert (rows[1]["wins"], rows[1]["losses"], rows[1]["run_diff"], rows[1]["one_run"], rows[1]["streak"]) == (2, 0, 6, "1-0", "W2")
     assert (rows[2]["wins"], rows[2]["losses"], rows[2]["last_10"], rows[2]["streak"]) == (1, 2, "1-2", "W1")
+
+
+def _knockout_game(description, away, home, score=None):
+    teams = {}
+    for side, team, i in (("away", away, 0), ("home", home, 1)):
+        teams[side] = {"team": {"id": team, "name": f"T{team}"}}
+        if score:
+            teams[side].update(score=score[i], isWinner=score[i] > score[1 - i])
+    state = "Final" if score else "Preview"
+    return {"gameType": "R", "description": description, "teams": teams, "date": "2027-02-01",
+            "status": {"abstractGameState": state, "detailedState": state}}
+
+
+def test_caribbean_series_seeds_and_unknown_teams(monkeypatch):
+    tbd = wl.TBD_TEAM
+    games = [
+        _knockout_game(None, 1, 2, (3, 1)), _knockout_game(None, 2, 1, (3, 1)),
+        _knockout_game("Semifinal 1: 3rd place at 2nd place", tbd, 1),
+        _knockout_game("Semifinal 2: 4th place at 1st place", tbd, 2),
+        _knockout_game("3rd place game", tbd, tbd), _knockout_game("Championship Game", tbd, tbd),
+    ]
+    monkeypatch.setattr(wl, "_playoff_games", lambda *a, **k: games)
+    series = wl._caribbean_series(2026)
+    assert [row["team_id"] for row in series["table"]] == [2, 1]  # tied; the semifinals say who is 1st
+    top, bottom = series["semifinals"]
+    assert (top["home"]["seed"], top["away"]["seed"], top["away"]["team_id"]) == (1, 4, None)
+    assert (bottom["home"]["seed"], bottom["away"]["seed"]) == (2, 3)
+    assert series["final"]["home"]["team_id"] is None and series["third_place"]
+
+
+def test_lidom_final_needs_four_wins(monkeypatch):
+    games = [{**_knockout_game(None, 1, 2, (3, 1)), "gameType": "W"} for _ in range(3)]
+    monkeypatch.setattr(wl, "_playoff_games", lambda *a, **k: games)
+    monkeypatch.setattr(wl, "_winter_standings", lambda year: [])
+    assert [(t["wins"], t["won"]) for t in wl._lidom_playoffs(2026)["finalists"]] == [(3, False), (0, False)]
+    games.append(games[0])
+    assert wl._lidom_playoffs(2026)["finalists"][0]["won"]

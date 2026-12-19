@@ -1,10 +1,12 @@
 """/api/winter-leagues/* - winter league scores and box scores for the Games tab,
-the day's best lines for Top Performers, and the winter tabs of Standings.
+the day's best lines for Top Performers, the winter tabs of Standings, and the
+winter page of Playoffs.
 
 Self-contained: everything is read live from the MLB Stats API and held in
 small short-lived caches, nothing is stored. To unplug, see
 docs/architecture/winter_leagues.md.
 """
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -288,6 +290,7 @@ STANDINGS_LEAGUES = {
 # These two play a second stage in January as a round robin. (The others use game
 # type "L" for semifinal series, which have no table.)
 ROUND_ROBIN_LEAGUES = (131, 135)
+TBD_TEAM = 60  # MLB's "To Be Determined" placeholder
 _STANDINGS_FIELDS = (
     "records,league,id,teamRecords,team,name,wins,losses,runDifferential,streak,streakCode,splitRecords,type")
 _ROUND_ROBIN_FIELDS = "dates,date,games,teams,home,away,team,id,name,league,score,isWinner"
@@ -317,34 +320,40 @@ def _regular_season(records):
     return _standings_table(rows)
 
 
+def _results_table(games):
+    """Standings added up from schedule games; unplayed and postponed games count for nothing."""
+    teams = {}  # team id -> {"name", "games": [(won, run difference)]}
+    for game in games:
+        home, away = game["teams"]["home"], game["teams"]["away"]
+        for side, other in ((home, away), (away, home)):
+            if side["team"]["id"] == TBD_TEAM:
+                continue
+            team = teams.setdefault(side["team"]["id"], {"name": side["team"]["name"], "games": []})
+            if home.get("isWinner") or away.get("isWinner"):  # played to a result
+                team["games"].append((bool(side.get("isWinner")), side["score"] - other["score"]))
+    rows = []
+    for team_id, team in teams.items():
+        wins = [won for won, _ in team["games"]]
+        run = next((i for i, won in enumerate(reversed(wins)) if won != wins[-1]), len(wins))
+        count = lambda won_list: f"{sum(won_list)}-{len(won_list) - sum(won_list)}"
+        rows.append({
+            "team_id": team_id, "name": team["name"], "wins": sum(wins), "losses": len(wins) - sum(wins),
+            "run_diff": sum(diff for _, diff in team["games"]),
+            "one_run": count([won for won, diff in team["games"] if abs(diff) == 1]),
+            "last_10": count(wins[-10:]), "streak": f"{'W' if wins[-1] else 'L'}{run}" if wins else None,
+        })
+    return _standings_table(rows)
+
+
 def _round_robins(year):
     """{league id: table} built from game results; a league is missing until its games are scheduled."""
     data = _get("schedule", sportId=17, leagueId=",".join(map(str, ROUND_ROBIN_LEAGUES)), gameType="L",
                 startDate=f"{year}-12-15", endDate=f"{year + 1}-02-15", hydrate="team", fields=_ROUND_ROBIN_FIELDS)
-    results = {}  # league id -> team id -> {"name", "games": [(won, run difference)]}
+    games = {}
     for game in (g for d in data.get("dates", []) for g in d["games"]):
-        home, away = game["teams"]["home"], game["teams"]["away"]
-        league = results.setdefault(home["team"].get("league", {}).get("id"), {})
-        for side, other in ((home, away), (away, home)):
-            team = league.setdefault(side["team"]["id"], {"name": side["team"]["name"], "games": []})
-            if home.get("isWinner") or away.get("isWinner"):  # played to a result
-                team["games"].append((bool(side.get("isWinner")), side["score"] - other["score"]))
-    tables = {}
-    for league_id in ROUND_ROBIN_LEAGUES:
-        rows = []
-        for team_id, team in results.get(league_id, {}).items():
-            games = team["games"]
-            wins = [won for won, _ in games]
-            run = next((i for i, won in enumerate(reversed(wins)) if won != wins[-1]), len(wins))
-            count = lambda won_list: f"{sum(won_list)}-{len(won_list) - sum(won_list)}"
-            rows.append({
-                "team_id": team_id, "name": team["name"], "wins": sum(wins), "losses": len(wins) - sum(wins),
-                "run_diff": sum(diff for _, diff in games), "one_run": count([won for won, diff in games if abs(diff) == 1]),
-                "last_10": count(wins[-10:]), "streak": f"{'W' if wins[-1] else 'L'}{run}" if wins else None,
-            })
-        if rows:
-            tables[league_id] = _standings_table(rows)
-    return tables
+        games.setdefault(game["teams"]["home"]["team"].get("league", {}).get("id"), []).append(game)
+    tables = {league_id: _results_table(games.get(league_id, [])) for league_id in ROUND_ROBIN_LEAGUES}
+    return {league_id: table for league_id, table in tables.items() if table}
 
 
 @ttl_cache_all_args(600)
@@ -374,6 +383,105 @@ def winter_standings():
         return {"active": True, "leagues": _winter_standings(window[0].year)}
     except StatsApiDown:
         raise _unavailable()
+
+
+# --- Playoffs ---
+
+LIDOM, CARIBBEAN_SERIES = 131, 162
+LIDOM_QUALIFIERS = 4   # regular season teams that reach the round robin
+LIDOM_FINAL_WINS = 4   # best of seven
+_PLAYOFF_FIELDS = ("dates,date,games,gameType,description,status,abstractGameState,detailedState,"
+                   "teams,home,away,team,id,name,league,score,isWinner")
+
+
+def _playoff_games(league_id, year, **params):
+    data = _get("schedule", sportId=17, leagueId=league_id, startDate=f"{year}-12-15", endDate=f"{year + 1}-02-28",
+                hydrate="team", fields=_PLAYOFF_FIELDS, **params)
+    return [{**game, "date": d["date"]} for d in data.get("dates", []) for game in d["games"]]
+
+
+def _side(side):
+    """One team of a game; team_id is None while it is still to be determined."""
+    known = side["team"]["id"] != TBD_TEAM
+    return {"team_id": side["team"]["id"] if known else None, "name": side["team"]["name"] if known else None,
+            "score": side.get("score"), "won": bool(side.get("isWinner"))}
+
+
+def _game_result(game):
+    return {"date": game["date"], "state": _status_state(game), "away": _side(game["teams"]["away"]),
+            "home": _side(game["teams"]["home"])}
+
+
+def _status_state(game):
+    if game["status"]["detailedState"] in ("Postponed", "Cancelled"):
+        return "off"
+    return {"Final": "final", "Live": "live"}.get(game["status"]["abstractGameState"], "scheduled")
+
+
+def _lidom_playoffs(year):
+    """Round robin table (or, before it, the regular season race for it) and the final series."""
+    games = _playoff_games(LIDOM, year, gameType="L,W")
+    table = _results_table(g for g in games if g["gameType"] == "L")
+    stage = "Round robin"
+    if not table:
+        stage = "Regular season"
+        league = next((lg for lg in _winter_standings(year) if lg["abbr"] == LEAGUES[LIDOM]["abbr"]), None)
+        table = league["tables"][-1]["teams"] if league else []
+    final = [r for r in (_game_result(g) for g in games if g["gameType"] == "W") if r["state"] != "off"]
+    finalists = {}
+    for side in (side for game in final for side in (game["away"], game["home"]) if side["team_id"]):
+        team = finalists.setdefault(side["team_id"], {"team_id": side["team_id"], "name": side["name"], "wins": 0})
+        team["wins"] += side["won"]
+    for team in finalists.values():
+        team["won"] = team["wins"] >= LIDOM_FINAL_WINS
+    rank = {row["team_id"]: i for i, row in enumerate(table)}
+    return {"stage": stage, "qualifiers": 2 if stage == "Round robin" else LIDOM_QUALIFIERS, "table": table,
+            "finalists": sorted(finalists.values(), key=lambda t: rank.get(t["team_id"], 9)), "final_games": final}
+
+
+def _caribbean_series(year):
+    """Round robin table, then single-game semifinals and finals. MLB names those games in
+    `description`: "Semifinal 1: 3rd place at 2nd place", "Championship Game", "3rd place game"."""
+    games = _playoff_games(CARIBBEAN_SERIES, year)
+    if not games:
+        return None
+    table = _results_table(g for g in games if not g.get("description"))
+    knockout = {"semifinals": [], "final": None, "third_place": None}
+    seeds = {}
+    for game in (g for g in games if g.get("description") and _status_state(g) != "off"):
+        name, result = game["description"].lower(), _game_result(game)
+        if name.startswith("semifinal"):
+            for side, seed in zip((result["away"], result["home"]), re.findall(r"(\d)\w\w place", name)):
+                side["seed"] = int(seed)
+                seeds[side["team_id"]] = int(seed)
+            knockout["semifinals"].append(result)
+        elif "championship" in name:
+            knockout["final"] = result
+        elif "place" in name:
+            knockout["third_place"] = result
+    # 1st against 4th on top. Once the semifinals are set they also settle ties in the table.
+    knockout["semifinals"].sort(key=lambda g: min(g["away"].get("seed", 9), g["home"].get("seed", 9)))
+    table.sort(key=lambda row: seeds.get(row["team_id"], 9))
+    return {"first_date": games[0]["date"], "qualifiers": 4, "table": table, **knockout}
+
+
+@ttl_cache_all_args(600)
+def _winter_playoffs(year):
+    return {"lidom": _lidom_playoffs(year), "caribbean": _caribbean_series(year)}
+
+
+@router.get("/playoffs")
+def winter_playoffs():
+    window = _active_window()
+    if not window:
+        return {"active": False}
+    try:
+        data = _winter_playoffs(window[0].year)
+    except StatsApiDown:
+        raise _unavailable()
+    caribbean = data["caribbean"]
+    started = bool(caribbean) and _today().isoformat() >= caribbean["first_date"]
+    return {"active": True, "current": "caribbean" if started else "lidom", **data}
 
 
 # --- Pages ---

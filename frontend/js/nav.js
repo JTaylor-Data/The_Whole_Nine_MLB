@@ -26,6 +26,7 @@ const PLAYOFFS_GROUP = [
   { href: "playoffs-bracket.html", label: "Bracket" },
   { href: "playoffs.html", label: "WC Race" },
   { href: "playoffs-roster.html", label: "Rosters" },
+  { href: "winter-playoffs.html", label: "Winter Leagues", winterOnly: true },
 ];
 
 const GAMES_GROUP = [
@@ -97,9 +98,13 @@ function initSubNav() {
   const group = [PLAYER_GROUP, MODELS_GROUP, PLAYOFFS_GROUP, GAMES_GROUP].find((g) => g.some((l) => l.href === current));
   if (!group) return;
   const links = group
-    .map((l) => `<a href="${l.href}" class="${l.href === current ? "active" : ""}">${l.label}</a>`)
+    .map((l) => `<a href="${l.href}" class="${l.href === current ? "active" : ""}"${l.winterOnly && l.href !== current ? " hidden" : ""}>${l.label}</a>`)
     .join("");
   mount.innerHTML = `<div class="subnav-inner">${links}</div>`;
+  const hidden = mount.querySelector("a[hidden]");
+  if (hidden) {
+    getJSON("/api/winter-leagues", { persist: true }).then((winter) => { hidden.hidden = !winter.active; }).catch(() => {});
+  }
 }
 
 // Team card popup - click ANY team logo anywhere on the site. Wired here

@@ -1,0 +1,67 @@
+/* Winter Playoffs page (js/winter-playoffs.js). Every connecting line is a CSS border,
+   so nothing is measured or redrawn when the window changes size. */
+.wp-flow { display: flex; align-items: stretch; margin-top: 8px; }
+.wp-stage { display: flex; flex-direction: column; min-width: 0; }
+.wp-stage-title {
+  height: 34px; margin-bottom: 14px; border-bottom: 2px solid var(--bark-light); color: var(--bark);
+  font-size: 12px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; text-align: center;
+  display: flex; align-items: center; justify-content: center;
+}
+.wp-stage-body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.wp-stage.table { flex: 1.5 1 0; }
+.wp-stage.round { flex: 1 1 0; }
+.wp-stage.champion { flex: 0 0 170px; }
+
+.wp-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.wp-table th { padding: 8px 6px; font-size: 11px; color: var(--text-muted); text-transform: uppercase; }
+.wp-table td { padding: 9px 6px; text-align: center; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.wp-table td.wp-team { text-align: left; font-weight: 700; }
+.wp-table .wl-logo { vertical-align: middle; margin-right: 10px; }
+.wp-table tr.in td:first-child { box-shadow: inset 4px 0 0 var(--forest-light); }
+.wp-table tr.cut td { border-bottom: 2px dashed var(--bark-light); }
+.wp-table tr.out { color: var(--text-muted); }
+
+.wp-half { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 10px 0; }
+.wp-match { background: var(--surface-alt); border: 2px solid var(--bark-light); border-radius: 11px; overflow: hidden; }
+.wp-match.undecided { border-style: dashed; }
+.wp-match-team { display: flex; align-items: center; gap: 10px; padding: 11px 12px; min-height: 54px; font-weight: 600; }
+.wp-match-team + .wp-match-team { border-top: 1px solid var(--border); }
+.wp-match-team span { flex: 1; min-width: 0; }
+.wp-match-team b { font-family: var(--font-data); font-size: 22px; }
+.wp-match-team.won { background: var(--bark-tint); font-weight: 800; color: var(--forest-dark); box-shadow: inset 4px 0 0 var(--bark); }
+.wp-match-team.tbd { color: var(--text-muted); font-size: 13px; }
+.wp-note { margin: 6px 0 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.wp-note.live { color: var(--forest-light); }
+
+.wp-champion { display: flex; flex-direction: column; gap: 10px; text-align: center; font-weight: 800; color: var(--forest-dark); }
+.wp-champion-slot {
+  height: 112px; border: 2px solid var(--bark); border-radius: 11px; background: var(--bark-tint);
+  box-shadow: 0 0 0 2px var(--bark) inset; display: flex; align-items: center; justify-content: center;
+}
+.wp-champion-slot.tbd { border: 2px dashed var(--bark-light); background: none; box-shadow: none; color: var(--text-muted); font-size: 12px; }
+.wp-champion-slot .wl-logo { width: 72px; height: 72px; }
+
+/* Lines sit in the space under the stage titles, like the stage bodies (34px + 14px) */
+.wp-line { flex: 0 0 44px; margin-top: 48px; display: flex; align-items: center; }
+.wp-line i { flex: 1; height: 0; border-top: 2px solid var(--bark); }
+.wp-line i.fork { height: 50%; border: 2px solid var(--bark); border-right: none; }
+.wp-line i.join { height: 50%; border: 2px solid var(--bark); border-left: none; }
+
+.wp-extra { display: flex; flex-wrap: wrap; gap: 20px 32px; margin-top: 28px; align-items: flex-start; }
+.wp-extra h2 { margin: 0 0 8px; font-size: 16px; }
+.wp-extra .wp-third { width: min(300px, 100%); }
+.wp-games { display: flex; flex-wrap: wrap; gap: 10px; }
+.wp-game { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; min-width: 190px; font-size: 13px; }
+.wp-game div { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; }
+.wp-game .wp-game-date { font-size: 11px; color: var(--text-muted); font-weight: 700; }
+.wp-game .won { font-weight: 800; color: var(--forest-dark); }
+
+@media (max-width: 900px) {
+  .wp-flow { flex-direction: column; }
+  .wp-stage.champion { flex-basis: auto; }
+  .wp-champion-slot { width: 170px; margin: 0 auto; }
+  .wp-stage-body { display: block; }
+  .wp-line { flex: 0 0 26px; margin: 0; justify-content: center; align-items: stretch; }
+  .wp-line i, .wp-line i.fork, .wp-line i.join { flex: 0 0 0; height: auto; border: none; border-left: 2px solid var(--bark); }
+  .wp-line i + i { display: none; }
+}
