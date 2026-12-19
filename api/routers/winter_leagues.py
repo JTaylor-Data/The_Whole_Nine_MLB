@@ -53,13 +53,17 @@ class StatsApiDown(Exception):
 _COOLDOWN = 30
 _down_until = 0.0
 
+# One shared session keeps connections to MLB open: a new secure connection per
+# box score was most of the CPU cost of a page view.
+_session = requests.Session()
+
 
 def _get(path, **params):
     global _down_until
     if time.monotonic() < _down_until:
         raise StatsApiDown
     try:
-        resp = requests.get(f"{API}/{path}", params=params, timeout=TIMEOUT)
+        resp = _session.get(f"{API}/{path}", params=params, timeout=TIMEOUT)
         resp.raise_for_status()
         return resp.json()
     except (requests.RequestException, ValueError) as err:
