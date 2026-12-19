@@ -1,4 +1,5 @@
-"""Window logic of the winter league view (api/routers/winter_leagues.py); no network."""
+"""Window and leaderboard logic of the winter league views (api/routers/winter_leagues.py); no network."""
+import sqlite3
 from datetime import date
 
 import pytest
@@ -53,3 +54,36 @@ def test_in_season_never_asks_the_api(monkeypatch):
     monkeypatch.setattr(wl, "_season_dates", lambda year: pytest.fail("looked up in season"))
     wl._window.clear()
     assert wl._window(date(2027, 6, 1)) is None
+
+
+def test_leaders_mix_roles_and_split_by_league(monkeypatch):
+    """Finished games only, hitters and pitchers ranked together, one list per league."""
+    def game(pk, league, state):
+        team = lambda i: {"team_id": i, "name": f"T{i}", "abbr": f"T{i}"}
+        return {"game_pk": pk, "league": league, "state": state, "away": team(pk * 10), "home": team(pk * 10 + 1)}
+
+    def player(pid, stats):
+        group = "pitching" if "inningsPitched" in stats else "batting"
+        return {"person": {"fullName": f"P{pid}"}, "battingOrder": "100", "stats": {group: stats}, "seasonStats": {}}
+
+    def box(pk):
+        hitter = player(pk, {"atBats": 4, "hits": 2, "homeRuns": pk, "rbi": 1, "stolenBases": 0})  # 8 + 4 per HR
+        starter = player(100 + pk, {"inningsPitched": "5.1", "hits": 3, "runs": 1, "earnedRuns": 1, "strikeOuts": 3})  # 15
+        empty = {"batters": [], "pitchers": [], "players": {}}
+        return {"away": {"batters": [pk], "pitchers": [100 + pk], "players": {f"ID{pk}": hitter, f"ID{100 + pk}": starter}},
+                "home": empty}
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE players (player_id INTEGER)")
+    conn.execute("INSERT INTO players VALUES (1)")
+    monkeypatch.setattr(wl, "_games", lambda day: [game(1, "LIDOM", "final"), game(2, "LMP", "final"), game(3, "LMP", "live")])
+    monkeypatch.setattr(wl, "_fetch_box", box)
+    wl._leaders.clear()
+    leaders = wl._leaders(conn, "2026-12-16", (1, 2))
+    wl._leaders.clear()
+
+    assert [(r["name"], r["score"]) for r in leaders["ALL"]] == [("P2", 16), ("P101", 15), ("P102", 15), ("P1", 12)]
+    assert [r["name"] for r in leaders["LIDOM"]] == ["P101", "P1"]
+    assert leaders["LVBP"] == []
+    assert leaders["LIDOM"][1]["player_id"] == 1 and leaders["LIDOM"][0]["player_id"] is None  # link only known players
+    assert leaders["LIDOM"][0]["opponent"] == "@ T11"

@@ -9,6 +9,7 @@ const WL_PITCHING = [["IP", "inningsPitched"], ["H", "hits"], ["R", "runs"], ["E
   ["BB", "baseOnBalls"], ["SO", "strikeOuts"], ["HR", "homeRuns"], ["ERA", "season"]];
 
 let wlSeason = null; // the /api/winter-leagues response
+let wlLoad = null;   // this page's loader for one day
 
 function wlEl(tag, className, children) {
   const node = document.createElement(tag);
@@ -135,23 +136,26 @@ function wlGameCard(game, day) {
   return card;
 }
 
-// "No games" message with buttons to the nearest dates that have some
-function wlNoGames(day) {
+// A message with buttons to the nearest dates that have games
+function wlNoGames(day, message) {
   const before = wlSeason.game_days.filter((d) => d < day).pop();
   const after = wlSeason.game_days.find((d) => d > day);
-  const jump = (label, d) => (d ? [wlButton("wl-nav-btn", `${label}: ${formatDateLabel(d)}`, () => wlLoadDay(d))] : []);
+  const jump = (label, d) => (d ? [wlButton("wl-nav-btn", `${label}: ${formatDateLabel(d)}`, () => wlLoad(d))] : []);
   return wlEl("div", "no-games", [
-    wlEl("p", "", "No LIDOM, LVBP or LMP games on this date."),
+    wlEl("p", "", message),
     wlEl("div", "wl-jumps", [...jump("Previous games", before), ...jump("Next games", after)]),
   ]);
 }
 
-async function wlLoadDay(day) {
-  beginLoad();
+function wlUnavailable(day) {
+  return wlEl("div", "no-games", [
+    wlEl("p", "", "Winter league scores come straight from MLB's stats service, which isn't responding right now. Try again in a minute."),
+    wlButton("wl-nav-btn", "Try again", () => wlLoad(day)),
+  ]);
+}
+
+async function wlLoadGames(day) {
   const mount = document.getElementById("games-mount");
-  document.getElementById("date-input").value = day;
-  document.getElementById("wl-prev").disabled = day <= wlSeason.first_date;
-  document.getElementById("wl-next").disabled = day >= wlSeason.last_date;
   const heading = wlEl("div", "date-section-label", formatDateLabel(day));
   try {
     const { games } = await getJSON(`/api/winter-leagues/games?date=${day}`);
@@ -162,16 +166,15 @@ async function wlLoadDay(day) {
         wlEl("div", "wl-grid", own.map((g) => wlGameCard(g, day))),
       ] : [];
     });
-    mount.replaceChildren(heading, ...(sections.length ? sections : [wlNoGames(day)]));
+    mount.replaceChildren(heading, ...(sections.length ? sections : [wlNoGames(day, "No LIDOM, LVBP or LMP games on this date.")]));
   } catch (err) {
-    mount.replaceChildren(heading, wlEl("div", "no-games", [
-      wlEl("p", "", "Winter league scores come straight from MLB's stats service, which isn't responding right now. Try again in a minute."),
-      wlButton("wl-nav-btn", "Try again", () => wlLoadDay(day)),
-    ]));
+    mount.replaceChildren(heading, wlUnavailable(day));
   }
 }
 
-async function showWinterLeagues() {
+// Turns the page's date picker into the winter one, if the winter view is on.
+// loadDay(day) fills the page for a date.
+async function wlStart(loadDay) {
   try {
     wlSeason = await getJSON("/api/winter-leagues");
   } catch (err) {
@@ -180,6 +183,32 @@ async function showWinterLeagues() {
   if (!wlSeason.active) return false;
 
   document.body.classList.add("winter-view");
+  wlLoad = (day) => {
+    beginLoad();
+    input.value = day;
+    prev.disabled = day <= wlSeason.first_date;
+    next.disabled = day >= wlSeason.last_date;
+    return loadDay(day);
+  };
+
+  const input = document.getElementById("date-input");
+  input.min = wlSeason.first_date;
+  input.max = wlSeason.last_date;
+  input.addEventListener("change", () => {
+    if (input.value && input.validity.valid) wlLoad(input.value);
+  });
+  const step = (days) => () => wlLoad(dateOffsetStr(input.value || wlSeason.today, days));
+  const prev = wlButton("wl-nav-btn", "‹", step(-1));
+  const next = wlButton("wl-nav-btn", "›", step(1));
+  prev.setAttribute("aria-label", "Previous day");
+  next.setAttribute("aria-label", "Next day");
+  input.before(prev);
+  input.after(next, wlButton("wl-nav-btn", "Today", () => wlLoad(wlSeason.today)));
+  return true;
+}
+
+async function showWinterLeagues() {
+  if (!(await wlStart(wlLoadGames))) return false;
   document.title = document.title.replace("Probable Pitchers", "Winter Leagues");
   document.querySelector("h1").textContent = "Winter Leagues";
   const tab = document.querySelector("#subnav a.active");
@@ -187,24 +216,8 @@ async function showWinterLeagues() {
   document.getElementById("freshness-note").textContent =
     "Dominican (LIDOM), Venezuelan (LVBP) and Mexican Pacific (LMP) leagues. Times are Eastern. Click a game for its box score.";
 
-  const input = document.getElementById("date-input");
-  input.min = wlSeason.first_date;
-  input.max = wlSeason.last_date;
-  input.addEventListener("change", () => {
-    if (input.value && input.validity.valid) wlLoadDay(input.value);
-  });
-  const step = (days) => () => wlLoadDay(dateOffsetStr(input.value || wlSeason.today, days));
-  const prev = wlButton("wl-nav-btn", "‹", step(-1));
-  const next = wlButton("wl-nav-btn", "›", step(1));
-  prev.id = "wl-prev";
-  next.id = "wl-next";
-  prev.setAttribute("aria-label", "Previous day");
-  next.setAttribute("aria-label", "Next day");
-  input.before(prev);
-  input.after(next, wlButton("wl-nav-btn", "Today", () => wlLoadDay(wlSeason.today)));
-
   // Once the leagues are done (February), open on the last day that had games
   const lastGames = wlSeason.game_days[wlSeason.game_days.length - 1];
-  wlLoadDay(lastGames && lastGames < wlSeason.today ? lastGames : wlSeason.today);
+  wlLoad(lastGames && lastGames < wlSeason.today ? lastGames : wlSeason.today);
   return true;
 }

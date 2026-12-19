@@ -187,17 +187,6 @@ function gameCardHtml(game, dateStr) {
   return `<div class="game-card"><div class="game-card-inner">${gameCardInnerHtml(game, dateStr)}</div></div>`;
 }
 
-function dateOffsetStr(base, daysAhead) {
-  const d = new Date(base + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + daysAhead);
-  return d.toISOString().slice(0, 10);
-}
-
-function formatDateLabel(dateStr) {
-  const d = new Date(dateStr + "T12:00:00Z");
-  return d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
-}
-
 async function loadGames(startDate, windowDays = 7) {
   beginLoad();
   setPageLoading(true);

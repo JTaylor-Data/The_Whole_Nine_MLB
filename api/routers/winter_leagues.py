@@ -1,10 +1,12 @@
-"""/api/winter-leagues/* - winter league scores and box scores for the Games tab.
+"""/api/winter-leagues/* - winter league scores and box scores for the Games tab,
+and the day's best lines for Top Performers.
 
 Self-contained: everything is read live from the MLB Stats API and held in
 small short-lived caches, nothing is stored. To unplug, see
 docs/architecture/winter_leagues.md.
 """
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -13,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.cache import ttl_cache, ttl_cache_all_args
 from api.db import get_conn
+from api.routers.top_performers import _batter_score, _pitcher_score
 
 router = APIRouter(prefix="/api/winter-leagues")
 
@@ -36,7 +39,7 @@ _GAME_FIELDS = (
 _BOX_FIELDS = (
     "teams,away,home,batters,pitchers,players,person,id,fullName,position,allPositions,abbreviation,"
     "battingOrder,stats,seasonStats,batting,pitching,note,atBats,runs,hits,rbi,baseOnBalls,strikeOuts,"
-    "homeRuns,ops,era,inningsPitched,earnedRuns")
+    "homeRuns,stolenBases,ops,era,inningsPitched,earnedRuns")
 
 
 # --- Stats API access ---
@@ -50,13 +53,17 @@ class StatsApiDown(Exception):
 _COOLDOWN = 30
 _down_until = 0.0
 
+# One shared session keeps connections to MLB open: a new secure connection per
+# box score was most of the CPU cost of a page view.
+_session = requests.Session()
+
 
 def _get(path, **params):
     global _down_until
     if time.monotonic() < _down_until:
         raise StatsApiDown
     try:
-        resp = requests.get(f"{API}/{path}", params=params, timeout=TIMEOUT)
+        resp = _session.get(f"{API}/{path}", params=params, timeout=TIMEOUT)
         resp.raise_for_status()
         return resp.json()
     except (requests.RequestException, ValueError) as err:
@@ -191,20 +198,68 @@ def _box_team(team, known):
     hitters = [pid for pid in team["batters"] if team["players"].get(f"ID{pid}", {}).get("battingOrder")]
     return {
         "batting": rows(hitters, "batting",
-                        ("atBats", "runs", "hits", "rbi", "baseOnBalls", "strikeOuts", "homeRuns"), "ops"),
+                        ("atBats", "runs", "hits", "rbi", "baseOnBalls", "strikeOuts", "homeRuns",
+                         "stolenBases"), "ops"),
         "pitching": rows(team["pitchers"], "pitching",
                          ("inningsPitched", "hits", "runs", "earnedRuns", "baseOnBalls", "strikeOuts", "homeRuns"),
                          "era"),
     }
 
 
-@ttl_cache(60, max_entries=40)
-def _box_score(conn, game_pk):
-    teams = _get(f"game/{game_pk}/boxscore", fields=_BOX_FIELDS)["teams"]
+def _fetch_box(game_pk):
+    return _get(f"game/{game_pk}/boxscore", fields=_BOX_FIELDS)["teams"]
+
+
+def _shape_box(conn, teams):
     ids = [pid for side in teams.values() for pid in {*side["batters"], *side["pitchers"]}]
     marks = ",".join("?" * len(ids))
     known = {r[0] for r in conn.execute(f"SELECT player_id FROM players WHERE player_id IN ({marks})", ids)}
     return {side: _box_team(teams[side], known) for side in ("away", "home")}
+
+
+@ttl_cache(60, max_entries=40)
+def _box_score(conn, game_pk):
+    return _shape_box(conn, _fetch_box(game_pk))
+
+
+# --- Top performers ---
+
+TOP_N = 10
+
+
+def _performer(player, role, game, side):
+    """One leaderboard row, with the stat names the MLB Top Performers page uses."""
+    team, opponent = game[side], game["home" if side == "away" else "away"]
+    if role == "batter":
+        stats = {"ab": player["atBats"], "h": player["hits"], "hr": player["homeRuns"], "rbi": player["rbi"],
+                 "sb": player["stolenBases"]}
+    else:
+        stats = {"ip": player["inningsPitched"], "h": player["hits"], "k": player["strikeOuts"],
+                 "r": player["runs"], "er": player["earnedRuns"]}
+    stats = {key: value or 0 for key, value in stats.items()}
+    score = _batter_score(stats) if role == "batter" else _pitcher_score(stats)
+    stats["season_ops" if role == "batter" else "season_era"] = player["season"]
+    return {"player_id": player["player_id"], "name": player["name"], "role": role, "team_id": team["team_id"],
+            "league": game["league"], "opponent": f"{'vs' if side == 'home' else '@'} {opponent['abbr'] or opponent['name']}",
+            "stats": stats, "score": round(score, 1)}
+
+
+# The finished games are part of the key, so the list is rebuilt when another game ends.
+@ttl_cache(6 * 3600, max_entries=20)
+def _leaders(conn, day, finished):
+    """Top 10 of hitters and pitchers together, overall and per league, by the
+    same score as the MLB page."""
+    games = [g for g in _games(day) if g["game_pk"] in finished]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        boxes = list(pool.map(_fetch_box, [g["game_pk"] for g in games]))
+    rows = []
+    for game, teams in zip(games, boxes):
+        for side, team in _shape_box(conn, teams).items():
+            rows += [_performer(p, "batter", game, side) for p in team["batting"]]
+            rows += [_performer(p, "pitcher", game, side) for p in team["pitching"]]
+    rows.sort(key=lambda r: -r["score"])
+    return {"ALL": rows[:TOP_N], **{league["abbr"]: [r for r in rows if r["league"] == league["abbr"]][:TOP_N]
+                                    for league in LEAGUES.values()}}
 
 
 # --- Routes ---
@@ -242,6 +297,18 @@ def winter_games(date: date):
     day = _checked_day(date)
     try:
         return {"date": day, "games": _games(day)}
+    except StatsApiDown:
+        raise _unavailable()
+
+
+@router.get("/top-performers")
+def winter_top_performers(date: date, conn=Depends(get_conn)):
+    day = _checked_day(date)
+    try:
+        games = _games(day)
+        finished = tuple(sorted(g["game_pk"] for g in games if g["state"] == "final"))
+        return {"date": day, "finished": len(finished), "games": sum(g["state"] != "off" for g in games),
+                "leaders": _leaders(conn, day, finished)}
     except StatsApiDown:
         raise _unavailable()
 

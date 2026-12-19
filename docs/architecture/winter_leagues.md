@@ -1,8 +1,10 @@
-# Winter leagues on the Games tab (branch `claude/winter-leagues-d34a69`)
+# Winter leagues on the Games tab and Top Performers
 
 In the offseason the Games tab shows scores and box scores from the Dominican
 (LIDOM), Venezuelan (LVBP) and Mexican Pacific (LMP) leagues. The rest of the
-year it is the Probable Pitchers page, unchanged.
+year it is the Probable Pitchers page, unchanged. Top Performers switches on the
+same dates to a top 10 of hitters and pitchers together, with tabs for all leagues
+or one.
 
 ## When it is on
 From the day after the World Series ends until two weeks before Opening Day
@@ -19,12 +21,16 @@ This is separate from `SEASON_PHASE`, which it neither reads nor changes.
   - `GET /api/winter-leagues/games?date=YYYY-MM-DD`: one day's games
   - `GET /api/winter-leagues/games/{game_pk}?date=YYYY-MM-DD`: box score, only for
     a game played on that date in these leagues
+  - `GET /api/winter-leagues/top-performers?date=YYYY-MM-DD`: top 10 overall and per
+    league from finished games, scored by the same functions as the MLB page
+    (`api/routers/top_performers.py`). Kept 6 hours, rebuilt when another game ends.
 - Scores and box scores are cached for 60 seconds, at most 40 of each. Requests
   time out after 6 seconds, and after a failure no request is sent for 30 seconds
   so an MLB outage can't tie up the server. The page then says so.
 - `frontend/js/winter-leagues.js`, `frontend/css/winter-leagues.css`.
   `probable-pitchers.js` calls `showWinterLeagues()` first and loads the MLB view
-  only if it returns false.
+  only if it returns false. `frontend/js/winter-top-performers.js` does the same for
+  `top-performers.js` with `showWinterPerformers()`.
 - Player names link to the player page only if the player is in `players`.
 - Logos come from `midfield.mlbstatic.com` (small PNGs; listed in the CSP in
   `api/main.py`). The usual `team-logos` SVGs are over 1 MB for some teams, and
@@ -35,5 +41,8 @@ This is separate from `SEASON_PHASE`, which it neither reads nor changes.
 2. `frontend/js/probable-pitchers.js`: delete the `showWinterLeagues()` line.
 3. `frontend/probable-pitchers.html`: delete the `winter-leagues` css and js tags,
    and bump `?v=` on `probable-pitchers.js`.
+4. `frontend/js/top-performers.js`: delete the `showWinterPerformers()` line.
+5. `frontend/top-performers.html`: delete the three winter css and js tags, and bump
+   `?v=` on `top-performers.js`.
 
 Then the router, its js/css and `tests/test_winter_leagues.py` can be deleted.
