@@ -43,7 +43,8 @@ This is separate from `SEASON_PHASE`, which it neither reads nor changes.
   `top-performers.js` with `showWinterPerformers()`,
   and `frontend/js/winter-standings.js` adds the tabs to `standings.js`.
 - `frontend/winter-playoffs.html` with its own js and css. `nav.js` shows its sub-tab only
-  while the winter view is on.
+  while the winter view is on. The projected playoff Rosters sub-tab uses the same switch:
+  it shows from August 1 until the winter view starts.
 - Player names link to the player page only if the player is in `players`.
 - Logos come from `midfield.mlbstatic.com` (small PNGs; listed in the CSP in
   `api/main.py`). The usual `team-logos` SVGs are over 1 MB for some teams, and
@@ -60,7 +61,8 @@ This is separate from `SEASON_PHASE`, which it neither reads nor changes.
 6. `frontend/js/standings.js`: delete the `showWinterStandings()` line.
 7. `frontend/standings.html`: delete the three winter css and js tags, and bump
    `?v=` on `standings.js`.
-8. `frontend/js/nav.js`: delete the `winterOnly` entry and the code that handles it, then
-   delete `frontend/winter-playoffs.html`.
+8. `frontend/js/nav.js`: delete the Winter Leagues entry, then delete `frontend/winter-playoffs.html`.
+   The Rosters entry's `when` reads the same endpoint, so delete that and the code that
+   handles it too.
 
 Then the router, its js/css and `tests/test_winter_leagues.py` can be deleted.
