@@ -29,6 +29,8 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse, JSONResponse
+from api import refresh_window
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -264,6 +266,19 @@ async def no_cache_static(request, call_next):
     elif is_versioned_asset:
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
+
+
+@app.middleware("http")
+async def refresh_screen(request, call_next):
+    # During the nightly refresh every page gets a small "back by ..." screen instead of the site
+    # (see api/refresh_window.py). Admin endpoints stay reachable.
+    eta = refresh_window.active()
+    if eta is None or request.url.path.startswith("/api/admin/"):
+        return await call_next(request)
+    headers = {"Retry-After": "120", "Cache-Control": "no-store"}
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": "refreshing", "back_at": eta}, status_code=503, headers=headers)
+    return HTMLResponse(refresh_window.screen_html(eta), status_code=503, headers=headers)
 
 
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"

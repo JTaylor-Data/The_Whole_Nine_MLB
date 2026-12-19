@@ -48,6 +48,7 @@ from pulls.daily import pull_birth_dates
 from pulls.daily import pull_team_moves
 from pulls.daily import pull_team_stats
 from pulls.daily import pull_remaining_schedule
+from api import refresh_window
 from analytics import boxscore
 
 from api import cache
@@ -170,6 +171,7 @@ def _rebuild_after_restart(pending):
         traceback.print_exc()
     finally:
         _status["finished_at"] = date.today().isoformat()
+        refresh_window.end()
         _lock.release()
 
 
@@ -423,6 +425,7 @@ def _run(full_warmup, restart_after=False):
         traceback.print_exc()
     finally:
         _status["finished_at"] = date.today().isoformat()
+        refresh_window.end()
         _lock.release()
 
 
