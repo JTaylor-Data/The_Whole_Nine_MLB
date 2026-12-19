@@ -1,11 +1,13 @@
-# Winter leagues on Games, Top Performers and Standings
+# Winter leagues on Games, Top Performers, Standings and Playoffs
 
 In the offseason the Games tab shows scores and box scores from the Dominican
 (LIDOM), Venezuelan (LVBP) and Mexican Pacific (LMP) leagues. The rest of the
 year it is the Probable Pitchers page, unchanged. Top Performers switches on the
 same dates to a top 10 of hitters and pitchers together, with tabs for all leagues
 or one. Standings gains tabs for each league, Puerto Rico and, once it starts, the
-Caribbean Series; the MLB standings stay as the first tab.
+Caribbean Series; the MLB standings stay as the first tab. Playoffs gains a Winter
+Leagues sub-tab with the LIDOM round robin and final, and the Caribbean Series. It is
+a page of its own and shares no code with the MLB bracket.
 
 ## When it is on
 From the day after the World Series ends until two weeks before Opening Day
@@ -28,6 +30,10 @@ This is separate from `SEASON_PHASE`, which it neither reads nor changes.
   - `GET /api/winter-leagues/standings`: every league's table, kept 10 minutes. The
     January round robins of LIDOM and LVBP are added up from game results, because
     MLB's own table for that stage is unreliable.
+  - `GET /api/winter-leagues/playoffs`: LIDOM (regular season race until the round robin is
+    scheduled, then its table, plus the best-of-seven final) and the Caribbean Series (table,
+    semifinals, finals). Kept 10 minutes. `current` says which one to open first. Unknown
+    teams have `team_id` null.
 - Scores and box scores are cached for 60 seconds, at most 40 of each. Requests
   time out after 6 seconds, and after a failure no request is sent for 30 seconds
   so an MLB outage can't tie up the server. The page then says so.
@@ -36,6 +42,9 @@ This is separate from `SEASON_PHASE`, which it neither reads nor changes.
   only if it returns false. `frontend/js/winter-top-performers.js` does the same for
   `top-performers.js` with `showWinterPerformers()`,
   and `frontend/js/winter-standings.js` adds the tabs to `standings.js`.
+- `frontend/winter-playoffs.html` with its own js and css. `nav.js` shows its sub-tab only
+  while the winter view is on. The projected playoff Rosters sub-tab uses the same switch:
+  it shows from August 1 until the winter view starts.
 - Player names link to the player page only if the player is in `players`.
 - Logos come from `midfield.mlbstatic.com` (small PNGs; listed in the CSP in
   `api/main.py`). The usual `team-logos` SVGs are over 1 MB for some teams, and
@@ -52,5 +61,8 @@ This is separate from `SEASON_PHASE`, which it neither reads nor changes.
 6. `frontend/js/standings.js`: delete the `showWinterStandings()` line.
 7. `frontend/standings.html`: delete the three winter css and js tags, and bump
    `?v=` on `standings.js`.
+8. `frontend/js/nav.js`: delete the Winter Leagues entry, then delete `frontend/winter-playoffs.html`.
+   The Rosters entry's `when` reads the same endpoint, so delete that and the code that
+   handles it too.
 
 Then the router, its js/css and `tests/test_winter_leagues.py` can be deleted.

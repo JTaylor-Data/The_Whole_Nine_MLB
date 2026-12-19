@@ -22,10 +22,13 @@ const MODELS_GROUP = [
   { href: "deception-model.html", label: "Deception+" },
   { href: "location-model.html", label: "Location+" },
 ];
+// `when` limits a tab to part of the year. `winter` is true from the day after the World
+// Series until two weeks before Opening Day (api/routers/winter_leagues.py); months count from 0.
 const PLAYOFFS_GROUP = [
   { href: "playoffs-bracket.html", label: "Bracket" },
   { href: "playoffs.html", label: "WC Race" },
-  { href: "playoffs-roster.html", label: "Rosters" },
+  { href: "playoffs-roster.html", label: "Rosters", when: (winter) => !winter && new Date().getMonth() >= 7 }, // from August 1
+  { href: "winter-playoffs.html", label: "Winter Leagues", when: (winter) => winter },
 ];
 
 const GAMES_GROUP = [
@@ -97,9 +100,16 @@ function initSubNav() {
   const group = [PLAYER_GROUP, MODELS_GROUP, PLAYOFFS_GROUP, GAMES_GROUP].find((g) => g.some((l) => l.href === current));
   if (!group) return;
   const links = group
-    .map((l) => `<a href="${l.href}" class="${l.href === current ? "active" : ""}">${l.label}</a>`)
+    .map((l) => `<a href="${l.href}" class="${l.href === current ? "active" : ""}"${l.when && l.href !== current ? " hidden" : ""}>${l.label}</a>`)
     .join("");
   mount.innerHTML = `<div class="subnav-inner">${links}</div>`;
+  if (mount.querySelector("a[hidden]")) {
+    getJSON("/api/winter-leagues", { persist: true }).then((winter) => {
+      group.forEach((l, i) => {
+        if (l.when && l.href !== current) mount.querySelectorAll("a")[i].hidden = !l.when(winter.active);
+      });
+    }).catch(() => {});
+  }
 }
 
 // Team card popup - click ANY team logo anywhere on the site. Wired here
