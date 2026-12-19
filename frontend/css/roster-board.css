@@ -74,7 +74,8 @@
 .rb-tabs{display:flex;gap:4px;margin-bottom:10px;background:var(--bark-tint);border-radius:999px;padding:3px}
 .rb-tabs button{flex:1;background:transparent;border:0;border-radius:999px;padding:7px 0;font-weight:700;color:var(--text-muted);cursor:pointer;font-size:13px}
 .rb-tabs button.on{background:var(--surface);color:var(--forest-dark);box-shadow:0 1px 2px rgba(63,39,18,.12)}
-.rb-pane{overflow-y:auto;display:none;flex-direction:column;gap:5px;padding:2px}
+/* the scrollbar sits on the panel's right edge; cards keep the same 12px gap to it as to the left edge */
+.rb-pane{overflow-y:auto;display:none;flex-direction:column;gap:5px;margin-right:-10px;padding:2px 12px 2px 2px}
 .rb-pane.on{display:flex}
 .rb-pane .rb-lane{min-height:200px}
 .rb-search{border:0;border-bottom:2px solid var(--border);padding:7px 2px;font-size:14px;background:transparent;margin-bottom:6px;outline:none}
