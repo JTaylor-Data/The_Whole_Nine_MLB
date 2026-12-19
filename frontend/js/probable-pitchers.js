@@ -247,7 +247,8 @@ async function loadGames(startDate, windowDays = 7) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  if (await showWinterLeagues()) return; // offseason view, js/winter-leagues.js
   const today = new Date().toISOString().slice(0, 10);
   loadGames(today);
 });

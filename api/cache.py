@@ -41,11 +41,11 @@ def _get_lock(locks, locks_mu, key):
         return lock
 
 
-def _store_set(store, key, value):
+def _store_set(store, key, value, max_entries):
     """Insert/overwrite a key, then evict oldest entries past the cap."""
     store.pop(key, None)  # re-insert at the end so a refresh counts as recent
     store[key] = value
-    while len(store) > DEFAULT_MAX_ENTRIES:
+    while len(store) > max_entries:
         store.pop(next(iter(store)))
 
 
@@ -69,7 +69,7 @@ def _ttl_for(key, ttl_seconds):
     return ttl_seconds
 
 
-def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS):
+def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES):
     """
     Every cached function in this app takes a fresh sqlite3 connection as its
     first argument (see db.get_conn - a new object every request), so that
@@ -84,7 +84,7 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS):
     now-cached result. Different keys (different seasons/splits) still run
     concurrently; this only serializes repeats of the identical call.
 
-    Bounded to DEFAULT_MAX_ENTRIES distinct keys (FIFO eviction) so a
+    Bounded to max_entries distinct keys (FIFO eviction) so a
     long-running process can't accumulate an unbounded number of cached
     player/season/split combinations.
     """
@@ -111,7 +111,7 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS):
                     if now < expires_at:
                         return value
                 value = fn(conn, *args, **kwargs)
-                _store_set(store, key, (value, time.monotonic() + _ttl_for(key, ttl_seconds)))
+                _store_set(store, key, (value, time.monotonic() + _ttl_for(key, ttl_seconds)), max_entries)
             return value
 
         def clear():
@@ -129,7 +129,7 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS):
     return decorator
 
 
-def ttl_cache_all_args(ttl_seconds=DEFAULT_TTL_SECONDS):
+def ttl_cache_all_args(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES):
     """Like ttl_cache, but for functions with no leading `conn` argument to
     exclude from the key (e.g. live external-API calls keyed by player_id).
     Same single-flight-per-key locking and FIFO entry cap as ttl_cache - see
@@ -155,7 +155,7 @@ def ttl_cache_all_args(ttl_seconds=DEFAULT_TTL_SECONDS):
                     if now < expires_at:
                         return value
                 value = fn(*args, **kwargs)
-                _store_set(store, key, (value, time.monotonic() + _ttl_for(key, ttl_seconds)))
+                _store_set(store, key, (value, time.monotonic() + _ttl_for(key, ttl_seconds)), max_entries)
             return value
 
         def clear():
