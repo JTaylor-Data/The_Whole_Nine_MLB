@@ -88,6 +88,7 @@ h3 { font-size: 15px; }
 .nav-brand img { height: 28px; width: auto; display: block; }
 .nav-links {
   display: flex;
+  align-items: center;
   gap: 4px;
   flex: 1;
 }
@@ -96,6 +97,8 @@ h3 { font-size: 15px; }
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
   padding: 8px 12px;
   border-radius: 6px;
 }
@@ -114,6 +117,18 @@ h3 { font-size: 15px; }
   align-items: center;
   gap: 10px;
   white-space: nowrap;
+}
+/* two short lines, so the links keep the room they need to stay on one */
+#nav-data-as-of { font-size: 11.5px; line-height: 1.35; text-align: right; }
+#nav-data-as-of span { display: block; }
+@media (max-width: 1180px) {
+  .nav-inner { gap: 16px; }
+  .nav-links { gap: 0; }
+  .nav-links a { font-size: 13px; padding: 8px 9px; }
+}
+@media (max-width: 1060px) {
+  #nav-data-as-of { display: none; }
+  .nav-links { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 .nav-refresh {
   background: var(--forest-light);

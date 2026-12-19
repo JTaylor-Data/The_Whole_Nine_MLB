@@ -24,24 +24,24 @@
 .rb-field .grass{fill:color-mix(in srgb,var(--team) 30%,#eef2ea);transition:fill .4s}
 .rb-field svg{position:absolute;inset:0;width:100%;height:100%}
 .rb-field .wm{position:absolute;left:50%;top:36%;width:16%;transform:translate(-50%,-50%);opacity:.18;filter:grayscale(.4);pointer-events:none}
-.rb-spot{position:absolute;width:17%;min-width:150px;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:12px;transition:background .15s}
+.rb-spot{position:absolute;width:17%;min-width:170px;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:12px;transition:background .15s}
 .rb-spot .pos{font-family:var(--font-data);font-weight:700;font-size:13px;color:var(--bark-dark);letter-spacing:.06em;text-align:center;opacity:.8}
 /* empty position: show the card-shaped cutout to drop into */
 .rb-spot:not(:has(.rb-card))::after{content:"";height:44px;border:1.5px dashed var(--bark-light);border-radius:9px;background:rgba(255,255,255,.45)}
 
-.rb-depthbox{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
+.rb-depthbox{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:9px 11px}
 .rb-depthbox h2,.rb-stabs button{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:800}
-.rb-depthbox h2{margin:0;color:var(--bark)}
+.rb-depthbox h2{margin:0 0 5px 3px;color:var(--bark)}
 .rb-depthbox h2 span{font-family:var(--font-data);color:var(--text-muted);letter-spacing:.02em;font-weight:600}
-.rb-dgrid{display:grid;grid-template-columns:3fr 1fr;gap:16px;margin-top:8px}
-.rb-tray{display:flex;flex-wrap:wrap;gap:5px;min-height:44px;border-radius:10px;padding:3px;align-content:flex-start}
-.rb-tray .rb-card{width:160px}
+.rb-tray{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:5px;min-height:44px;border-radius:10px;padding:3px}
+.rb-tray .rb-card.extra{display:none}
 .rb-tray.il .rb-card{opacity:.5}
+.rb-tray.il:not(:has(.rb-card)){display:none}
 
 /* staff: one lane at a time, tabs on top */
 .rb-staff{display:flex;flex-direction:column;gap:8px;position:sticky;top:14px}
 .rb-stabs{display:flex;border-bottom:2px solid var(--bark-tint)}
-.rb-stabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:8px 0 7px;color:var(--text-muted);cursor:pointer;letter-spacing:.06em}
+.rb-stabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:8px 0 7px;color:var(--text-muted);cursor:pointer;letter-spacing:.03em}
 .rb-stabs button span{font-family:var(--font-data);font-weight:600;opacity:.75}
 .rb-stabs button.on{color:var(--bark-dark);border-bottom-color:var(--bark)}
 .rb-stabs button.rb-drop{outline:none;background:rgba(168,122,72,.12)}
@@ -52,13 +52,15 @@
 .rb-lane.rot .rb-card{padding-left:32px}
 .rb-lane.rot .rb-card::before{counter-increment:rot;content:counter(rot);position:absolute;left:10px;top:50%;transform:translateY(-50%);font-family:var(--font-data);font-size:17px;font-weight:700;color:var(--bark-light)}
 
-/* player card */
+/* player card: when the stats line is too narrow the pill drops its unit, so it always stays inside the card */
 .rb-card{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:7px 9px 6px;cursor:grab;user-select:none;transition:box-shadow .14s ease,transform .14s ease,background .2s}
 .rb-card .top{display:flex;align-items:center;gap:6px}
 .rb-card .nm{flex:1;min-width:0;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden}
 .rb-card .meta span{white-space:nowrap}
-.rb-card .meta{display:flex;align-items:center;gap:5px;margin-top:2px;font-family:var(--font-data);font-size:11.5px;color:var(--text-muted)}
+.rb-card .meta{container-type:inline-size;display:flex;align-items:center;gap:5px;margin-top:2px;font-family:var(--font-data);font-size:11.5px;color:var(--text-muted)}
 .rb-pill{margin-left:auto;font-family:var(--font-data);font-weight:700;font-size:11px;padding:1px 7px;border-radius:999px;color:var(--bark-dark);white-space:nowrap}
+@container (max-width:138px){.rb-pill i{display:none}}
+.rb-pill i{font-style:normal}
 .rb-card .from{display:flex;align-items:center;gap:3px;flex:none}
 .rb-card .from small{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted)}
 .rb-card .from img{width:16px;height:16px}

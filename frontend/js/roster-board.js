@@ -2,6 +2,9 @@
 // every edit is kept in localStorage per team until Reset.
 const RB_SPOTS = { CF:[50,19], LF:[24,34], RF:[76,34], SS:[37,52], "2B":[63,52], "3B":[22,66], "1B":[78,66], C:[50,93], DH:[86,90] };
 const RB_LANES = ["rotation", "bullpen", "bench", "depth", "il"];
+// "Next guy up" shows this many hitters and pitchers; the rest of the 40-man stays loaded (it counts
+// toward the 40 and is saved) but isn't drawn.
+const RB_NEXT_UP = 4;
 const RB_STAFF = ["rotation", "bullpen", "bench"];
 // Primary club colours, used to tint the field.
 const RB_COLORS = { 108:"#BA0021", 109:"#A71930", 110:"#DF4601", 111:"#BD3039", 112:"#0E3386", 113:"#C6011F", 114:"#00385D",
@@ -43,8 +46,8 @@ function rbCard(p) {
   const hand = pitcher ? (p.throws ? `${p.throws}HP` : "P") : p.position || "";
   const bt = pitcher ? "" : [p.bats, p.throws].filter(Boolean).join("/");
   let pill = "";
-  if (p.war != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.war + 1) / 7 * 100, BLUE, GREY, RED)},.26)">${p.war.toFixed(1)} WAR</span>`;
-  else if (p.stuff_plus != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.stuff_plus - 80) / 40 * 100, BLUE, GREY, RED)},.26)">${p.stuff_plus} St+</span>`;
+  if (p.war != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.war + 1) / 7 * 100, BLUE, GREY, RED)},.26)">${p.war.toFixed(1)}<i> WAR</i></span>`;
+  else if (p.stuff_plus != null) pill = `<span class="rb-pill" style="background:rgba(${rbGrad((p.stuff_plus - 80) / 40 * 100, BLUE, GREY, RED)},.26)">${p.stuff_plus}<i> St+</i></span>`;
   let from = "";
   if (p.fa && p.from_team) from = `<span class="from"><small>formerly</small><img src="${rbLogo(p.from_team)}" alt=""></span>`;
   else if (p.from_team && p.from_team !== rb.teamId) from = `<span class="from"><img src="${rbLogo(p.from_team)}" alt=""></span>`;
@@ -125,6 +128,9 @@ function rbRender(state) {
     const lane = $("rb-" + k); lane.innerHTML = "";
     state[k].forEach((p) => lane.appendChild(rbCard(p)));
   });
+  const depth = rb.base.depth, next = [true, false].flatMap((pit) => depth.filter((p) => (p.position === "P") === pit).slice(0, RB_NEXT_UP));
+  const extra = new Set(depth.filter((p) => !next.includes(p)).map((p) => p.player_id));
+  [...$("rb-depth").children].forEach((c) => c.classList.toggle("extra", extra.has(rbPlayer(c).player_id)));
 }
 function rbAfterChange() {
   localStorage.setItem(rbKey(rb.teamId), JSON.stringify(rbReadState()));
@@ -148,7 +154,6 @@ function rbCounts() {
   $("rb-nrot").textContent = $("rb-rotation").children.length;
   $("rb-npen").textContent = $("rb-bullpen").children.length;
   $("rb-nbench").textContent = $("rb-bench").children.length;
-  $("rb-ndepth").textContent = `· ${$("rb-depth").children.length} depth · ${$("rb-il").children.length} injured`;
   const names = (els) => els.map((c) => rbPlayer(c).name).join(", ") || "-";
   $("rb-in").textContent = names([...document.querySelectorAll("#rb-main .rb-card")].filter((c) => rbInMain(c) && rbPlayer(c).from_team !== rb.teamId && !rbPlayer(c).fa));
   $("rb-out").textContent = names([...$("rb-partner-list").children].filter((c) => rbPlayer(c).from_team === rb.teamId));
