@@ -97,5 +97,4 @@ b{{color:#3f2712}}
 <h1>Refreshing today's data</h1>
 <p>The Whole Nine is loading last night's games.</p>
 <p>Back by about <b>{back}</b> Eastern.</p>
-<p style="font-size:13px">This page checks again every two minutes.</p>
 </div></body></html>"""
