@@ -881,7 +881,9 @@ def _build_player_steps(conn, player_id, role, split, season):
         base["card"] = [
             {"label": "PA", "value": stats["n_pa"]},
             {"label": "HR", "value": stats["hr"]},
-            {"label": "OPS", "value": format_value(stats["OPS"], "{:.3f}")},
+            {"label": "AVG", "value": format_value(stats["AVG"], "{:.3f}").lstrip("0")},
+            {"label": "OBP", "value": format_value(stats["OBP"], "{:.3f}").lstrip("0")},
+            {"label": "OPS", "value": format_value(stats["OPS"], "{:.3f}").lstrip("0")},
             {"label": wrc_label, "value": format_value(wrc_value, "{:.0f}")},
             {"label": "bWAR", "value": format_value(real_war, "{:.1f}")},
         ]
