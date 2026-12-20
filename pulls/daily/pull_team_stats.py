@@ -98,8 +98,11 @@ def run(season: int):
         conn.close()
         return
 
-    end_date = date.today().isoformat()
-    start_date = (date.today() - timedelta(days=ROLLING_WINDOW_DAYS)).isoformat()
+    # The trailing window ends at the season's last game once it is over, not at an empty winter month.
+    last_game = conn.execute("SELECT MAX(game_date) FROM games WHERE season = ?", (season,)).fetchone()[0]
+    end = min(date.today(), date.fromisoformat(last_game)) if last_game else date.today()
+    end_date = end.isoformat()
+    start_date = (end - timedelta(days=ROLLING_WINDOW_DAYS)).isoformat()
     print(f"Pulling team stats for {len(team_ids)} teams (season {season}, "
           f"trailing {ROLLING_WINDOW_DAYS}d {start_date} to {end_date})...", flush=True)
 

@@ -2,11 +2,14 @@
 Pulls major MLB awards (All-Star, MVP, Cy Young, ROY, Silver Slugger, Gold Glove)
 from the MLB Stats API into the player_awards table.
 
-    python pulls/annual/pull_awards.py            # 2015-2026
-    python pulls/annual/pull_awards.py 2024       # single season
+    python pulls/daily/pull_awards.py            # 2015-2026
+    python pulls/daily/pull_awards.py 2024       # single season
+
+The daily refresh runs it for the current season, so each award appears the day after it is announced.
 
 Uses MLBAM player IDs directly — no crosswalk needed.
 """
+import os
 import sqlite3
 import sys
 import time
@@ -16,7 +19,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-DB_PATH = "mlb_data.db"
+DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 FIRST_SEASON = 2015
 from config.model_policy import CURRENT_SEASON
 

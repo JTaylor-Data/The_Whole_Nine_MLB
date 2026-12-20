@@ -108,22 +108,29 @@ def _rank(rows, key, ascending):
 
 
 def _team_war(conn, season):
-    """Team total WAR (batting + pitching summed per player, then per team) -
-    player_advanced_stats.war_batting/war_pitching are real MLB Stats API
-    sabermetrics totals (see schema.sql), not derived here. players.team_id
-    is stored as TEXT (existing schema quirk) so it's cast to match
-    team_stats_snapshot/teams' INTEGER team_id for the lookup dict below."""
-    rows = conn.execute("""
-        SELECT p.team_id, SUM(COALESCE(a.war_batting, 0) + COALESCE(a.war_pitching, 0))
-        FROM player_advanced_stats a JOIN players p ON p.player_id = a.player_id
-        WHERE a.season = ? AND p.team_id IS NOT NULL
-        GROUP BY p.team_id
-    """, (season,)).fetchall()
-    return {int(tid): war for tid, war in rows if tid is not None and str(tid).isdigit()}
+    """Team total fWAR (batting + pitching): each player's season WAR (player_advanced_stats, straight
+    from the MLB Stats API) goes to the teams they played it for, split by pitches seen or thrown
+    when they played for more than one. Not players.team_id, which is wherever they are now."""
+    totals = {}
+    for player, home_half, column in (("batter_id", "Bot", "war_batting"), ("pitcher_id", "Top", "war_pitching")):
+        shares = pd.read_sql(f"""
+            SELECT p.{player} AS player_id,
+                   CASE WHEN p.inning_topbot = '{home_half}' THEN g.home_team ELSE g.away_team END AS team_id,
+                   COUNT(*) AS pitches
+            FROM pitches p JOIN games g ON g.game_id = p.game_id
+            WHERE p.season = ? GROUP BY 1, 2
+        """, conn, params=(season,))
+        war = dict(conn.execute(
+            f"SELECT player_id, {column} FROM player_advanced_stats WHERE season = ? AND {column} IS NOT NULL", (season,)))
+        shares["war"] = (shares["player_id"].map(war) * shares["pitches"]
+                         / shares.groupby("player_id")["pitches"].transform("sum"))
+        for team_id, value in shares.groupby("team_id")["war"].sum().items():
+            totals[int(team_id)] = totals.get(int(team_id), 0) + value
+    return totals
 
 
 def _team_il_counts(conn):
-    """Current IL headcount per team - see pulls/annual/pull_injuries.py."""
+    """Current IL headcount per team - see pulls/daily/pull_injuries.py."""
     rows = conn.execute("SELECT team_id, COUNT(*) FROM il_status GROUP BY team_id").fetchall()
     return {tid: n for tid, n in rows}
 
@@ -209,7 +216,7 @@ def _all_team_rows_and_ranks(conn, season):
     park_factor_by_team = _team_park_factors(conn, season)
     for r in rows:
         r["war"] = war_by_team.get(r["team_id"])
-        r["il_count"] = il_by_team.get(r["team_id"])
+        r["il_count"] = il_by_team.get(r["team_id"], 0) if il_by_team else None  # empty list: offseason
         r["park_factor"] = park_factor_by_team.get(r["team_id"])
     ranks = {key: _rank(rows, key, ascending) for key, ascending in RANKED_METRICS.items()}
     return rows, ranks

@@ -24,8 +24,9 @@ bound (start_date + that IL type's minimum stint length in days, a hard
 roster rule), not a guess.
 
 Usage:
-    python pulls/annual/pull_injuries.py [SEASON]   # defaults to 2026
+    python pulls/daily/pull_injuries.py [SEASON]   # defaults to 2026
 """
+import os
 import re
 import sqlite3
 import sys
@@ -35,7 +36,7 @@ from pathlib import Path
 
 import requests
 
-DB_PATH = Path(__file__).resolve().parent.parent.parent / "mlb_data.db"
+DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 STATSAPI_BASE = "https://statsapi.mlb.com/api/v1"
 import sys as _sys
 from pathlib import Path as _Path

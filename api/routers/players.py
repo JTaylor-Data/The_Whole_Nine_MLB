@@ -53,7 +53,7 @@ router = APIRouter(prefix="/api")
 
 def _real_sabermetric(conn, season, player_id, col):
     """Real season-total value from player_advanced_stats (see
-    pulls/annual/pull_sabermetrics.py), or None if this player isn't covered.
+    pulls/daily/pull_season_stats.py), or None if this player isn't covered.
     Season-total only - no opposing-hand split exists for wRC+/xFIP, so
     callers only use this on the unsplit ALL view."""
     row = conn.execute(
@@ -515,7 +515,7 @@ def _tunneling_totals_season(conn, season):
 
 
 def _il_status(conn, player_id):
-    """Current IL entry for this player, if any - see pulls/annual/pull_injuries.py
+    """Current IL entry for this player, if any - see pulls/daily/pull_injuries.py
     for how start_date/injury are real (parsed from the transactions feed)
     and min_return_date is a real computed lower bound, not a guess.
 
@@ -699,7 +699,7 @@ def _build_player_steps(conn, player_id, role, split, season):
         overall_stuff = overall_stuff_plus(stuff, player_id)
         era = _season_era(player_id, season)
 
-        # Real xFIP (MLB Stats API sabermetrics, see pulls/annual/pull_sabermetrics.py)
+        # Real xFIP (MLB Stats API sabermetrics, see pulls/daily/pull_season_stats.py)
         # has no opposing-batter-hand split, same reasoning as ERA above - use
         # it on the unsplit ALL view, fall back to this project's own
         # pitch-level xFIP approximation (and label it as such) on L/R.
@@ -716,7 +716,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             {"label": "OPS against", "value": format_value(stats["OPS"], "{:.3f}")},
             {"label": "ERA (season)", "value": era if era is not None else "-"},
             {"label": xfip_label, "value": format_value(xfip_value, "{:.2f}")},
-            {"label": "bWAR", "value": format_value(real_war, "{:.1f}")},
+            {"label": "fWAR", "value": format_value(real_war, "{:.1f}")},
         ]
         base["badge"] = {
             "kind": "stuff_plus",
@@ -849,7 +849,7 @@ def _build_player_steps(conn, player_id, role, split, season):
 
         stats = batter_counting_stats(conn, season, player_id, split_filter)
 
-        # Real wRC+ (MLB Stats API sabermetrics, see pulls/annual/pull_sabermetrics.py)
+        # Real wRC+ (MLB Stats API sabermetrics, see pulls/daily/pull_season_stats.py)
         # has no opposing-pitcher-hand split - use it on the unsplit ALL view,
         # fall back to this project's own wOBA-based approximation on L/R.
         is_all_split = not split_filter or split_filter == "ALL"
@@ -865,7 +865,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             {"label": "OBP", "value": format_value(stats["OBP"], "{:.3f}").lstrip("0")},
             {"label": "OPS", "value": format_value(stats["OPS"], "{:.3f}").lstrip("0")},
             {"label": wrc_label, "value": format_value(wrc_value, "{:.0f}")},
-            {"label": "bWAR", "value": format_value(real_war, "{:.1f}")},
+            {"label": "fWAR", "value": format_value(real_war, "{:.1f}")},
         ]
 
         all_pool = _batter_pool(conn, season, None)

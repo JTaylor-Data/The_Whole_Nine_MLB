@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from analytics.ages import ages_for
 from api.cache import ttl_cache
 from api.db import get_conn
-from api.routers.players import _pitcher_roles
+from api.routers.players import _pitcher_roles, _stuff_plus_table
 
 router = APIRouter(prefix="/api/roster-board")
 
@@ -40,8 +40,10 @@ def _metrics(conn, season):
     """player_id -> (war, stuff_plus, plate appearances)."""
     war = {pid: wb if wp is None else wp for pid, wb, wp in conn.execute(
         "SELECT player_id, war_batting, war_pitching FROM player_advanced_stats WHERE season = ?", (season,))}
-    stuff = dict(conn.execute(
-        "SELECT pitcher_id, stuff_plus FROM pitcher_model_scores WHERE season = ?", (season,)).fetchall())
+    table = _stuff_plus_table(conn, season).reset_index()  # the player page's own Stuff+ table
+    table["weighted"] = table["stuff_plus"] * table["n_pitches"]
+    sums = table.groupby("pitcher_id")[["weighted", "n_pitches"]].sum()
+    stuff = (sums["weighted"] / sums["n_pitches"]).to_dict()
     pa = dict(conn.execute(
         "SELECT batter_id, COUNT(DISTINCT game_id || '-' || at_bat_number) FROM pitches "
         "WHERE season = ? GROUP BY batter_id", (season,)).fetchall())

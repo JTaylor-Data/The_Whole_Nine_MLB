@@ -14,7 +14,6 @@
 
 | Behavior | REGULAR_SEASON | POSTSEASON | OFFSEASON |
 |---------|---------------|------------|-----------|
-| `skip_team_stat_pulls()` | False | **True** | **True** |
 | `should_pull_statcast()` | True | True | **False** |
 | `show_playoff_bracket()` | False | **True** | True (frozen) |
 | `show_il_plaques()` / `SHOW_IL_PLAQUES` | **True** | False | False |
@@ -24,7 +23,6 @@
 | IL badge (player page, last 5) | Shown | **Hidden** | **Hidden** |
 | Backend `il_status` fetch | Runs | **Skipped** | **Skipped** |
 | Deception REPORT_SEASON | CURRENT_SEASON | CURRENT_SEASON | CURRENT_SEASON-1 |
-| Team stat pulls | Run | Skipped | Skipped |
 
 ## How to Change Phase
 
@@ -41,7 +39,6 @@
 3. Run the smoke tests: `pytest tests/test_routes_smoke.py -q`
 
 4. For REGULAR_SEASON transition specifically:
-   - Run `pulls/daily/pull_team_stats.py` once manually to get fresh W/L records
    - Re-run `tools/build_percentile_pools.py` if the new season's pool is stale
 
 5. For OFFSEASON transition:
@@ -51,7 +48,6 @@
 ## Phase Verification (flip test)
 
 After changing phase, verify in the API:
-- `/api/admin/pull-status` — team-stat pull step should appear/disappear based on phase
 - `/api/playoffs/bracket` — should return data in POSTSEASON/OFFSEASON, empty bracket in REGULAR_SEASON
 - `/api/player/{id}` with any player_id — `il_status` field should be `null` in POSTSEASON/OFFSEASON, populated in REGULAR_SEASON (for IL players)
 - Player page — IL badge should appear only in REGULAR_SEASON; no badge, no reserved space in POSTSEASON/OFFSEASON
@@ -63,7 +59,6 @@ After changing phase, verify in the API:
 
 - `SEASON_PHASE = POSTSEASON` (default in config/season_phase.py)
 - `CURRENT_SEASON = 2026` (in config/model_policy.py)
-- Team stat pulls: skipped ✓
 - Postseason bracket: live ✓
 - Deception REPORT_SEASON: 2026 (was 2025, fixed in audit DEF-01)
 - IL plaques: hidden (SHOW_IL_PLAQUES=False) ✓

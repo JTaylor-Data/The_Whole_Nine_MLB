@@ -43,12 +43,14 @@ def run(season: int):
     season_end = f"{season}-11-30"  # comfortably past any real regular season end
     print(f"Pulling remaining schedule for {season} ({today} to {season_end})...", flush=True)
 
-    resp = requests.get(f"{STATSAPI_BASE}/schedule", params={
-        "sportId": 1, "season": season, "startDate": today, "endDate": season_end,
-        "gameType": "R",  # regular season only - postseason isn't known yet this early
-    }, timeout=30)
-    resp.raise_for_status()
-    dates = resp.json().get("dates", [])
+    dates = []
+    if today <= season_end:  # the API rejects a start after the end, and no games are left by then
+        resp = requests.get(f"{STATSAPI_BASE}/schedule", params={
+            "sportId": 1, "season": season, "startDate": today, "endDate": season_end,
+            "gameType": "R",  # regular season only - postseason isn't known yet this early
+        }, timeout=30)
+        resp.raise_for_status()
+        dates = resp.json().get("dates", [])
 
     rows = []
     for d in dates:

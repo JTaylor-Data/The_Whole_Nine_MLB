@@ -178,7 +178,7 @@ CREATE TABLE IF NOT EXISTS player_advanced_stats (
     arm_strength         REAL,   -- real blended arm strength (mph), Baseball Savant arm-strength leaderboard
     war_batting          REAL,   -- real batting WAR, MLB Stats API sabermetrics (hitting), season total
     war_pitching         REAL,   -- real pitching WAR, MLB Stats API sabermetrics (pitching), season total
-    running_game_runs_prevented REAL,  -- real runs prevented via the running game (steals/pickoffs), Baseball Savant pitcher-running-game leaderboard's runs_prevented_on_running_attr - see pulls/pull_pitcher_running_game.py for why this column was chosen over the other candidate metrics
+    running_game_runs_prevented REAL,  -- real runs prevented via the running game (steals/pickoffs), Baseball Savant pitcher-running-game leaderboard's runs_prevented_on_running_attr - see pulls/daily/pull_season_stats.py
     PRIMARY KEY (player_id, season),
     FOREIGN KEY (player_id) REFERENCES players(player_id)
 );

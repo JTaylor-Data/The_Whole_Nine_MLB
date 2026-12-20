@@ -58,7 +58,9 @@ def get_distinct_player_ids(conn, since_date=None):
         "  SELECT pitcher_id AS pid FROM pitches UNION SELECT batter_id AS pid FROM pitches"
         ") p LEFT JOIN players pl ON pl.player_id = p.pid WHERE pl.player_id IS NULL"
     )
-    rows = conn.execute(f"{recent} UNION {missing}", params).fetchall()
+    # Every active player too: trades and signings change teams without any new pitches (all winter).
+    active = "SELECT player_id FROM players WHERE active_flag = 1"
+    rows = conn.execute(f"{recent} UNION {missing} UNION {active}", params).fetchall()
     return sorted({r[0] for r in rows if r[0] is not None})
 
 

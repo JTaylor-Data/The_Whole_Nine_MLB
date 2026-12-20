@@ -2,10 +2,9 @@
 config/season_phase.py — Single source of truth for season phase.
 
 SEASON_PHASE controls which behaviors are active:
-  REGULAR_SEASON : team-stat pulls run; all caches cleared on refresh;
+  REGULAR_SEASON : all caches cleared on refresh;
                    standings/race sections live; percentile pools updating
-  POSTSEASON     : team-stat pulls skipped (RS records frozen); only
-                   daily-data caches cleared; bracket/playoff sections live
+  POSTSEASON     : only daily-data caches cleared; bracket/playoff sections live
   OFFSEASON      : most pulls skipped; standings/race frozen; model-page
                    season defaults to completed season; no percentile updating
 
@@ -41,11 +40,6 @@ def is_regular_season() -> bool:
 
 def is_offseason() -> bool:
     return SEASON_PHASE == OFFSEASON
-
-
-def skip_team_stat_pulls() -> bool:
-    """RS win/loss records are frozen once the regular season ends."""
-    return SEASON_PHASE in (POSTSEASON, OFFSEASON)
 
 
 def should_pull_statcast() -> bool:

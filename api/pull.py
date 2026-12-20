@@ -45,6 +45,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pulls.daily import pull_players_games
 from pulls.daily import pull_birth_dates
+from pulls.daily import pull_awards
+from pulls.daily import pull_injuries
+from pulls.daily import pull_season_stats
 from pulls.daily import pull_team_moves
 from pulls.daily import pull_team_stats
 from pulls.daily import pull_remaining_schedule
@@ -55,7 +58,7 @@ from api import cache
 from api.db import DB_PATH
 from api.warmup import warm_cache_sync
 from config.model_policy import CURRENT_SEASON
-from config.season_phase import skip_team_stat_pulls as _skip_team_stats, is_postseason as _is_postseason
+from config.season_phase import is_postseason as _is_postseason
 
 # A few days before 2021's actual opening day (~April 1) - close enough
 # that this doesn't sweep in a needless extra month of guaranteed-empty
@@ -325,12 +328,12 @@ def _pull_steps(full_warmup, season):
     new_pitches = pitches_result["rows_inserted"] if pull_succeeded else 0
     games_result = (_step("updating players/games reference data", players_games, failed)
                     or {"games_updated": 0, "players_updated": 0})
-    if not POSTSEASON_MODE:
-        _step("updating team stats", lambda: pull_team_stats.run(season), failed)
-    else:
-        log.info("postseason mode - skipping team stats (RS records frozen)")
+    _step("updating team stats", lambda: pull_team_stats.run(season), failed)
     _step("updating upcoming schedule / probable pitchers", upcoming_schedule, failed)
     _step("updating remaining schedule (SOS/playoffs)", lambda: pull_remaining_schedule.run(season), failed)
+    _step("updating WAR and season stats", lambda: pull_season_stats.run(season, str(DB_PATH)), failed)
+    _step("updating the injured list", lambda: pull_injuries.run(season), failed)
+    _step("updating awards", lambda: pull_awards.run([season]), failed)
     _step("updating rosters + schedule via MLB Stats API", rosters, failed)
     _step("updating prospect rankings + scouting", prospects, failed)
     _step("updating birth dates", lambda: pull_birth_dates.run(str(DB_PATH)), failed)

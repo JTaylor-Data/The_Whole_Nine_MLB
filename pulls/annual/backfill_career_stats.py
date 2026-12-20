@@ -3,7 +3,7 @@ Backfills ERA and WAR (batting + pitching) into player_advanced_stats for
 seasons 2015-present using the MLB Stats API. Also adds primary_position.
 
 ERA comes from the standard pitching stat group (earned runs / innings pitched).
-WAR comes from the sabermetrics group (same source as pull_sabermetrics.py but
+WAR comes from the sabermetrics group (same source as pulls/daily/pull_season_stats.py but
 applied to all historical seasons, not just the current one).
 
 Run once to populate all seasons:

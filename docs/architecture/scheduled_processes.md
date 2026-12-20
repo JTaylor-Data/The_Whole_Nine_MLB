@@ -46,17 +46,18 @@ disk, so a restart or redeploy goes back to whatever was in the image. See
 | Sundays 05:00 Toronto | Model rescore for the current season; **skipped unless `SEASON_PHASE=REGULAR_SEASON`** | `api/scheduler.py` `_weekly_rescore_loop` |
 | On demand | "Refresh data" button (`POST /api/admin/pull-data`, light warm-up) and `POST /api/admin/refresh-cache` (clear everything + warm); both need the admin token | `api/main.py` |
 
-Not scheduled at all: the Stats-API/FanGraphs side pulls (section 5).
+Not refreshed by anything: Deception+ (section 5).
 
 ## 3. The daily pull, step by step (`api/pull.py` `_run`)
 
 | # | Step | Source | Writes to | Notes |
 |---|---|---|---|---|
 | 1 | Statcast pitches | pybaseball | `pitches`, `ingested_dates` | Checks 2021-03-20 -> today against a skip-list; always re-checks the last 3 days. **Regular season only** (`KEEP_GAME_TYPES = {"R"}` in `pulls/daily/pull_statcast.py`). Postseason pitches are never ingested. |
-| 2 | Players and games | MLB Stats API | `players`, `games` | Recent-days window plus anything never seen. |
-| 3 | Team stats snapshot | MLB Stats API | `team_stats_snapshot` | **Skipped when `SEASON_PHASE` is POSTSEASON/OFFSEASON.** |
+| 2 | Players and games | MLB Stats API | `players`, `games` | Recent-days window plus anything never seen, and every active player (current teams). |
+| 3 | Team stats snapshot | MLB Stats API | `team_stats_snapshot` | Trailing window ends at the season's last game once it is over |
 | 4 | Upcoming schedule (14 days) | MLB Stats API | `schedule_games` | Includes probable pitchers. |
 | 5 | Remaining schedule | MLB Stats API (`gameType=R`) | `remaining_schedule` | Full replace each run. Powers strength of schedule. |
+| 6 | WAR and season stats; injured list; awards | MLB Stats API, Baseball Savant | `player_advanced_stats`, `il_status`, `player_awards` | Every run. Each season-stat column is replaced whole; an empty source changes nothing. |
 | 6 | Rosters, schedule, news | MLB Stats API, MLB.com RSS | `rosters`, `schedule_games`, `news_items` | News `fetched_at` is stamped only when a **new** story is inserted. Summaries come from the Anthropic API only if a key is set; otherwise the RSS blurb is used. |
 | 7 | Prospects (weekly: Mondays, or when over 7 days old) | mlb.com Pipeline ranking pages + Stats API stat lines | `prospects`, `prospect_scouting` | |
 | 8 | Record completion | - | `/data/pull_state.json` | Written whenever the pull succeeds, even with zero new pitches. This is what the nav's "Refreshed ..." label shows. |
@@ -93,11 +94,11 @@ and cached.
 | `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, tunneling raw predictions, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions + normalization params | skips live LightGBM scoring at boot |
 | `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
 
-Pulls that are **not** scheduled and only run when someone runs them:
-`pull_sabermetrics.py` (wRC+, bWAR -> `player_advanced_stats`), `pull_advanced_stats.py`,
-`pull_fangraphs_stats.py`, `pull_pitcher_running_game.py`, `pull_injuries.py`
-(`il_status`), `pull_awards.py` (`player_awards`), `pull_pitcher_bio.py`, and the
-backfill scripts. Anything that reads those tables is as fresh as the last manual run.
+Every current-season number in the database is refreshed by the daily pull (4 AM, and at startup).
+The scripts in `pulls/annual/` are one-time jobs: the past-season backfill and the team list.
+
+**Not refreshed by anything:** the Deception+ scores (`diagnostics/deception_v2/*.parquet`). They are
+hand-built model output; the 2026 scores cover pitches through about August 13, 2026.
 
 ## 6. Where the postseason lives today
 
@@ -122,7 +123,7 @@ Needs a manual change (in this order, before Opening Day):
 1. `config/model_policy.py`: `CURRENT_SEASON = 2027`. Backend defaults, the pulls,
    warm-up and cache clearing all key off this.
 2. `fly.toml` `SEASON_PHASE`: set to `REGULAR_SEASON` (currently `POSTSEASON`).
-   **If this is forgotten:** team-stat pulls stay skipped, new pitches take the
+   **If this is forgotten:** new pitches take the
    postseason branch that only clears the leaderboard and standings caches (pools
    and model tables go stale), and the weekly rescore never runs. Also the freeze banners keep showing.
 3. Rerun the precompute tools so 2026 becomes a "past" season:
@@ -150,10 +151,9 @@ Location/Tunneling level derivation) are fixed on purpose; `EARLIEST_SEASON_STAR
    read by every regular-season stat and by model training, so postseason rows must not
    go there).
 3. **Phase handling is only partly wired.** `OFFSEASON` is defined, but the pull only
-   checks `skip_team_stat_pulls` and `is_postseason`; `should_pull_statcast()` is not
+   checks `is_postseason`; `should_pull_statcast()` is not
    consulted, so the daily pull still runs in the offseason (cheaply: it finds nothing new).
-4. **Manual-only data goes stale silently** (wRC+/bWAR, injuries, awards): nothing
-   schedules them.
+4. **Deception+ goes stale silently:** nothing rescores it (see section 5).
 5. **Memory:** one 1 GB machine. The out-of-memory kill earlier on 2026-11-07 wiped the
    caches; `MALLOC_ARENA_MAX=2` and chunked league averages address the known cause, but
    a new unbounded per-season scan could bring it back.

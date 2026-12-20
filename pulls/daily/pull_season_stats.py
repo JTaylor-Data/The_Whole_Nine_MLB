@@ -1,0 +1,105 @@
+"""Season-total stats that are not in the pitch data, into player_advanced_stats:
+
+    wRC+, xFIP, WAR     MLB Stats API, "sabermetrics" stat group (playerPool=all lifts the
+                        qualification bar). The WAR is FanGraphs' version (fWAR), not
+                        Baseball-Reference's: Corbin Burnes' 2021 is 7.5 here and on
+                        FanGraphs, 5.3 on Baseball-Reference. FanGraphs itself blocks scripts.
+    ERA, position       MLB Stats API season stats (same code as the past-season backfill)
+    Barrel%             Baseball Savant, stored 0-1 (the source is 0-100)
+    Arm strength        Baseball Savant, average throw velocity across positions
+    Sprint speed, OAA   Baseball Savant
+    Holding runners     Baseball Savant runs prevented via the running game. This leaderboard
+                        ignores any season filter and serves only the live season, so rows
+                        from another year are dropped.
+
+Runs in every data refresh (api/pull.py): nightly at 4 AM, and at startup.
+
+    python pulls/daily/pull_season_stats.py [SEASON]
+
+Each column is replaced as a whole, so a revised or withdrawn number never lingers. A source that
+comes back empty leaves its column as it was. Players a source does not list stay NULL: the API
+falls back to a pitch-level approximation (wRC+/xFIP/Barrel%) or shows "-".
+"""
+import csv
+import io
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from config.model_policy import CURRENT_SEASON  # noqa: E402
+from pulls.annual.backfill_career_stats import _fetch_era, _fetch_positions  # noqa: E402
+
+DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
+STATS_URL = "https://statsapi.mlb.com/api/v1/stats"
+SAVANT_URL = "https://baseballsavant.mlb.com/leaderboard"
+
+
+def _sabermetrics(season, group):
+    """{player_id: stat dict} for every player in the group."""
+    resp = requests.get(STATS_URL, params={
+        "stats": "sabermetrics", "group": group, "season": season,
+        "sportId": 1, "limit": 2000, "playerPool": "all",
+    }, timeout=30)
+    resp.raise_for_status()
+    stats = resp.json().get("stats") or [{}]
+    return {s["player"]["id"]: s["stat"] for s in stats[0].get("splits", [])}
+
+
+def _savant(board, column, scale=1, only_year=None, **params):
+    """{player_id: value} from one column of a Baseball Savant leaderboard CSV."""
+    resp = requests.get(f"{SAVANT_URL}/{board}", params={**params, "csv": "true"},
+                        headers={"User-Agent": "Mozilla/5.0"}, timeout=60)
+    resp.raise_for_status()
+    rows = csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig")))
+    return {int(r["player_id"]): float(r[column]) * scale for r in rows
+            if r.get(column) and (only_year is None or r["end_year"] == str(only_year))}
+
+
+def _columns(season):
+    hitting, pitching = _sabermetrics(season, "hitting"), _sabermetrics(season, "pitching")
+
+    def pick(stats, key):
+        return {pid: s[key] for pid, s in stats.items() if s.get(key) is not None}
+
+    return {
+        "wrc_plus": pick(hitting, "wRcPlus"),
+        "war_batting": pick(hitting, "war"),
+        "xfip": pick(pitching, "xfip"),
+        "war_pitching": pick(pitching, "war"),
+        "era": {pid: float(s["era"]) for pid, s in _fetch_era(season).items()},
+        "primary_position": _fetch_positions(season),
+        "barrel_pct_batting": _savant("statcast", "brl_percent", 0.01, type="batter", year=season, min=1),
+        "barrel_pct_pitching": _savant("statcast", "brl_percent", 0.01, type="pitcher", year=season, min=1),
+        "arm_strength": _savant("arm-strength", "arm_overall", year=season),
+        "sprint_speed": _savant("sprint_speed", "sprint_speed", year=season, position="", team="", min=1),
+        "oaa": _savant("outs_above_average", "outs_above_average", type="Fielder", startYear=season,
+                       endYear=season, split="no", team="", range="year", min=1, pos="", roles="", viz="hide"),
+        "running_game_runs_prevented": _savant("pitcher-running-game", "runs_prevented_on_running_attr",
+                                               only_year=season),
+    }
+
+
+def run(season=CURRENT_SEASON, db_path=DB_PATH):
+    columns = _columns(season)
+    conn = sqlite3.connect(db_path)
+    try:
+        for column, values in columns.items():
+            if not values:
+                continue
+            conn.execute(f"UPDATE player_advanced_stats SET {column} = NULL WHERE season = ?", (season,))
+            conn.executemany(
+                f"INSERT INTO player_advanced_stats (player_id, season, {column}) VALUES (?, ?, ?) "
+                f"ON CONFLICT(player_id, season) DO UPDATE SET {column} = excluded.{column}",
+                [(pid, season, value) for pid, value in values.items()])
+        conn.commit()
+    finally:
+        conn.close()
+    print(f"Season stats {season}: " + ", ".join(f"{c} {len(v)}" for c, v in columns.items()))
+
+
+if __name__ == "__main__":
+    run(int(sys.argv[1]) if len(sys.argv) > 1 else CURRENT_SEASON)

@@ -18,8 +18,9 @@ def compute_daily_wpa(conn, date):
     """One row per (player, role, game) with their summed WPA for that date.
     role is 'batter' or 'pitcher'."""
     df = pd.read_sql("""
-        SELECT game_id, pitcher_id, batter_id, inning_topbot, delta_home_win_exp
-        FROM pitches WHERE game_date = ?
+        SELECT p.game_id, p.pitcher_id, p.batter_id, p.inning_topbot, p.delta_home_win_exp,
+               g.home_team, g.away_team
+        FROM pitches p LEFT JOIN games g ON g.game_id = p.game_id WHERE p.game_date = ?
     """, conn, params=(date,))
     if df.empty:
         return pd.DataFrame(columns=["player_id", "game_id", "wpa", "role", "name", "team_id"])
@@ -30,24 +31,29 @@ def compute_daily_wpa(conn, date):
         df["inning_topbot"] == "Bot", df["delta_home_win_exp"], -df["delta_home_win_exp"]
     )
     df["pitching_side_wpa"] = -df["batting_side_wpa"]
+    # The team each player was on in that game, not the one they are on now.
+    bottom = df["inning_topbot"] == "Bot"
+    df["batting_team"] = df["home_team"].where(bottom, df["away_team"])
+    df["pitching_team"] = df["away_team"].where(bottom, df["home_team"])
 
-    batters = df.groupby(["batter_id", "game_id"], as_index=False)["batting_side_wpa"].sum()
-    batters.columns = ["player_id", "game_id", "wpa"]
+    batters = df.groupby(["batter_id", "game_id"], as_index=False).agg(
+        wpa=("batting_side_wpa", "sum"), team_id=("batting_team", "first"))
+    batters.columns = ["player_id", "game_id", "wpa", "team_id"]
     batters["role"] = "batter"
 
-    pitchers = df.groupby(["pitcher_id", "game_id"], as_index=False)["pitching_side_wpa"].sum()
-    pitchers.columns = ["player_id", "game_id", "wpa"]
+    pitchers = df.groupby(["pitcher_id", "game_id"], as_index=False).agg(
+        wpa=("pitching_side_wpa", "sum"), team_id=("pitching_team", "first"))
+    pitchers.columns = ["player_id", "game_id", "wpa", "team_id"]
     pitchers["role"] = "pitcher"
 
     combined = pd.concat([batters, pitchers], ignore_index=True)
     player_ids = [int(x) for x in pd.concat([batters["player_id"], pitchers["player_id"]]).unique()]
     ph = ",".join("?" * len(player_ids))
     players = pd.read_sql(
-        f"SELECT player_id, name, team_id FROM players WHERE player_id IN ({ph})",
+        f"SELECT player_id, name FROM players WHERE player_id IN ({ph})",
         conn, params=player_ids,
     ).set_index("player_id")
     combined["name"] = combined["player_id"].map(players["name"])
-    combined["team_id"] = combined["player_id"].map(players["team_id"])
     return combined
 
 
