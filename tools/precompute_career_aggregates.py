@@ -26,7 +26,6 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from analytics.player_page import league_hr_per_fb  # noqa: E402
 from analytics.similarity import build_pitcher_arsenal_pool  # noqa: E402
 from api.routers.career import (  # noqa: E402
     _compute_season_batter_hr_counts, _compute_season_pitcher_k_counts, _compute_season_pitcher_scores,
@@ -39,10 +38,9 @@ OUT = REPO / "parquets" / "career_season_aggregates.json"
 def main():
     db_path = os.environ.get("DB_PATH", str(REPO / "mlb_data.db"))
     conn = sqlite3.connect(db_path)
-    snap = {"hr_fb": {}, "pitcher_k": {}, "batter_hr": {}, "pitcher_scores": {}, "pitcher_arsenal": {}}
+    snap = {"pitcher_k": {}, "batter_hr": {}, "pitcher_scores": {}, "pitcher_arsenal": {}}
     for season in range(EARLIEST_SEASON, CURRENT_SEASON):
         t0 = time.time()
-        snap["hr_fb"][str(season)] = float(league_hr_per_fb(conn, season))
         snap["pitcher_k"][str(season)] = [int(c) for c in _compute_season_pitcher_k_counts(conn, season)]
         snap["batter_hr"][str(season)] = [int(c) for c in _compute_season_batter_hr_counts(conn, season)]
         snap["pitcher_scores"][str(season)] = {

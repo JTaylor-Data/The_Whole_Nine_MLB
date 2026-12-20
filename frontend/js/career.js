@@ -84,6 +84,11 @@ function fmtCell(row, col) {
   return `<td class="${boldCls}">${v}</td>`;
 }
 
+// Baseball's .1/.2 notation: thirds of an inning
+function fmtInnings(outs) {
+  return `${Math.floor(outs / 3)}.${outs % 3}`;
+}
+
 // ── Per-season average summary row ─────────────────────────────
 function computePer162Row(rows, cols, role) {
   if (!rows.length) return null;
@@ -105,26 +110,24 @@ function computePer162Row(rows, cols, role) {
   const sum = (key) => rows.reduce((s, r) => s + (parseFloat(r[key]) || 0), 0);
 
   if (role === "pitcher") {
-    const totalIP = rows.reduce((s, r) => s + (r.ip_dec || 0), 0);
-    const totalRA = sum("runs_allowed");
-    const avgEra  = totalIP > 0 ? (totalRA / totalIP * 9).toFixed(2) : null;
-    const xfip_w  = wavg("xfip", "ip_dec");
+    const era_w  = wavg("era", "outs");
+    const xfip_w = wavg("xfip", "outs");
 
     const cell = {};
     cols.forEach(c => cell[c.key] = null);
     Object.assign(cell, {
       _label:         "Avg/Season",
       gs:             Math.round(avg("gs")),
-      ip:             fmt1(totalIP / N),
+      ip:             fmtInnings(Math.round(sum("outs") / N)),
       k:              Math.round(avg("k")),
       bb:             Math.round(avg("bb")),
       hr:             Math.round(avg("hr")),
-      era:            avgEra,
+      era:            era_w != null ? era_w.toFixed(2) : null,
       xfip:           xfip_w != null ? xfip_w.toFixed(2) : null,
-      k_pct:          wavg("k_pct", "gs"),
-      bb_pct:         wavg("bb_pct", "gs"),
-      whiff_pct:      wavg("whiff_pct", "gs"),
-      zone_pct:       wavg("zone_pct", "gs"),
+      k_pct:          wavg("k_pct", "pa"),
+      bb_pct:         wavg("bb_pct", "pa"),
+      whiff_pct:      wavg("whiff_pct", "pa"),
+      zone_pct:       wavg("zone_pct", "pa"),
       stuff_plus:     avg("stuff_plus") != null ? Math.round(avg("stuff_plus")) : null,
       tunneling_plus: avg("tunneling_plus") != null ? Math.round(avg("tunneling_plus")) : null,
       location_plus:  avg("location_plus") != null ? Math.round(avg("location_plus")) : null,
@@ -276,22 +279,20 @@ function updateSummaryBox(data, name, selectedSeasons) {
     const totalK   = sum("k");
     const totalBB  = sum("bb");
     const totalHR  = sum("hr");
-    const totalIP  = rows.reduce((s, r) => s + (r.ip_dec || 0), 0);
-    const totalRA  = sum("runs_allowed");
-    const era      = totalIP > 0 ? (totalRA / totalIP * 9).toFixed(2) : "—";
-    const xfip_w   = wavg("xfip", "ip_dec");
+    const era_w    = wavg("era", "outs");
+    const xfip_w   = wavg("xfip", "outs");
     const war_sum  = sum("war");
 
     stats = [
       { label: "G",      value: Math.round(totalGS) },
-      { label: "IP",     value: fmt1(totalIP) },
+      { label: "IP",     value: fmtInnings(sum("outs")) },
       { label: "K",      value: Math.round(totalK) },
       { label: "BB",     value: Math.round(totalBB) },
       { label: "HR",     value: Math.round(totalHR) },
-      { label: "ERA*",   value: era },
+      { label: "ERA",    value: era_w != null ? era_w.toFixed(2) : "—" },
       { label: "xFIP",   value: xfip_w != null ? xfip_w.toFixed(2) : "—" },
       { label: "WAR",    value: fmt1(war_sum) },
-      { label: "K%",     value: wavg("k_pct","gs") != null ? fmt1(wavg("k_pct","gs"), "%") : "—" },
+      { label: "K%",     value: wavg("k_pct","pa") != null ? fmt1(wavg("k_pct","pa"), "%") : "—" },
     ];
   } else {
     const totalG   = sum("gp");

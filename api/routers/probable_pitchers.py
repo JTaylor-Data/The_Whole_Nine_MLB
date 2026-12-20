@@ -9,13 +9,15 @@ Data freshness is bounded by when pulls/daily/refresh_mlb_stats.py was last run
 (daily cadence). The pulled_at timestamp is included in the response so the
 frontend can display it visibly.
 """
+import logging
 from datetime import date
 from pathlib import Path
 
 import numpy as np
+import requests
 from fastapi import APIRouter, Depends, Query
 
-
+from analytics.player_page import format_innings
 from analytics.stuff_model import compute_stuff_plus, overall_stuff_plus
 from analytics.tunneling_v2_model import _raw_predictions as _tun_raw
 from analytics.location_v3_model import _raw_predictions as _loc_raw
@@ -26,6 +28,8 @@ from api.cache import ttl_cache
 from api.db import get_conn
 from config.model_policy import CURRENT_SEASON
 from api.routers.deception_report import REPORT_SEASON as DECEPTION_REPORT_SEASON
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
 
@@ -108,54 +112,35 @@ def _pitcher_scores(conn, season, pitcher_id):
 
 
 @ttl_cache()
-def _recent_starts_cached(conn, season, pitcher_id, n=5):
-    """Cached wrapper — GROUP BY on pitches per pitcher, not free."""
-    return _recent_starts_inner(conn, season, pitcher_id, n)
-
-
-def _recent_starts_inner(conn, season, pitcher_id, n=5):
-    """Aggregated stats across last n starts for this pitcher."""
-    rows = conn.execute(
-        """
-        SELECT g.game_id,
-               g.game_date,
-               COUNT(*) AS n_pitches,
-               SUM(CASE WHEN p.events IN ('strikeout','strikeout_double_play') THEN 1 ELSE 0 END) AS k,
-               SUM(CASE WHEN p.events IN ('walk','intent_walk') THEN 1 ELSE 0 END) AS bb,
-               SUM(CASE WHEN p.events = 'home_run' THEN 1 ELSE 0 END) AS hr,
-               SUM(CASE WHEN p.events IN ('field_out','force_out','grounded_into_double_play',
-                   'double_play','strikeout','strikeout_double_play','sac_fly','sac_bunt',
-                   'fielders_choice_out','caught_stealing_2b','caught_stealing_3b',
-                   'caught_stealing_home','pickoff_caught_stealing_2b','pickoff_caught_stealing_3b',
-                   'other_out','triple_play') THEN 1 ELSE 0 END) AS outs,
-               SUM(CASE WHEN p.post_bat_score > p.bat_score
-                        THEN p.post_bat_score - p.bat_score ELSE 0 END) AS runs_allowed
-        FROM pitches p
-        JOIN games g ON p.game_id = g.game_id
-        WHERE p.pitcher_id = ? AND p.season = ?
-        GROUP BY g.game_id
-        ORDER BY g.game_date DESC
-        LIMIT ?
-        """,
-        (pitcher_id, season, n),
-    ).fetchall()
-    if not rows:
-        return None
-    total_k = sum(r[3] for r in rows)
-    total_bb = sum(r[4] for r in rows)
-    total_hr = sum(r[5] for r in rows)
-    total_outs = sum(r[6] for r in rows)
-    total_ra = sum(r[7] for r in rows)
-    ip = total_outs / 3.0
-    era = round(total_ra / ip * 9, 2) if ip > 0 else None
-    return {
-        "games": len(rows),
-        "ip": round(ip, 1),
-        "era": era,
-        "k": total_k,
-        "bb": total_bb,
-        "hr": total_hr,
-    }
+def _recent_starts(pitcher_ids, season, n=5):
+    """{pitcher_id: line over their last n starts} from MLB's official game logs, in one request."""
+    if not pitcher_ids:
+        return {}
+    try:
+        resp = requests.get("https://statsapi.mlb.com/api/v1/people", params={
+            "personIds": ",".join(map(str, pitcher_ids)),
+            "hydrate": f"stats(group=[pitching],type=[gameLog],season={season},gameType=R)",
+        }, timeout=20)
+        resp.raise_for_status()
+    except requests.RequestException as e:
+        log.warning("game logs unavailable: %s", e)
+        return {}
+    out = {}
+    for person in resp.json()["people"]:
+        games = [g["stat"] for s in person.get("stats", []) for g in s.get("splits", [])]
+        starts = [g for g in games if g["gamesStarted"]][-n:]
+        if not starts:
+            continue
+        total = {key: sum(g[key] for g in starts) for key in ("outs", "earnedRuns", "strikeOuts", "baseOnBalls", "homeRuns")}
+        out[person["id"]] = {
+            "games": len(starts),
+            "ip": format_innings(total["outs"]),
+            "era": round(total["earnedRuns"] * 27 / total["outs"], 2) if total["outs"] else None,
+            "k": total["strikeOuts"],
+            "bb": total["baseOnBalls"],
+            "hr": total["homeRuns"],
+        }
+    return out
 
 
 def _team_name(conn, team_id, fallback_name=None):
@@ -236,6 +221,7 @@ def get_probable_pitchers(
             pass
 
     pulled_at = rows[0][8] if rows else None
+    recent = _recent_starts(tuple(sorted({pid for r in rows for pid in r[4:6] if pid})), season)
     games = []
     for r in rows:
         # rows may have 11 cols (old DB) or 13 cols (with team names)
@@ -255,12 +241,11 @@ def get_probable_pitchers(
                 return None
             name = _player_name(conn, pid)
             scores = _pitcher_scores(conn, season, pid)
-            recent = _recent_starts_cached(conn, season, pid, 5)
             return {
                 "player_id": pid,
                 "name": name,
                 "scores": scores,
-                "recent_starts": recent,
+                "recent_starts": recent.get(pid),
             }
 
         games.append({

@@ -13,8 +13,8 @@ day's games finish, and `ingested_dates` alone can't tell "fully done" apart
 from "touched once"). Row-level duplicates are prevented by a real
 UNIQUE(game_id, at_bat_number, pitch_number) index on `pitches` plus
 INSERT OR IGNORE - re-pulling an already-partially-present day is safe by
-construction, not just by convention. Plate appearances whose ruling changed since
-(a hit turned into an error, or the reverse) are then updated in place.
+construction, not just by convention. Pitches Savant has revised since (a hit
+ruled an error, a reclassified pitch type, an arm angle published late) are then updated in place.
 """
 import os
 import sys
@@ -42,8 +42,8 @@ CHUNK_DAYS = 7
 # instead of relying on a constraint that (before this fix) didn't
 # actually exist despite this file's own docstring claiming it did.
 RECENT_WINDOW_DAYS = 3
-# MLB can change a ruling days after a game. The weekly run (api/pull.py) re-reads this many days to catch it;
-# a later change still shows up in the weekly audit (hits by hitter).
+# Savant revises pitches for days after a game. The weekly run (api/pull.py) re-reads this many days to
+# catch it; a later change still shows up in the weekly audit (hits by hitter, missing arm angles).
 WEEKLY_WINDOW_DAYS = 14
 
 # Statcast game_type codes: R=regular season, S=spring training, E=exhibition,
@@ -122,8 +122,6 @@ COLUMN_MAP = {
     "post_away_score": "post_away_score",
 }
 TARGET_COLUMNS = list(COLUMN_MAP.values())
-RULING_COLUMNS = ["events", "woba_value", "woba_denom", "delta_run_exp", "estimated_woba_using_speedangle",
-                  "estimated_slg_using_speedangle", "estimated_ba_using_speedangle"]
 
 
 def daterange_chunks(start, end, days=CHUNK_DAYS):
@@ -220,13 +218,16 @@ def insert_chunk(conn, df, label):
     # table, done twice per chunk, purely to compute a number the driver
     # already reports for free.
     inserted = cur.rowcount
-    corrected = conn.execute(
-        f"UPDATE pitches SET {', '.join(f'{c} = s.{c}' for c in RULING_COLUMNS)} FROM _staging_pitches s "
-        "WHERE pitches.game_id = s.game_id AND pitches.at_bat_number = s.at_bat_number "
-        "AND pitches.pitch_number = s.pitch_number AND s.events IS NOT NULL AND s.events IS NOT pitches.events"
+    # A value Savant no longer sends keeps what we have, so a bad response cannot blank the table.
+    revisable = [c for c in TARGET_COLUMNS if c not in ("game_id", "at_bat_number", "pitch_number")]
+    revised = conn.execute(
+        f"UPDATE pitches SET {', '.join(f'{c} = COALESCE(s.{c}, pitches.{c})' for c in revisable)} "
+        "FROM _staging_pitches s WHERE pitches.game_id = s.game_id AND pitches.at_bat_number = s.at_bat_number "
+        "AND pitches.pitch_number = s.pitch_number "
+        f"AND ({' OR '.join(f'(s.{c} IS NOT NULL AND s.{c} IS NOT pitches.{c})' for c in revisable)})"
     ).rowcount
-    if corrected:
-        print(f"  {corrected} changed ruling(s) updated", end=" ")
+    if revised:
+        print(f"  {revised} revised pitch(es) updated", end=" ")
     conn.execute("DROP TABLE _staging_pitches")
     conn.commit()
 

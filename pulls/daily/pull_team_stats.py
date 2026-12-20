@@ -9,9 +9,8 @@ User-Agent) and a real headless-Playwright page load both get stuck on a
 Cloudflare "Just a moment..." bot challenge page, not real data. Sourced
 from the MLB Stats API instead: OPS and ERA are official numbers straight
 from the team stats endpoint; FIP is self-computed with the standard
-formula from official HR/BB/HBP/K/IP (same FIP_CONSTANT_APPROX=3.10 this
-project already uses for xFIP - a fixed historical approximation, not
-fit to this data, same honest caveat as everywhere else it's used).
+formula from official HR/BB/HBP/K/IP, with the constant set each run so the
+league's FIP equals its ERA over the same games (the standard definition).
 
 Bullpen ERA (sitCodes=rp) is season-only. Confirmed directly: the Stats
 API's byDateRange stat type silently ignores sitCodes (returns identical
@@ -39,7 +38,6 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent.parent))
 from config.model_policy import CURRENT_SEASON as DEFAULT_SEASON  # noqa: E402  (bump CURRENT_SEASON, not this)
-FIP_CONSTANT_APPROX = 3.10   # matches analytics/player_page.py's xFIP constant
 ROLLING_WINDOW_DAYS = 30
 
 
@@ -53,12 +51,16 @@ def _stat_block(team_id, season, group, stats_type, **params):
     return splits[0]["stat"] if splits else {}
 
 
-def _fip(stat):
-    hr, bb, hbp, k = stat.get("homeRuns"), stat.get("baseOnBalls"), stat.get("hitByPitch"), stat.get("strikeOuts")
-    ip = float(stat.get("inningsPitched") or 0)
-    if not ip or None in (hr, bb, hbp, k):
-        return None
-    return round((13 * hr + 3 * (bb + hbp) - 2 * k) / ip + FIP_CONSTANT_APPROX, 2)
+def _league_fips(stats):
+    """FIP for each team's pitching stat block (None where a team has no innings)."""
+    def components(s):
+        return 13 * s["homeRuns"] + 3 * (s["baseOnBalls"] + s["hitByPitch"]) - 2 * s["strikeOuts"]
+
+    played = [s for s in stats if s.get("outs")]
+    if not played:
+        return [None] * len(stats)
+    constant = sum(9 * s["earnedRuns"] - components(s) for s in played) * 3 / sum(s["outs"] for s in played)
+    return [round(components(s) * 3 / s["outs"] + constant, 2) if s.get("outs") else None for s in stats]
 
 
 def _baserunning_value(stat):
@@ -84,8 +86,8 @@ def fetch_one_team(team_id, season, start_date, end_date):
 
     return dict(
         team_id=team_id, season=season,
-        ops=f(hitting, "ops"), era=f(pitching, "era"), bullpen_era=f(bullpen, "era"), fip=_fip(pitching),
-        ops_30d=f(hitting_30d, "ops"), era_30d=f(pitching_30d, "era"), fip_30d=_fip(pitching_30d),
+        ops=f(hitting, "ops"), era=f(pitching, "era"), bullpen_era=f(bullpen, "era"), pitching=pitching,
+        ops_30d=f(hitting_30d, "ops"), era_30d=f(pitching_30d, "era"), pitching_30d=pitching_30d,
         baserunning_value=_baserunning_value(hitting),
     )
 
@@ -113,6 +115,10 @@ def run(season: int):
             rows.append(fut.result())
             if i % 10 == 0:
                 print(f"  ...{i}/{len(team_ids)}")
+
+    for column, block in (("fip", "pitching"), ("fip_30d", "pitching_30d")):
+        for row, fip in zip(rows, _league_fips([r.pop(block) for r in rows])):
+            row[column] = fip
 
     now = __import__("datetime").datetime.now().isoformat()
     conn.executemany(

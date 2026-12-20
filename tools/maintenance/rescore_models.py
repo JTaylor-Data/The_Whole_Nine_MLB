@@ -5,10 +5,10 @@ instead of running LightGBM live, cutting cold-start time from ~90s to <5s.
 
 Usage
 -----
-    python scripts/rescore_models.py                  # all models, all seasons
-    python scripts/rescore_models.py --season 2026    # current season only
-    python scripts/rescore_models.py --model stuff    # one model, all seasons
-    python scripts/rescore_models.py --season 2026 --model tunneling
+    python tools/maintenance/rescore_models.py                  # all models, all seasons
+    python tools/maintenance/rescore_models.py --season 2026    # current season only
+    python tools/maintenance/rescore_models.py --model stuff    # one model, all seasons
+    python tools/maintenance/rescore_models.py --season 2026 --model tunneling
 
 Past seasons are skipped when a parquet already exists for them (they're
 static; no new pitches ever land in a closed season).  The current season is
@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SCORES_DIR = ROOT / "parquets"
 SCORES_DIR.mkdir(exist_ok=True)
 META_PATH = SCORES_DIR / "score_meta.json"
@@ -41,8 +41,12 @@ FIRST_SEASON = 2015
 
 sys.path.insert(0, str(ROOT))
 
+from analytics import score_parquet_cache
 from api.db import DB_PATH
 from config.model_policy import CURRENT_SEASON
+
+# The models prefer a saved score file; here they must score the pitches, not reload the file being replaced.
+score_parquet_cache.try_load_parquet = lambda name: None
 
 
 # ---------------------------------------------------------------------------

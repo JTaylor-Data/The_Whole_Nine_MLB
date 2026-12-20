@@ -12,6 +12,8 @@ from config.qualifiers import DISPLAY_EXCLUDED, MIN_PITCH_TYPE_USAGE_FRACTION
 # Actual All-Star Game date per season (the 1st/2nd-half boundary) - each
 # season's own break, not just 2026's, now that multiple seasons are loaded.
 ALL_STAR_DATES = {
+    2015: "2015-07-14", 2016: "2016-07-12", 2017: "2017-07-11", 2018: "2018-07-17", 2019: "2019-07-09",
+    2020: "2020-08-26",  # no game that year: the midpoint of the 60-game season
     2021: "2021-07-13", 2022: "2022-07-19", 2023: "2023-07-11",
     2024: "2024-07-16", 2025: "2025-07-15", 2026: "2026-07-14",
 }
@@ -26,13 +28,36 @@ SAC_BUNT_EVENTS = {"sac_bunt", "sac_bunt_double_play"}
 STRIKEOUT_EVENTS = {"strikeout", "strikeout_double_play"}
 # The inning ended on the bases mid-at-bat (e.g. a caught stealing). Officially not a plate appearance.
 UNFINISHED_PA_EVENTS = {"truncated_pa"}
+# Each season's official wOBA weights (walk, hit by pitch, single, double, triple, home run), recovered from
+# every hitter's wOBA in MLB's sabermetrics feed. Statcast's own woba_value uses one rounded set for every year
+# and credits errors. A season not listed yet uses the latest one; add it once its numbers settle.
+WOBA_EVENTS = ("walk", "hit_by_pitch", "single", "double", "triple", "home_run")
+WOBA_WEIGHTS = {
+    2015: (.687, .718, .881, 1.256, 1.594, 2.065), 2016: (.690, .722, .878, 1.242, 1.572, 2.015),
+    2017: (.693, .723, .877, 1.232, 1.549, 1.980), 2018: (.689, .720, .880, 1.247, 1.579, 2.031),
+    2019: (.690, .720, .870, 1.216, 1.532, 1.939), 2020: (.699, .728, .883, 1.238, 1.557, 1.979),
+    2021: (.692, .721, .879, 1.241, 1.568, 2.007), 2022: (.689, .720, .884, 1.262, 1.603, 2.072),
+    2023: (.696, .726, .883, 1.244, 1.569, 2.004), 2024: (.689, .720, .882, 1.254, 1.590, 2.050),
+    2025: (.692, .723, .882, 1.252, 1.585, 2.037), 2026: (.698, .729, .890, 1.261, 1.597, 2.049),
+}
+
+
+def woba_weights(season):
+    return dict(zip(WOBA_EVENTS, WOBA_WEIGHTS.get(season, WOBA_WEIGHTS[max(WOBA_WEIGHTS)])))
+
+
 NOT_AB_EVENTS = WALK_EVENTS | HBP_EVENTS | SAC_FLY_EVENTS | SAC_BUNT_EVENTS | {"catcher_interf"}
 
 SWING_DESCRIPTIONS = {
     "swinging_strike", "swinging_strike_blocked", "foul", "foul_tip",
-    "hit_into_play", "foul_bunt", "missed_bunt",
+    "hit_into_play", "foul_bunt", "missed_bunt", "bunt_foul_tip", "swinging_pitchout",
 }
-WHIFF_DESCRIPTIONS = {"swinging_strike", "swinging_strike_blocked", "missed_bunt"}
+# A foul tip is a miss, as on Baseball Savant.
+WHIFF_DESCRIPTIONS = {
+    "swinging_strike", "swinging_strike_blocked", "missed_bunt", "foul_tip", "bunt_foul_tip", "swinging_pitchout",
+}
+# Balls and strikes given by the pitch clock: no pitch was thrown, so they are left out of Swing%.
+AUTOMATIC_DESCRIPTIONS = {"automatic_ball", "automatic_strike"}
 # Rulebook "strike" - called strikes plus every swing outcome (whiffs, fouls,
 # balls in play) - i.e. everything except a ball/HBP/pitchout.
 STRIKE_DESCRIPTIONS = SWING_DESCRIPTIONS | {"called_strike"}
@@ -71,7 +96,8 @@ def _pitch_rate_metrics(df):
     """swing%, whiff%, chase% over a slice of pitch-level rows."""
     n = len(df)
     swings = df["is_swing"].sum()
-    swing_pct = swings / n if n else np.nan
+    thrown = n - df["description"].isin(AUTOMATIC_DESCRIPTIONS).sum()
+    swing_pct = swings / thrown if thrown else np.nan
     whiff_pct = df["is_whiff"].sum() / swings if swings else np.nan
     out_zone_pitches = df["out_zone"].sum()
     chase_pct = (df["is_swing"] & df["out_zone"]).sum() / out_zone_pitches if out_zone_pitches else np.nan
@@ -87,7 +113,7 @@ def _barrel_rate(pa_df):
     return barrels / len(batted)
 
 
-def _pa_outcome_metrics(pa_df):
+def _pa_outcome_metrics(pa_df, season):
     """AVG, OBP, OPS, wOBA, xwOBA, K%, BABIP from a slice of PA-ending rows (events
     not null). BABIP = (H - HR) / (AB - K - HR + SF), the standard formula -
     balls actually put in play that fell for hits, excluding the outcomes
@@ -120,7 +146,7 @@ def _pa_outcome_metrics(pa_df):
 
     qualifying = pa_df["woba_denom"] == 1
     denom = qualifying.sum()
-    woba = pa_df.loc[qualifying, "woba_value"].sum() / denom if denom else np.nan
+    woba = events[qualifying].map(woba_weights(season)).sum() / denom if denom else np.nan
     xwoba = pa_df.loc[qualifying, "estimated_woba_using_speedangle"].sum() / denom if denom else np.nan
 
     return dict(AVG=avg, OBP=obp, OPS=ops, wOBA=woba, xwOBA=xwoba, K_pct=k / n_pa, babip=babip, n_pa=n_pa)
@@ -162,13 +188,13 @@ def compute_pitcher_splits(conn, season, split_by, pitcher_id=None, pitch_type=N
 
     rows = []
     for value, group in df.groupby("split_value"):
-        row = _pa_outcome_metrics(group[group["events"].notna()])
+        row = _pa_outcome_metrics(group[group["events"].notna()], season)
         swing_pct, whiff_pct, chase_pct = _pitch_rate_metrics(group)
         row.update(split_value=value, n_pitches=len(group),
                     swing_pct=swing_pct, whiff_pct=whiff_pct, chase_pct=chase_pct)
         rows.append(row)
 
-    overall = _pa_outcome_metrics(df[df["events"].notna()])
+    overall = _pa_outcome_metrics(df[df["events"].notna()], season)
     overall["swing_pct"], overall["whiff_pct"], overall["chase_pct"] = _pitch_rate_metrics(df)
 
     out = pd.DataFrame(rows).set_index("split_value")
@@ -230,14 +256,14 @@ def compute_batter_splits(conn, season, split_by, batter_id=None, pitch_type=Non
     rows = []
     for value, group in df.groupby("split_value"):
         pa_group = group[group["events"].notna()]
-        row = _pa_outcome_metrics(pa_group)
+        row = _pa_outcome_metrics(pa_group, season)
         _, whiff_pct, _ = _pitch_rate_metrics(group)
         row.update(split_value=value, n_pitches=len(group),
                     whiff_pct=whiff_pct, barrel_pct=_barrel_rate(pa_group))
         rows.append(row)
 
     overall_pa = df[df["events"].notna()]
-    overall = _pa_outcome_metrics(overall_pa)
+    overall = _pa_outcome_metrics(overall_pa, season)
     _, overall["whiff_pct"], _ = _pitch_rate_metrics(df)
     overall["barrel_pct"] = _barrel_rate(overall_pa)
 

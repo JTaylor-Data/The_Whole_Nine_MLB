@@ -5,12 +5,13 @@
     python tools/audit_stale_numbers.py --weekly   # what api/pull.py runs each Monday: every season, but
                                                    # only the current one gets the slow pitch-data checks
 
-Covers the season stats (WAR, wRC+, xFIP, ERA, position, Barrel%, arm strength, sprint speed, OAA,
-holding runners), awards, when each daily table was last refreshed, pitch totals (HR, K, batters faced),
+Covers the season stats (WAR, wRC+, xFIP, ERA, innings, position, Barrel%, exit velocity, arm strength, sprint
+speed, OAA, holding runners), the rates worked out from the pitch data (K%, BB%, Whiff%, Chase%, Zone%), awards, when each daily table was last refreshed, pitch totals (HR, K, batters faced),
 every hitter's hits (catches changed rulings), game counts, the saved percentile pools, and how much of
 each season the model score files cover. Prints one line per mismatch, so a
 clean season prints only its heading. Exits 1 if anything is out of date.
 """
+import io
 import os
 import sqlite3
 import sys
@@ -30,10 +31,14 @@ DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 API = "https://statsapi.mlb.com/api/v1"
 TOLERANCE = {"wrc_plus": 0.75, "oaa": 1, "war_batting": 0.15, "war_pitching": 0.15}  # sources keep making tiny revisions
 POOL_COLUMNS = {  # saved percentile pool column -> player_advanced_stats column (all-batters view)
-    "pitcher": {"xfip": "xfip", "barrel_pct": "barrel_pct_pitching", "holding_runners": "running_game_runs_prevented"},
-    "batter": {"barrel_pct": "barrel_pct_batting", "sprint_speed": "sprint_speed", "oaa": "oaa",
+    "pitcher": {"xfip": "xfip", "barrel_pct": "barrel_pct_pitching",
+                "avg_exit_velo": "avg_ev_pitching", "holding_runners": "running_game_runs_prevented"},
+    "batter": {"barrel_pct": "barrel_pct_batting", "avg_exit_velo": "avg_ev_batting", "sprint_speed": "sprint_speed", "oaa": "oaa",
                "arm_strength": "arm_strength"},
 }
+# saved percentile pool column -> the same rate on Savant's custom leaderboard
+SAVANT_RATES = {"k_pct": "k_percent", "bb_pct": "bb_percent", "whiff_pct": "whiff_percent",
+                "chase_pct": "oz_swing_percent", "zone_pct": "in_zone_percent"}
 MODEL_FILES = {"Stuff+": "stuff_plus_v4", "Location+": "location_plus_v3"}
 # table -> (timestamp column, days it may go without a refresh). il_status is left out: it is empty all winter.
 REFRESHED_WITHIN = {
@@ -117,6 +122,11 @@ def audit_pitches(conn, season):
     problems += compare("hits by hitter", hits, dict(conn.execute(
         "SELECT batter_id, COUNT(*) FROM pitches WHERE season = ? "
         "AND events IN ('single', 'double', 'triple', 'home_run') GROUP BY 1", (season,))))
+    no_angle = conn.execute("SELECT AVG(arm_angle IS NULL) FROM pitches WHERE season = ? "
+                            "AND game_date < date('now', '-14 days')", (season,)).fetchone()[0]
+    if season >= 2021 and no_angle and no_angle > 0.05:
+        problems += 1
+        print(f"  arm angle: missing on {no_angle:.0%} of pitches")
     unscored = conn.execute("SELECT COUNT(DISTINCT p.game_id) FROM pitches p LEFT JOIN games g ON g.game_id = p.game_id "
                             "WHERE p.season = ? AND g.final_score IS NULL", (season,)).fetchone()[0]
     if unscored:
@@ -156,6 +166,15 @@ def audit_pools(conn, season):
                 kept = pool[pool_column].dropna().to_dict()
                 problems += compare(f"percentile pool {kind} {pool_column}", stored,
                                     {i: v for i, v in kept.items() if i in stored})
+            resp = requests.get("https://baseballsavant.mlb.com/leaderboard/custom", headers={"User-Agent": "Mozilla/5.0"},
+                                params={"year": season, "type": kind, "min": 50, "csv": "true",
+                                        "selections": ",".join(SAVANT_RATES.values())}, timeout=120)
+            resp.raise_for_status()
+            official = pd.read_csv(io.BytesIO(resp.content)).set_index("player_id")
+            for pool_column, rate in SAVANT_RATES.items():
+                live = official[rate].reindex(pool.index).dropna()
+                problems += compare(f"{kind} {pool_column} vs Savant", live.to_dict(),
+                                    (pool[pool_column] * 100).loc[live.index].to_dict(), 0.25)
     return problems
 
 

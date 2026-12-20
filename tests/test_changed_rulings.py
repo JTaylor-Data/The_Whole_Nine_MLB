@@ -1,4 +1,4 @@
-"""Re-reading a day updates plate appearances whose ruling MLB changed, and touches nothing else."""
+"""Re-reading a day applies what Savant revised, and never blanks a value it stopped sending."""
 import sqlite3
 
 import pandas as pd
@@ -6,19 +6,18 @@ import pandas as pd
 from pulls.daily import pull_statcast as pull
 
 
-def _day(*events):
+def _day(events, pitch_type, arm_angle=None):
     return pd.DataFrame([{"game_pk": 1, "game_date": "2026-08-18", "game_year": 2026, "game_type": "R", "at_bat_number": n,
-                          "pitch_number": 1, "release_speed": 95.0, "events": e, "woba_value": 0.9 if e == "single" else 0.0}
+                          "pitch_number": 1, "pitch_type": pitch_type, "arm_angle": arm_angle, "events": e}
                          for n, e in enumerate(events, 1)])
 
 
-def test_changed_ruling_is_updated_in_place():
+def test_revisions_are_applied_in_place():
     conn = sqlite3.connect(":memory:")
     conn.execute(f"CREATE TABLE pitches ({', '.join(pull.TARGET_COLUMNS)}, UNIQUE (game_id, at_bat_number, pitch_number))")
-    assert pull.insert_chunk(conn, _day("single", "strikeout", None), "t")[0] == 3
-    conn.execute("UPDATE pitches SET release_speed = 90")
+    assert pull.insert_chunk(conn, _day(["single", "strikeout", None], "CU"), "t")[0] == 3
 
-    assert pull.insert_chunk(conn, _day("field_error", None, "walk"), "t")[0] == 0
+    assert pull.insert_chunk(conn, _day(["field_error", None, "walk"], "KC", 41.5), "t")[0] == 0
 
-    rows = conn.execute("SELECT events, woba_value, release_speed FROM pitches ORDER BY at_bat_number").fetchall()
-    assert rows == [("field_error", 0.0, 90), ("strikeout", 0.0, 90), ("walk", 0.0, 90)]
+    rows = conn.execute("SELECT events, pitch_type, arm_angle FROM pitches ORDER BY at_bat_number").fetchall()
+    assert rows == [("field_error", "KC", 41.5), ("strikeout", "KC", 41.5), ("walk", "KC", 41.5)]

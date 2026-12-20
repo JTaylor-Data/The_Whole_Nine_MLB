@@ -14,7 +14,7 @@ from analytics.metrics import compute_barrel
 from analytics.player_page import _add_flags, _add_arm_side_hb
 from analytics.splits import (
     IN_ZONE_CODES, OUT_ZONE_CODES, STRIKEOUT_EVENTS, WALK_EVENTS,
-    SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS,
+    AUTOMATIC_DESCRIPTIONS,
 )
 from api import past_season_snapshot
 from api.cache import ttl_cache
@@ -187,7 +187,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
             # Results
             "k_pct":    _cf(k / n_pa * 100, 1) if n_pa else None,
             "bb_pct":   _cf(bb / n_pa * 100, 1) if n_pa else None,
-            "zone_pct": _cf(in_z / n * 100, 1),
+            "zone_pct": _cf(in_z / (in_z + out_z_count) * 100, 1) if in_z + out_z_count else None,
             "csw_pct":  _cf(csw / n * 100, 1),
             "gb_pct":   _cf(gb / len(bip) * 100, 1) if len(bip) else None,
             # Process
@@ -196,7 +196,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
             "zone_contact_pct": _cf(zone_con / zone_sw * 100, 1) if zone_sw else None,
             # Pitch Type category results (same values, separate keys for lookup disambiguation)
             "pt_whiff_pct": _cf(pt_whiffs / pt_swings * 100, 1) if pt_swings else None,
-            "pt_zone_pct":  _cf(pt_in_z / n * 100, 1),
+            "pt_zone_pct":  _cf(pt_in_z / (pt_in_z + out_z_count) * 100, 1) if pt_in_z + out_z_count else None,
             "pt_csw_pct":   _cf(pt_csw / n * 100, 1),
         })
     return rows
@@ -218,8 +218,10 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
         ["game_id", "game_date", "season"], sort=False
     ):
         pa = grp[grp["events"].notna()]
-        ev = grp["launch_speed"].dropna()
-        la = grp["launch_angle"].dropna()
+        bip = grp[grp["bb_type"].notna()]  # balls in play: fouls have an exit velocity too
+        ev = bip["launch_speed"].dropna()
+        la = bip["launch_angle"].dropna()
+        thrown = len(grp) - int(grp["description"].isin(AUTOMATIC_DESCRIPTIONS).sum())
         swings = int(grp["is_swing"].sum())
         whiffs = int(grp["is_whiff"].sum())
         in_zone = grp["zone"].isin(IN_ZONE_CODES)
@@ -229,7 +231,7 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
         n_pa = len(pa)
         n_ev = len(ev)
         hard = int((ev >= 95).sum())
-        ev_aligned = grp.loc[grp["launch_speed"].notna() & grp["launch_angle"].notna()]
+        ev_aligned = bip[bip["launch_speed"].notna() & bip["launch_angle"].notna()]
         barrel = int(compute_barrel(ev_aligned["launch_speed"], ev_aligned["launch_angle"]).sum())
         xwoba_vals = grp["estimated_woba_using_speedangle"].dropna()
         sweet_spot = int(la.between(8, 32).sum()) if len(la) else 0
@@ -237,7 +239,6 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
         chase_sw = int((grp["is_swing"] & out_zone).sum())
         zone_sw = int((grp["is_swing"] & in_zone).sum())
         zone_con = int((grp["is_swing"] & in_zone & ~grp["is_whiff"]).sum())
-        bip = grp[grp["bb_type"].notna()]
         gb = int((bip["bb_type"] == "ground_ball").sum())
         rows.append({
             "game_id":        int(game_id),
@@ -262,7 +263,7 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
             "bb_pct":         _cf(bb / n_pa * 100, 1) if n_pa else None,
             "chase_pct":      _cf(chase_sw / out_z_count * 100, 1) if out_z_count else None,
             "zone_contact_pct": _cf(zone_con / zone_sw * 100, 1) if zone_sw else None,
-            "swing_pct":      _cf(swings / len(grp) * 100, 1),
+            "swing_pct":      _cf(swings / thrown * 100, 1) if thrown else None,
             "gb_pct":         _cf(gb / len(bip) * 100, 1) if len(bip) else None,
             # Pitch Type category (same computation, separate keys; meaningful when pitch_type filter is active)
             "pt_whiff_pct":      _cf(whiffs / swings * 100, 1) if swings else None,
@@ -336,7 +337,7 @@ def _tally(totals, df):
     pa = df[df["events"].notna()]
     bip = df[df["bb_type"].notna()]
     counts = {
-        "n": len(df), "swings": df["is_swing"].sum(), "whiffs": df["is_whiff"].sum(),
+        "n": len(df), "thrown": (~df["description"].isin(AUTOMATIC_DESCRIPTIONS)).sum(), "swings": df["is_swing"].sum(), "whiffs": df["is_whiff"].sum(),
         "n_pa": len(pa), "k": pa["events"].isin(STRIKEOUT_EVENTS).sum(), "bb": pa["events"].isin(WALK_EVENTS).sum(),
         "in_z": in_z.sum(), "out_z": out_z.sum(),
         "called_s": (df["description"] == "called_strike").sum(),
@@ -379,7 +380,7 @@ def compute_league_averages(conn, role: str, season: int):
             "avg_velo":    _cf(row[0], 1) if row else None,
             "k_pct":       _cf(t.get("k", 0) / n_pa * 100, 1) if n_pa else None,
             "bb_pct":      _cf(t.get("bb", 0) / n_pa * 100, 1) if n_pa else None,
-            "zone_pct":    _cf(t.get("in_z", 0) / n * 100, 1) if n else None,
+            "zone_pct":    _cf(t["in_z"] / (t["in_z"] + t["out_z"]) * 100, 1) if n else None,
             "csw_pct":     _cf(csw / n * 100, 1) if n else None,
             "whiff_pct":   _cf(whiffs / swings * 100, 1) if swings else None,
             "chase_pct":   _cf(t.get("chase_sw", 0) / t["out_z"] * 100, 1) if t.get("out_z") else None,
@@ -397,8 +398,9 @@ def compute_league_averages(conn, role: str, season: int):
             season,
         ):
             _tally(t, chunk)
-            evs.append(chunk["launch_speed"].dropna())
-            las.append(chunk["launch_angle"].dropna())
+            in_play = chunk[chunk["bb_type"].notna()]
+            evs.append(in_play["launch_speed"].dropna())
+            las.append(in_play["launch_angle"].dropna())
             xwobas.append(chunk["estimated_woba_using_speedangle"].dropna())
         ev = pd.concat(evs, ignore_index=True)
         la = pd.concat(las, ignore_index=True)
@@ -419,7 +421,7 @@ def compute_league_averages(conn, role: str, season: int):
             "bb_pct":         _cf(t.get("bb", 0) / n_pa * 100, 1) if n_pa else None,
             "chase_pct":      _cf(t.get("chase_sw", 0) / t["out_z"] * 100, 1) if t.get("out_z") else None,
             "zone_contact_pct": _cf(t.get("zone_con", 0) / t["zone_sw"] * 100, 1) if t.get("zone_sw") else None,
-            "swing_pct":      _cf(swings / n * 100, 1) if n else None,
+            "swing_pct":      _cf(swings / t["thrown"] * 100, 1) if n else None,
             "gb_pct":         _cf(t.get("gb", 0) / t["n_bip"] * 100, 1) if t.get("n_bip") else None,
         }
 

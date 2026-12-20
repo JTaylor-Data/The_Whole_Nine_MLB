@@ -20,10 +20,9 @@ import pandas as pd
 from fastapi import APIRouter, Depends, Query
 
 from analytics.player_page import (
-    _add_flags, OUTS_PER_EVENT, innings_pitched,
-    compute_xfip, league_hr_per_fb,
+    _add_flags, format_innings,
 )
-from analytics.splits import STRIKEOUT_EVENTS, WALK_EVENTS, IN_ZONE_CODES
+from analytics.splits import STRIKEOUT_EVENTS, WALK_EVENTS, IN_ZONE_CODES, OUT_ZONE_CODES
 from api.cache import ttl_cache
 from api.db import get_conn
 from config.model_policy import CURRENT_SEASON
@@ -61,14 +60,6 @@ def _past_season_snapshot(kind, season):
                         "pitches table for each season", _SNAPSHOT_PATH.name, type(e).__name__, e)
             _snapshot = {}
     return _snapshot.get(kind, {}).get(str(season))
-
-
-@ttl_cache()
-def _league_hr_fb(conn, season):
-    snap = _past_season_snapshot("hr_fb", season)
-    if snap is not None:
-        return snap
-    return league_hr_per_fb(conn, season)
 
 
 def _cf(v, decimals=2):
@@ -441,8 +432,7 @@ def _pitcher_career(conn, player_id):
         SELECT season, game_id, inning_topbot,
                p_throws, pitch_type, pfx_z,
                release_speed, release_spin_rate,
-               description, zone, events, bb_type,
-               bat_score, post_bat_score
+               description, zone, events, bb_type
         FROM pitches
         WHERE pitcher_id = ?
         ORDER BY season, game_id
@@ -463,7 +453,6 @@ def _pitcher_career(conn, player_id):
         teams = _teams_info(conn, season_teams.get(int(season), []))
 
         pa = grp[grp["events"].notna()]
-        ip_str, _ = innings_pitched(pa)
         k   = int(pa["events"].isin(STRIKEOUT_EVENTS).sum())
         bb  = int(pa["events"].isin(WALK_EVENTS).sum())
         hr  = int((pa["events"] == "home_run").sum())
@@ -471,35 +460,18 @@ def _pitcher_career(conn, player_id):
         swings = int(grp["is_swing"].sum())
         whiffs = int(grp["is_whiff"].sum())
         in_z  = int(grp["zone"].isin(IN_ZONE_CODES).sum())
-        outs  = pa["events"].map(OUTS_PER_EVENT).fillna(0).sum()
-        ip_dec = outs / 3
+        out_z = int(grp["zone"].isin(OUT_ZONE_CODES).sum())
 
-        # RA/9: runs allowed from score changes on events
-        runs_allowed = int(
-            grp.loc[grp["events"].notna(), "post_bat_score"]
-            .sub(grp.loc[grp["events"].notna(), "bat_score"])
-            .clip(lower=0).sum()
-        )
-        era = _cf(runs_allowed / ip_dec * 9, 2) if ip_dec > 0 else None
-
-        xfip = None
-        if ip_dec > 0:
-            try:
-                lg_hr_fb = _league_hr_fb(conn, int(season))
-                xfip = _cf(compute_xfip(pa, lg_hr_fb), 2)
-            except Exception:
-                pass
-
-        # WAR + ERA from DB (prefer DB ERA over RA/9 when available)
+        # Official season totals
         adv = conn.execute(
-            "SELECT fwar_pitching, war_pitching, war, era FROM player_advanced_stats WHERE player_id = ? AND season = ?",
+            "SELECT COALESCE(fwar_pitching, war_pitching, war), era, xfip, outs_pitched "
+            "FROM player_advanced_stats WHERE player_id = ? AND season = ?",
             (player_id, int(season)),
-        ).fetchone()
-        war = None
-        if adv:
-            war = _cf(adv[0] or adv[1] or adv[2], 1)
-            if adv[3] is not None:
-                era = _cf(adv[3], 2)
+        ).fetchone() or (None,) * 4
+        war = _cf(adv[0], 1)
+        outs = int(adv[3] or 0)
+        era = _cf(adv[1], 2)
+        xfip = _cf(adv[2], 2)
 
         # Top-10 rank flags
         k_rank  = _top10_rank_pitcher(conn, int(season), k, "k")
@@ -528,18 +500,18 @@ def _pitcher_career(conn, player_id):
             "season":           int(season),
             "teams":            teams,
             "gs":               grp["game_id"].nunique(),
-            "ip":               ip_str,
-            "ip_dec":           round(ip_dec, 1),
+            "ip":               format_innings(outs),
+            "outs":             outs,
+            "pa":               n_pa,
             "k":                k,
             "bb":               bb,
             "hr":               hr,
             "era":              era,
-            "runs_allowed":     runs_allowed,
             "xfip":             xfip,
             "k_pct":            _cf(k / n_pa * 100, 1) if n_pa else None,
             "bb_pct":           _cf(bb / n_pa * 100, 1) if n_pa else None,
             "whiff_pct":        _cf(whiffs / swings * 100, 1) if swings else None,
-            "zone_pct":         _cf(in_z / len(grp) * 100, 1),
+            "zone_pct":         _cf(in_z / (in_z + out_z) * 100, 1) if in_z + out_z else None,
             "war":              war,
             "deception_plus":   dec_plus,
             "primary_position": primary_pos,
@@ -557,7 +529,7 @@ def _pitcher_career(conn, player_id):
         {"key": "k",              "label": "K",       "group": "trad"},
         {"key": "bb",             "label": "BB",      "group": "trad"},
         {"key": "hr",             "label": "HR",      "group": "trad"},
-        {"key": "era",            "label": "ERA*",    "group": "trad"},
+        {"key": "era",            "label": "ERA",    "group": "trad"},
         {"key": "k_pct",          "label": "K%",      "group": "rate"},
         {"key": "bb_pct",         "label": "BB%",     "group": "rate"},
         {"key": "whiff_pct",      "label": "Whiff%",  "group": "rate"},
@@ -592,9 +564,7 @@ def _batter_career(conn, player_id):
     from analytics.splits import _pa_outcome_metrics
     df = pd.read_sql("""
         SELECT season, game_id,
-               launch_speed, launch_angle,
-               estimated_woba_using_speedangle,
-               woba_value, woba_denom,
+               estimated_woba_using_speedangle, woba_denom,
                description, zone, events, inning_topbot
         FROM pitches
         WHERE batter_id = ?
@@ -617,25 +587,24 @@ def _batter_career(conn, player_id):
         bb = int(pa["events"].isin(WALK_EVENTS).sum())
         hr = int((pa["events"] == "home_run").sum())
         n_pa = len(pa)
-        ev = grp["launch_speed"].dropna()
-        n_ev = len(ev)
-        hard = int((ev >= 95).sum())
         xwoba_vals = grp["estimated_woba_using_speedangle"].dropna()
         swings = int(grp["is_swing"].sum())
         whiffs = int(grp["is_whiff"].sum())
-        outcomes = _pa_outcome_metrics(pa)
+        outcomes = _pa_outcome_metrics(pa, int(season))
 
         adv = conn.execute(
-            "SELECT wrc_plus, fwar_batting, war_batting, war, primary_position FROM player_advanced_stats WHERE player_id = ? AND season = ?",
+            "SELECT wrc_plus, fwar_batting, war_batting, war, primary_position, avg_ev_batting, hard_hit_pct_batting FROM player_advanced_stats WHERE player_id = ? AND season = ?",
             (player_id, int(season)),
         ).fetchone()
         wrc_plus = None
         war = None
         primary_pos = None
+        avg_ev = hard_hit = None
         if adv:
             wrc_plus = round(float(adv[0])) if adv[0] is not None else None
             war = _cf(adv[1] or adv[2] or adv[3], 1)
             primary_pos = adv[4]
+            avg_ev, hard_hit = adv[5], adv[6]
 
         hr_rank = _top10_rank_batter(conn, int(season), hr, "hr")
 
@@ -651,8 +620,8 @@ def _batter_career(conn, player_id):
             "woba":         _cf(outcomes["wOBA"], 3),
             "xwoba":        _cf(xwoba_vals.mean(), 3) if len(xwoba_vals) else None,
             "wrc_plus":     wrc_plus,
-            "avg_ev":       _cf(ev.mean(), 1) if n_ev else None,
-            "hard_hit_pct": _cf(hard / n_ev * 100, 1) if n_ev else None,
+            "avg_ev":       _cf(avg_ev, 1),
+            "hard_hit_pct": _cf(hard_hit, 1),
             "k_pct":        _cf(k / n_pa * 100, 1) if n_pa else None,
             "bb_pct":       _cf(bb / n_pa * 100, 1) if n_pa else None,
             "whiff_pct":    _cf(whiffs / swings * 100, 1) if swings else None,

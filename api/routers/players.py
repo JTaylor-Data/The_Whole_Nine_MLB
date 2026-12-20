@@ -18,6 +18,7 @@ from analytics.ages import ages_for
 from analytics.archetypes import ARCHETYPE_DESCRIPTIONS, classify_batter_archetype
 from analytics.boxscore import fetch_boxscore, pitcher_daily_stats, season_era
 from analytics.metrics import classify_pitcher_roles
+from analytics.splits import IN_ZONE_CODES, STRIKE_DESCRIPTIONS, SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS
 from analytics.percentiles import (
     BATTER_POLARITY, PITCHER_POLARITY, batter_percentile_metrics,
     pitcher_percentile_metrics, player_percentiles, player_percentiles_allow_unqualified,
@@ -25,10 +26,10 @@ from analytics.percentiles import (
 from api import past_season_snapshot
 from analytics.player_page import (
     all_pitcher_arm_angles, approach_angle_pool, peer_movement_table, batter_counting_stats, batter_pitch_type_table, batter_rolling_xwoba,
-    field_zone_pcts, league_avg_xwoba, league_average_batter_row, league_average_swing_profile,
-    league_hr_per_fb, movement_plot_data, pitch_usage_by_stand, pitcher_arm_angle,
+    field_zone_pcts, format_innings, league_avg_xwoba, league_average_batter_row, league_average_swing_profile,
+    movement_plot_data, pitch_usage_by_stand, pitcher_arm_angle,
     pitcher_approach_angle_percentile, pitcher_counting_stats, pitcher_league_avg_row, pitcher_pitch_table, pitcher_rubber_position,
-    player_last_n_games, similar_arm_angle_movement, swing_profile,
+    outs_on_field, player_last_n_games, similar_arm_angle_movement, swing_profile,
 )
 from analytics.stuff_model import compute_stuff_plus, compute_stuff_plus_by_stand, overall_stuff_plus
 from analytics.wpa import find_walkoff_batter
@@ -177,14 +178,6 @@ def _pitcher_roles(conn, season):
         df["start_pct"] = df["games_started"] / df["games_pitched"]
         return df[["games_pitched", "games_started", "start_pct", "role"]]
     return classify_pitcher_roles(conn, season)
-
-
-@ttl_cache()
-def _league_hr_fb(conn, season):
-    snap = past_season_snapshot.get("league_hr_fb", season)
-    if snap is not None:
-        return float(snap) if snap == snap else float("nan")
-    return league_hr_per_fb(conn, season)
 
 
 def _split_key(split_filter):
@@ -711,21 +704,19 @@ def _build_player_steps(conn, player_id, role, split, season):
         stuff = _stuff_plus_table(conn, season)
         roles = pitcher_roles
         gs = int(roles.loc[player_id, "games_started"]) if player_id in roles.index else None
-        lg_hrfb = _league_hr_fb(conn, season)
         yield ("step", "Loading league pools")
 
-        stats = pitcher_counting_stats(conn, season, player_id, split_filter, games_started=gs, league_hr_fb_rate=lg_hrfb)
+        stats = pitcher_counting_stats(conn, season, player_id, split_filter, games_started=gs)
         overall_stuff = overall_stuff_plus(stuff, player_id)
         era = _season_era(player_id, season)
 
         # Real xFIP (MLB Stats API sabermetrics, see pulls/daily/pull_season_stats.py)
         # has no opposing-batter-hand split, same reasoning as ERA above - use
-        # it on the unsplit ALL view, fall back to this project's own
-        # pitch-level xFIP approximation (and label it as such) on L/R.
+        # it on the unsplit ALL view. L/R shows an estimate, filled in below from
+        # the same pool as its percentile bar.
         is_all_split = not split_filter or split_filter == "ALL"
         real_xfip = _real_sabermetric(conn, season, player_id, "xfip") if is_all_split else None
         xfip_label = "xFIP" if real_xfip is not None else "xFIP (approx)"
-        xfip_value = real_xfip if real_xfip is not None else stats["xfip"]
         real_war = _real_sabermetric(conn, season, player_id, "war_pitching")
 
         base["card"] = [
@@ -734,7 +725,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             {"label": "GS", "value": stats["gs"] if stats["gs"] is not None else "-"},
             {"label": "OPS against", "value": format_value(stats["OPS"], "{:.3f}")},
             {"label": "ERA (season)", "value": era if era is not None else "-"},
-            {"label": xfip_label, "value": format_value(xfip_value, "{:.2f}")},
+            {"label": xfip_label, "value": format_value(real_xfip, "{:.2f}")},
             {"label": "fWAR", "value": format_value(real_war, "{:.1f}")},
         ]
         base["badge"] = {
@@ -772,6 +763,8 @@ def _build_player_steps(conn, player_id, role, split, season):
         # second league-wide query) when actually needed.
         unqualified_pool = None if player_id in pool.index else _pitcher_pool_unqualified(conn, season, split_filter)
         pct, pct_qualified = player_percentiles_allow_unqualified(pool, player_id, PITCHER_POLARITY, unqualified_pool)
+        if real_xfip is None and "xfip" in pct:
+            next(c for c in base["card"] if c["label"] == xfip_label)["value"] = format_value(pct["xfip"][0], "{:.2f}")
         base["percentiles"] = _percentile_groups(pct, PITCHER_LABELS, PITCHER_FMT, PITCHER_GROUPS, qualified=pct_qualified)
         # FB VAA's percentile itself is never flipped for a sinkerballer -
         # it stays a plain, consistent "how flat is this fastball vs. the
@@ -1172,6 +1165,11 @@ def get_pitcher_outings(
     ]
 
 
+def _zone_pct(df):
+    located = df["zone"].dropna()
+    return round(float(located.isin(IN_ZONE_CODES).mean()) * 100, 1) if len(located) else None
+
+
 @router.get("/players/{player_id}/outing")
 def get_pitcher_outing(
     player_id: int,
@@ -1189,12 +1187,10 @@ def get_pitcher_outing(
         """
         SELECT pitch_type, release_speed, release_spin_rate,
                pfx_x, pfx_z, release_extension,
-               description, events, plate_x, plate_z,
-               balls, strikes, stand, launch_speed,
-               COALESCE(sz_top, 3.5) as sz_top,
-               COALESCE(sz_bot, 1.5) as sz_bot,
-               at_bat_number, pitch_number,
-               COALESCE(inning, 1) as inning
+               description, events, zone,
+               balls, strikes, stand, launch_speed, bb_type,
+               game_id, at_bat_number, pitch_number, inning, inning_topbot,
+               outs_when_up, post_home_score, post_away_score
         FROM pitches
         WHERE pitcher_id = ? AND game_id = ? AND season = ?
         ORDER BY at_bat_number, pitch_number
@@ -1207,23 +1203,12 @@ def get_pitcher_outing(
         return {"game_id": game_id, "pitch_types": [], "pitches": []}
 
     # ---- per-pitch-type stats ----
-    _OUTING_SWINGS = {"swinging_strike", "swinging_strike_blocked", "foul", "foul_tip",
-                      "hit_into_play", "hit_into_play_no_out", "hit_into_play_score"}
-    _OUTING_WHIFFS = {"swinging_strike", "swinging_strike_blocked"}
-    _OUTING_STRIKE_CALLS = {"called_strike", "swinging_strike", "swinging_strike_blocked",
-                            "foul_tip", "foul", "foul_bunt"}
-
     d = pitches_df["description"]
-    pitches_df["_swing"] = d.isin(_OUTING_SWINGS)
-    pitches_df["_whiff"] = d.isin(_OUTING_WHIFFS)
+    pitches_df["_swing"] = d.isin(SWING_DESCRIPTIONS)
+    pitches_df["_whiff"] = d.isin(WHIFF_DESCRIPTIONS)
     pitches_df["_called_strike"] = d == "called_strike"
-    pitches_df["_in_zone"] = (
-        pitches_df["plate_x"].between(-0.8333, 0.8333) &
-        (pitches_df["plate_z"] >= pitches_df["sz_bot"]) &
-        (pitches_df["plate_z"] <= pitches_df["sz_top"])
-    )
     pitches_df["_first_pitch"] = (pitches_df["balls"] == 0) & (pitches_df["strikes"] == 0)
-    pitches_df["_fp_strike"] = pitches_df["_first_pitch"] & d.isin(_OUTING_STRIKE_CALLS)
+    pitches_df["_fp_strike"] = pitches_df["_first_pitch"] & d.isin(STRIKE_DESCRIPTIONS)
 
     # Season averages + counts in one query (for delta arrows and yr_usage_pct)
     season_agg_df = pd.read_sql(
@@ -1238,7 +1223,7 @@ def get_pitcher_outing(
     season_avg = {row.pitch_type: row for _, row in season_agg_df.iterrows()}
 
     # Outing-level aggregates
-    _ev_col = pitches_df["launch_speed"].dropna()
+    _ev_col = pitches_df.loc[pitches_df["bb_type"].notna(), "launch_speed"].dropna()  # balls in play, not fouls
     max_ev = round(float(_ev_col.max()), 1) if not _ev_col.empty else None
     avg_ev = round(float(_ev_col.mean()), 1) if not _ev_col.empty else None
     _velo_col = pitches_df["release_speed"].dropna()
@@ -1252,17 +1237,13 @@ def get_pitcher_outing(
     _player_name_cached = _p_row[1] if _p_row else None
 
     # Stat line for the outing
-    outs = int(pitches_df["events"].isin([
-        "field_out","force_out","grounded_into_double_play","double_play",
-        "strikeout","strikeout_double_play","sac_fly","sac_bunt",
-        "fielders_choice_out","other_out","triple_play",
-    ]).sum())
-    # Try to get official R/ER/ERA from the MLB Stats API boxscore
-    _bx_r, _bx_er, _bx_era = None, None, None
+    # Try to get official IP/R/ER/ERA from the MLB Stats API boxscore
+    _bx_ip, _bx_r, _bx_er, _bx_era = None, None, None, None
     try:
         _bx = fetch_boxscore(game_id)
         _bx_stats = pitcher_daily_stats(_bx, player_id)
         if _bx_stats:
+            _bx_ip = _bx_stats.get("ip")
             _bx_r = _bx_stats.get("r")
             _bx_er = _bx_stats.get("er")
             _raw_era = _bx_stats.get("season_era")
@@ -1275,7 +1256,7 @@ def get_pitcher_outing(
         pass
 
     stat_line = {
-        "ip": round(outs / 3, 1),
+        "ip": _bx_ip or format_innings(outs_on_field(conn, pitches_df).sum()),
         "k": int(pitches_df["events"].isin(["strikeout","strikeout_double_play"]).sum()),
         "bb": int(pitches_df["events"].isin(["walk","intent_walk"]).sum()),
         "h": int(pitches_df["events"].isin(["single","double","triple","home_run"]).sum()),
@@ -1285,7 +1266,7 @@ def get_pitcher_outing(
         "era": _bx_era,
         "total_pitches": len(pitches_df),
         "total_whiffs": int(pitches_df["_whiff"].sum()),
-        "zone_pct": round(pitches_df["_in_zone"].mean() * 100, 1),
+        "zone_pct": _zone_pct(pitches_df),
         "first_pitch_strike_pct": round(
             pitches_df.loc[pitches_df["_first_pitch"], "_fp_strike"].mean() * 100, 1
         ) if pitches_df["_first_pitch"].any() else None,
@@ -1322,7 +1303,7 @@ def get_pitcher_outing(
 
         fp_pitches = grp[grp["_first_pitch"]]
         fp_strike_pct = round(fp_pitches["_fp_strike"].mean() * 100, 1) if not fp_pitches.empty else None
-        zone_pct = round(grp["_in_zone"].mean() * 100, 1)
+        zone_pct = _zone_pct(grp)
 
         pt_stuff = None
         if stuff_season is not None:
@@ -1392,10 +1373,10 @@ def get_pitcher_outing(
            FROM pitches p
            LEFT JOIN players pl ON pl.player_id = p.pitcher_id
            WHERE p.game_id = ? AND p.season = ? AND p.pitcher_id != ?
-             AND p.at_bat_number = 1
-           GROUP BY p.pitcher_id
+             AND p.inning_topbot != ?
+           ORDER BY p.at_bat_number
            LIMIT 1""",
-        (game_id, season, player_id),
+        (game_id, season, player_id, pitches_df["inning_topbot"].iloc[0]),
     ).fetchone()
     opp_pitcher = {"player_id": int(opp_row[0]), "name": opp_row[1] or "Opponent"} if opp_row else None
 

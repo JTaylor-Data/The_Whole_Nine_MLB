@@ -37,9 +37,8 @@ def classify_pitcher_roles(conn, season, min_games_started=3, min_start_pct=0.5)
     Classifies every pitcher who has thrown a pitch in `pitches` (for the
     given season) as 'SP' or 'RP'. There's no role field anywhere in the
     source data (the Stats API's primaryPosition is just 'P' for everyone),
-    so this is derived purely from usage: within each game, the two pitchers
-    with the earliest first at_bat_number (one per side) are that game's
-    starters. A pitcher is 'SP' if that happened in at least
+    so this is derived purely from usage: the first pitcher each side uses in
+    a game is its starter (matches official games started, bar a suspended game or two). A pitcher is 'SP' if that happened in at least
     `min_games_started` of their games and at least `min_start_pct` of their
     total appearances; otherwise 'RP'.
 
@@ -51,15 +50,13 @@ def classify_pitcher_roles(conn, season, min_games_started=3, min_start_pct=0.5)
     games_started, start_pct, role.
     """
     first_appearance = pd.read_sql("""
-        SELECT game_id, pitcher_id, MIN(at_bat_number) AS first_ab
+        SELECT game_id, pitcher_id, inning_topbot, MIN(at_bat_number) AS first_ab
         FROM pitches
         WHERE season = ?
-        GROUP BY game_id, pitcher_id
+        GROUP BY game_id, pitcher_id, inning_topbot
     """, conn, params=(season,))
-    first_appearance["rank_in_game"] = (
-        first_appearance.groupby("game_id")["first_ab"].rank(method="first")
-    )
-    first_appearance["is_start"] = first_appearance["rank_in_game"] <= 2
+    side = first_appearance.groupby(["game_id", "inning_topbot"])["first_ab"]
+    first_appearance["is_start"] = first_appearance["first_ab"] == side.transform("min")
 
     role = first_appearance.groupby("pitcher_id").agg(
         games_pitched=("game_id", "nunique"),
@@ -78,19 +75,19 @@ def compute_barrel(launch_speed, launch_angle):
     Barrel classification (1/0), per the community-standard reverse-engineered
     approximation of Statcast's proprietary formula (Bill Petti's code_barrel()
     in the baseballr package - https://billpetti.github.io/baseballr/reference/code_barrel.html).
-    Statcast has never published an exact closed-form formula, only anchor
-    examples (98mph->26-30deg, 116mph->8-50deg); this approximation matches
-    those almost exactly, with ~1deg imprecision at the extreme low-velocity
-    edge. NaN in (e.g. non-batted-ball pitches) -> 0, not a barrel.
+    Statcast has never published an exact closed-form formula. The cutoffs are
+    shifted by half a unit from baseballr's because Savant classifies the
+    unrounded values: on 2026's 125,000 batted balls this disagrees with
+    Savant's own label on 188, against 695 before. NaN in (e.g. non-batted-ball pitches) -> 0, not a barrel.
     """
     ev = np.asarray(launch_speed, dtype=float)
     la = np.asarray(launch_angle, dtype=float)
     with np.errstate(invalid="ignore"):
         is_barrel = (
             (la <= 50)
-            & (ev >= 97)
+            & (ev >= 97.5)
             & ((ev * 1.5 - la) >= 117)
-            & ((ev + la) >= 123)
+            & ((ev + la) >= 123.5)
         )
     return np.where(np.isnan(ev) | np.isnan(la), False, is_barrel)
 

@@ -22,14 +22,12 @@ import pandas as pd
 from analytics.metrics import compute_vaa, compute_barrel
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, STRIKE_DESCRIPTIONS,
-    IN_ZONE_CODES, OUT_ZONE_CODES, STRIKEOUT_EVENTS, WALK_EVENTS, HBP_EVENTS,
+    IN_ZONE_CODES, OUT_ZONE_CODES, STRIKEOUT_EVENTS, WALK_EVENTS, HBP_EVENTS, UNFINISHED_PA_EVENTS,
 )
 
 # Duplicated from analytics/player_page.py deliberately, not imported - that
-# module already imports fast_swing_bat_speed FROM this one, so importing
-# back would be circular. Same values, same source of truth conceptually
-# (this project already tolerates this exact kind of small constant
-# duplication - FIP_CONSTANT_APPROX also appears in pulls/daily/pull_team_stats.py).
+# module already imports competitive_swings FROM this one, so importing
+# back would be circular.
 _OUTS_PER_EVENT = {
     "strikeout": 1, "strikeout_double_play": 2, "field_out": 1, "force_out": 1,
     "grounded_into_double_play": 2, "double_play": 2, "triple_play": 3,
@@ -157,6 +155,7 @@ def _add_shared_flags(df):
     """Mutates df in place (caller must not need the pre-call frame
     afterward - both call sites immediately reassign `df = _add_shared_flags(df)`,
     so there's nothing left pointing at the original to protect)."""
+    df["events"] = df["events"].mask(df["events"].isin(UNFINISHED_PA_EVENTS))  # not a plate appearance
     df["is_swing"] = df["description"].isin(SWING_DESCRIPTIONS)
     df["is_whiff"] = df["description"].isin(WHIFF_DESCRIPTIONS)
     df["is_strike"] = df["description"].isin(STRIKE_DESCRIPTIONS)
@@ -170,28 +169,11 @@ def _add_shared_flags(df):
     return df
 
 
-def fast_swing_bat_speed(bat_speed_series, launch_speed_series=None):
-    """Average bat speed over a hitter's 'competitive' swings, matching
-    Baseball Savant's own Bat Speed leaderboard definition (confirmed via
-    Savant's own methodology writeup): the fastest 90% of a player's swings,
-    PLUS any swing >=60 mph that produced an exit velo >=90 mph (rescues a
-    slower, well-executed swing that still barreled the ball) - i.e. drop
-    only the bottom ~10% weakest swings (bunts, checked swings, defensive
-    two-strike swings), not the inverse. This previously averaged the
-    fastest QUARTER of swings instead (>=75th percentile) - the wrong end
-    of the real definition, which systematically overstated bat speed
-    (verified against a real player: Jazz Chisholm Jr. showed 77.8 mph here
-    vs. Savant's own real ~73 mph for the same player/season)."""
-    s = bat_speed_series.dropna()
-    if s.empty:
-        return np.nan
-    threshold = s.quantile(0.10)
-    keep = bat_speed_series >= threshold
-    if launch_speed_series is not None:
-        rescue = (bat_speed_series >= 60) & (launch_speed_series >= 90)
-        keep = keep | rescue
-    keep = keep & bat_speed_series.notna()
-    return bat_speed_series[keep].mean()
+def competitive_swings(bat_speed, launch_speed):
+    """Mask of a hitter's "competitive" swings, the ones Savant averages its swing metrics over: the fastest
+    90%, plus any swing of 60+ mph that produced a 90+ mph exit velocity. In effect it drops bunts, checked
+    swings and defensive two-strike swings. Missing readings are False."""
+    return (bat_speed >= bat_speed.quantile(0.10)) | ((bat_speed >= 60) & (launch_speed >= 90))
 
 
 def _safe_div(numer, denom):
@@ -248,7 +230,7 @@ def _rate_metrics_pool(df, id_col):
     out["whiff_pct"] = _safe_div(whiffs, swings)
     out["chase_pct"] = _safe_div(swing_x_outzone, out_zone_sum)
     out["zone_whiff_pct"] = _safe_div(zone_whiffs, zone_swings)
-    out["zone_pct"] = g["in_zone"].mean()
+    out["zone_pct"] = _safe_div(in_zone_n, in_zone_n + out_zone_sum)  # pitches with a recorded zone, as on Savant
     out["strike_pct"] = g["is_strike"].mean()
     out["swstr_pct"] = _safe_div(whiffs, out["n_pitches"])
     out["zone_swing_pct"] = _safe_div(zone_swings, in_zone_n)
@@ -365,7 +347,8 @@ def _pitcher_pool_batch(conn, where, params, batch_ids, league_hr_fb_rate, vaa_h
     d["_fb_batted"] = (d["bb_type"] == "fly_ball").astype(float)
     d["_bb_hbp"] = d["events"].isin(WALK_EVENTS | HBP_EVENTS).astype(float)
     d["_k"] = d["events"].isin(STRIKEOUT_EVENTS).astype(float)
-    d["_fp_strike"] = d["is_strike"].where(d["pitch_number"] == 1)
+    d["_fp_strike"] = d["is_strike"] & (d["pitch_number"] == 1)
+    d["_ibb"] = d["events"] == "intent_walk"
 
     g = d.groupby("pitcher_id")
     extra = pd.DataFrame(index=g.size().index)
@@ -387,7 +370,7 @@ def _pitcher_pool_batch(conn, where, params, batch_ids, league_hr_fb_rate, vaa_h
     bb_hbp_sum = g["_bb_hbp"].sum()
     k_sum = g["_k"].sum()
     extra["xfip"] = _safe_div((13 * fb_sum * league_hr_fb_rate) + (3 * bb_hbp_sum) - (2 * k_sum), ip) + _FIP_CONSTANT_APPROX
-    extra["first_pitch_strike_pct"] = g["_fp_strike"].mean()
+    extra["first_pitch_strike_pct"] = _safe_div(g["_fp_strike"].sum(), rate_pool["n_pa"] - g["_ibb"].sum())
 
     return rate_pool.join(extra)
 
@@ -437,7 +420,7 @@ def pitcher_percentile_metrics(conn, season, min_bf=None, stand_filter=None):
     # reasoning as the batter side's sprint_speed/oaa, which also stay fixed
     # across that page's own split toggle.
     advanced = pd.read_sql(
-        "SELECT player_id, xfip, barrel_pct_pitching, running_game_runs_prevented FROM player_advanced_stats WHERE season = ?",
+        "SELECT player_id, xfip, barrel_pct_pitching, avg_ev_pitching, running_game_runs_prevented FROM player_advanced_stats WHERE season = ?",
         conn, params=(season,),
     ).set_index("player_id")
 
@@ -469,6 +452,7 @@ def pitcher_percentile_metrics(conn, season, min_bf=None, stand_filter=None):
         real_barrel = advanced["barrel_pct_pitching"].reindex(pool.index)
         pool["xfip"] = real_xfip.where(real_xfip.notna(), pool["xfip"])
         pool["barrel_pct"] = real_barrel.where(real_barrel.notna(), pool["barrel_pct"])
+        pool["avg_exit_velo"] = advanced["avg_ev_pitching"].reindex(pool.index).fillna(pool["avg_exit_velo"])
 
     pool = pool.sort_index()
     pool.index.name = "pitcher_id"
@@ -523,13 +507,14 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     d["_xwoba_q"] = d["estimated_woba_using_speedangle"].where(qualifying)
     d["_xslg_q"] = d["estimated_slg_using_speedangle"].where(qualifying)
     d["_xba_q"] = d["estimated_ba_using_speedangle"].where(qualifying)
-    # fast_swing_bat_speed's per-batter 10th-percentile threshold, computed
+    # competitive_swings' per-batter 10th-percentile threshold, computed
     # once via groupby.transform (pandas' own optimized per-group reduction)
     # instead of calling the function fresh per batter. Per-batter, so
     # correct within a batch same as attack_direction above.
     d["_bs_q10"] = d.groupby("batter_id")["bat_speed"].transform(lambda s: s.quantile(0.10))
     bs_keep = ((d["bat_speed"] >= d["_bs_q10"]) | ((d["bat_speed"] >= 60) & (d["launch_speed"] >= 90))) & d["bat_speed"].notna()
-    d["_bs_kept"] = d["bat_speed"].where(bs_keep)
+    for column in ("bat_speed", "swing_length", "attack_angle", "swing_path_tilt"):
+        d[f"_{column}_kept"] = d[column].where(bs_keep)
 
     g = d.groupby("batter_id")
     extra = pd.DataFrame(index=g.size().index)
@@ -537,10 +522,10 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     extra["xwoba"] = _safe_div(g["_xwoba_q"].sum(), q_denom)
     extra["xslg"] = _safe_div(g["_xslg_q"].sum(), q_denom)
     extra["xba"] = _safe_div(g["_xba_q"].sum(), q_denom)
-    extra["bat_speed"] = g["_bs_kept"].mean()
-    extra["swing_length"] = g["swing_length"].mean()
-    extra["attack_angle"] = g["attack_angle"].mean()
-    extra["swing_path_tilt"] = g["swing_path_tilt"].mean()
+    extra["bat_speed"] = g["_bat_speed_kept"].mean()
+    extra["swing_length"] = g["_swing_length_kept"].mean()
+    extra["attack_angle"] = g["_attack_angle_kept"].mean()
+    extra["swing_path_tilt"] = g["_swing_path_tilt_kept"].mean()
     extra["attack_direction"] = attack_direction_by_batter.reindex(extra.index)
     extra["sprint_speed"] = advanced["sprint_speed"].reindex(extra.index)
     extra["oaa"] = advanced["oaa"].reindex(extra.index)
@@ -598,7 +583,7 @@ def batter_percentile_metrics(conn, season, min_pa=None, throws_filter=None, pla
         return pd.DataFrame()
 
     advanced = pd.read_sql(
-        "SELECT player_id, sprint_speed, oaa, barrel_pct_batting, arm_strength FROM player_advanced_stats WHERE season = ?",
+        "SELECT player_id, sprint_speed, oaa, barrel_pct_batting, avg_ev_batting, arm_strength FROM player_advanced_stats WHERE season = ?",
         conn, params=(season,),
     ).set_index("player_id")
     # Real Barrel% (Baseball Savant, see pulls/daily/pull_season_stats.py) has no
@@ -620,6 +605,7 @@ def batter_percentile_metrics(conn, season, min_pa=None, throws_filter=None, pla
     if is_all:
         real_barrel = advanced["barrel_pct_batting"].reindex(pool.index)
         pool["barrel_pct"] = real_barrel.where(real_barrel.notna(), pool["barrel_pct"])
+        pool["avg_exit_velo"] = advanced["avg_ev_batting"].reindex(pool.index).fillna(pool["avg_exit_velo"])
 
     pool = pool.sort_index()
     pool.index.name = "batter_id"

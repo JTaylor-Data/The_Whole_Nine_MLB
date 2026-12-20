@@ -25,8 +25,8 @@ def conn():
     c = sqlite3.connect(":memory:")
     c.execute("CREATE TABLE pitches (%s)" % ", ".join(f"{k} {v}" for k, v in COLUMNS.items()))
     c.execute("CREATE TABLE player_advanced_stats (season INT, player_id INT, sprint_speed REAL, oaa REAL, "
-              "barrel_pct_batting REAL, arm_strength REAL)")
-    c.execute("INSERT INTO player_advanced_stats VALUES (2026, 2, 28.1, 3, 11.5, 88.0)")
+              "barrel_pct_batting REAL, avg_ev_batting REAL, arm_strength REAL)")
+    c.execute("INSERT INTO player_advanced_stats VALUES (2026, 2, 28.1, 3, 11.5, NULL, 88.0)")
     rows = []
     for batter in (1, 2, 3):
         for i in range(40):

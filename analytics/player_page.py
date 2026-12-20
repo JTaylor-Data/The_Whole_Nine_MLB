@@ -10,11 +10,11 @@ import pandas as pd
 
 from analytics.boxscore import batter_daily_stats, fetch_boxscore, pitcher_daily_stats
 from analytics.metrics import classify_pitcher_roles
-from analytics.percentiles import fast_swing_bat_speed
+from analytics.percentiles import competitive_swings
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
-    STRIKEOUT_EVENTS, WALK_EVENTS, HBP_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS,
-    _pa_outcome_metrics, _pitch_rate_metrics, _barrel_rate,
+    STRIKEOUT_EVENTS, WALK_EVENTS, HBP_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, UNFINISHED_PA_EVENTS,
+    _pa_outcome_metrics, _pitch_rate_metrics, _barrel_rate, woba_weights,
 )
 from config.qualifiers import MODEL_EXCLUDED
 
@@ -32,43 +32,44 @@ OUTS_PER_EVENT = {
 # we have no earned-run data at all (Statcast pitch data doesn't carry official
 # scorer rulings), so this is a fixed historical approximation, not derived
 # from this dataset. Recent MLB seasons have run close to this value.
-FIP_CONSTANT_APPROX = 3.10
 
 
-def innings_pitched(pa_df):
-    """Returns (ip_display_string, total_outs) from a PA-ending slice of
-    pitches (events IS NOT NULL). Display string uses baseball's .1/.2
-    notation (thirds of an inning), not true decimal."""
-    outs = int(pa_df["events"].map(OUTS_PER_EVENT).fillna(0).sum())
-    full_innings, remainder = divmod(outs, 3)
-    return f"{full_innings}.{remainder}", outs
+def format_innings(outs):
+    """Baseball's .1/.2 notation (thirds of an inning), not true decimal."""
+    full_innings, remainder = divmod(int(outs), 3)
+    return f"{full_innings}.{remainder}"
 
 
-def league_hr_per_fb(conn, season):
-    row = conn.execute("""
-        SELECT
-            SUM(CASE WHEN events = 'home_run' THEN 1 ELSE 0 END),
-            SUM(CASE WHEN bb_type = 'fly_ball' THEN 1 ELSE 0 END)
-        FROM pitches
-        WHERE season = ?
-    """, (season,)).fetchone()
-    hr, fb = row
-    return hr / fb if fb else np.nan
+def official_outs(conn, season, pitcher_id):
+    row = conn.execute("SELECT outs_pitched FROM player_advanced_stats WHERE player_id = ? AND season = ?",
+                       (pitcher_id, season)).fetchone()
+    return row[0] if row else None
 
 
-def compute_xfip(pa_df, league_hr_fb_rate):
-    outs = pa_df["events"].map(OUTS_PER_EVENT).fillna(0).sum()
-    ip = outs / 3
-    if ip == 0:
-        return np.nan
-    fb = (pa_df["bb_type"] == "fly_ball").sum() if "bb_type" in pa_df.columns else 0
-    bb_hbp = pa_df["events"].isin(WALK_EVENTS | HBP_EVENTS).sum()
-    k = pa_df["events"].isin(STRIKEOUT_EVENTS).sum()
-    return ((13 * fb * league_hr_fb_rate) + (3 * bb_hbp) - (2 * k)) / ip + FIP_CONSTANT_APPROX
+def outs_on_field(conn, df):
+    """Outs recorded while this pitcher was on the mound, credited to the pitch they came on - so outs on the
+    bases count too. df is one pitcher's pitches. Matches official innings for 98-99% of pitcher seasons; the
+    rest miss by an out or two (a runner retired before a reliever's first pitch)."""
+    df = df.sort_values(["game_id", "at_bat_number", "pitch_number"])
+    half = ["game_id", "inning", "inning_topbot"]
+    after = df.groupby(half, sort=False)["outs_when_up"].shift(-1)
+    for i, p in df[after.isna()].iterrows():  # their last pitch of each half-inning
+        later = conn.execute(
+            "SELECT inning, inning_topbot, outs_when_up FROM pitches WHERE game_id = ? "
+            "AND (at_bat_number, pitch_number) > (?, ?) ORDER BY at_bat_number, pitch_number LIMIT 1",
+            (int(p["game_id"]), int(p["at_bat_number"]), int(p["pitch_number"]))).fetchone()
+        if later and later[:2] == (p["inning"], p["inning_topbot"]):
+            after[i] = later[2]  # another pitcher finished the half-inning
+        elif later is None and p["inning_topbot"] == "Bot" and p["post_home_score"] > p["post_away_score"]:
+            after[i] = min(3, p["outs_when_up"] + OUTS_PER_EVENT.get(p["events"], 0))  # walk-off
+        else:
+            after[i] = 3
+    return after - df["outs_when_up"]
 
 
 def _add_flags(df):
     df = df.copy()
+    df["events"] = df["events"].mask(df["events"].isin(UNFINISHED_PA_EVENTS))  # not a plate appearance
     df["is_swing"] = df["description"].isin(SWING_DESCRIPTIONS)
     df["is_whiff"] = df["description"].isin(WHIFF_DESCRIPTIONS)
     df["in_zone"] = df["zone"].isin(IN_ZONE_CODES)
@@ -92,7 +93,7 @@ def _add_arm_side_hb(df):
 
 LEAGUE_AVG_BATTER_ROW_COLUMNS = [
     "description", "zone", "events", "launch_speed", "launch_angle",
-    "woba_denom", "woba_value", "estimated_woba_using_speedangle",
+    "woba_denom", "estimated_woba_using_speedangle",
 ]
 
 
@@ -126,11 +127,12 @@ def league_average_batter_row(conn, season, throws_filter=None):
     sac_fly_list = ",".join("?" * len(SAC_FLY_EVENTS))
     not_ab_list = ",".join("?" * len(NOT_AB_EVENTS))
     strikeout_list = ",".join("?" * len(STRIKEOUT_EVENTS))
+    woba_cases = " ".join(f"WHEN '{event}' THEN {weight}" for event, weight in woba_weights(season).items())
     query = f"""
         SELECT
             SUM(CASE WHEN description IN ({swing_list}) THEN 1 ELSE 0 END) AS swings,
             SUM(CASE WHEN description IN ({whiff_list}) THEN 1 ELSE 0 END) AS whiffs,
-            COUNT(CASE WHEN events IS NOT NULL THEN 1 END) AS n_pa,
+            COUNT(CASE WHEN events <> 'truncated_pa' THEN 1 END) AS n_pa,
             SUM(CASE WHEN events IN ('single', 'double', 'triple', 'home_run') THEN 1 ELSE 0 END) AS hits,
             SUM(CASE WHEN events = 'single' THEN 1 WHEN events = 'double' THEN 2
                      WHEN events = 'triple' THEN 3 WHEN events = 'home_run' THEN 4 ELSE 0 END) AS tb,
@@ -141,13 +143,13 @@ def league_average_batter_row(conn, season, throws_filter=None):
             SUM(CASE WHEN events IN ({strikeout_list}) THEN 1 ELSE 0 END) AS k,
             SUM(CASE WHEN events = 'home_run' THEN 1 ELSE 0 END) AS hr,
             SUM(CASE WHEN woba_denom = 1 THEN 1 ELSE 0 END) AS woba_n,
-            SUM(CASE WHEN woba_denom = 1 THEN woba_value ELSE 0 END) AS woba_sum,
+            SUM(CASE WHEN woba_denom = 1 THEN CASE events {woba_cases} ELSE 0 END ELSE 0 END) AS woba_sum,
             SUM(CASE WHEN woba_denom = 1 THEN estimated_woba_using_speedangle ELSE 0 END) AS xwoba_sum,
             SUM(CASE WHEN events IS NOT NULL AND launch_speed IS NOT NULL THEN 1 ELSE 0 END) AS batted_n,
             SUM(CASE WHEN events IS NOT NULL AND launch_speed IS NOT NULL
-                     AND launch_angle <= 50 AND launch_speed >= 97
+                     AND launch_angle <= 50 AND launch_speed >= 97.5
                      AND (launch_speed * 1.5 - launch_angle) >= 117
-                     AND (launch_speed + launch_angle) >= 123
+                     AND (launch_speed + launch_angle) >= 123.5
                 THEN 1 ELSE 0 END) AS barrels
         FROM pitches
         {where}
@@ -210,7 +212,7 @@ def _load(conn, season, id_col, player_id, extra_filter_col=None, extra_filter_v
 
 _PITCHER_PT_COLS = [
     "pitch_type", "description", "zone", "events",
-    "woba_denom", "woba_value", "estimated_woba_using_speedangle",
+    "woba_denom", "estimated_woba_using_speedangle",
     "release_speed", "release_spin_rate", "pfx_x", "pfx_z", "p_throws",
 ]
 
@@ -252,12 +254,12 @@ def pitcher_pitch_table(conn, season, pitcher_id, stand_filter=None, stuff_plus_
             pitch_type=pt,
             usage_pct=usage_pct,
             n_pitches=len(group),
-            ops=_pa_outcome_metrics(pa)["OPS"],
+            ops=_pa_outcome_metrics(pa, season)["OPS"],
             velo=group["release_speed"].mean(),
             spin=group["release_spin_rate"].mean(),
             ivb=group["pfx_z"].mean() * 12,
             hb=group["hb"].mean(),
-            zone_pct=group["in_zone"].mean() * 100,
+            zone_pct=group.loc[group["zone"].notna(), "in_zone"].mean() * 100,
             chase_pct=(group["is_swing"] & group["out_zone"]).sum() / out_zone_n * 100 if out_zone_n else np.nan,
             whiff_pct=group["is_whiff"].sum() / swings * 100 if swings else np.nan,
             k_pct=k / len(pa) * 100 if len(pa) else np.nan,
@@ -313,7 +315,7 @@ def pitcher_league_avg_row(conn, season, stand_filter=None):
             SUM(CASE WHEN zone IN ({out_zone_list}) THEN 1 ELSE 0 END) AS out_zone_n,
             SUM(CASE WHEN description IN ({swing_list}) AND zone IN ({out_zone_list}) THEN 1 ELSE 0 END) AS chase_n,
             SUM(CASE WHEN description IN ({whiff_list}) THEN 1 ELSE 0 END) AS whiffs,
-            COUNT(CASE WHEN events IS NOT NULL THEN 1 END) AS n_pa,
+            COUNT(CASE WHEN events <> 'truncated_pa' THEN 1 END) AS n_pa,
             SUM(CASE WHEN events IN ({strikeout_list}) THEN 1 ELSE 0 END) AS k
         FROM pitches
         {where}
@@ -327,7 +329,7 @@ def pitcher_league_avg_row(conn, season, stand_filter=None):
     if not n:
         return {}
     return dict(
-        zone_pct=in_zone_n / n * 100,
+        zone_pct=in_zone_n / (in_zone_n + out_zone_n) * 100,
         chase_pct=(chase_n / out_zone_n * 100) if out_zone_n else np.nan,
         whiff_pct=(whiffs / swings * 100) if swings else np.nan,
         k_pct=(k / n_pa * 100) if n_pa else np.nan,
@@ -587,24 +589,29 @@ def similar_arm_angle_movement(conn, season, pitcher_id, arm_angles=None, peer_t
     }
 
 
-_COUNTING_COLS = ["events", "woba_denom", "woba_value", "estimated_woba_using_speedangle", "game_id"]
+_COUNTING_COLS = ["events", "woba_denom", "estimated_woba_using_speedangle", "game_id"]
+_OUTS_COLS = ["inning", "inning_topbot", "at_bat_number", "pitch_number", "outs_when_up", "post_home_score", "post_away_score"]
 
 
-def pitcher_counting_stats(conn, season, pitcher_id, stand_filter=None, games_started=None, league_hr_fb_rate=None):
-    df = _load(conn, season, "pitcher_id", pitcher_id, "stand", stand_filter, columns=_COUNTING_COLS)
-    pa = df[df["events"].notna()]
-    outcomes = _pa_outcome_metrics(pa)
-    ip_display, outs = innings_pitched(pa)
-    xfip = compute_xfip(pa, league_hr_fb_rate) if league_hr_fb_rate is not None else np.nan
+def pitcher_counting_stats(conn, season, pitcher_id, stand_filter=None, games_started=None):
+    df = _load(conn, season, "pitcher_id", pitcher_id, columns=_COUNTING_COLS + _OUTS_COLS + ["stand"])
+    is_all = not stand_filter or stand_filter == "ALL"
+    outs = official_outs(conn, season, pitcher_id) if is_all else None
+    if outs is None:
+        on_field = outs_on_field(conn, df)  # needs every pitch, so before the batter-side filter
+        outs = int((on_field if is_all else on_field[df["stand"] == stand_filter]).sum())
+    if not is_all:
+        df = df[df["stand"] == stand_filter]
+    pa = df[df["events"].notna() & ~df["events"].isin(UNFINISHED_PA_EVENTS)]
+    outcomes = _pa_outcome_metrics(pa, season)
     return dict(
         n_pitches=len(df),
         n_pa=len(pa),
         k=int(pa["events"].isin(STRIKEOUT_EVENTS).sum()),
         bb=int(pa["events"].isin(WALK_EVENTS).sum()),
         hr=int((pa["events"] == "home_run").sum()),
-        ip=ip_display,
+        ip=format_innings(outs),
         gs=games_started,
-        xfip=xfip,
         OPS=outcomes["OPS"],
         wOBA=outcomes["wOBA"],
         xwOBA=outcomes["xwOBA"],
@@ -616,7 +623,7 @@ def pitcher_counting_stats(conn, season, pitcher_id, stand_filter=None, games_st
 
 _BATTER_PT_COLS = [
     "pitch_type", "description", "zone", "events",
-    "woba_denom", "woba_value", "estimated_woba_using_speedangle",
+    "woba_denom", "estimated_woba_using_speedangle",
     "launch_speed", "launch_angle",
 ]
 
@@ -635,7 +642,7 @@ def batter_pitch_type_table(conn, season, batter_id, throws_filter=None):
         if len(group) / total_pitches * 100 < 1.0:
             continue
         pa_group = group[group["events"].notna()]
-        row = _pa_outcome_metrics(pa_group)
+        row = _pa_outcome_metrics(pa_group, season)
         _, whiff_pct, _ = _pitch_rate_metrics(group)
         row.update(pitch_type=pt, n_pitches=len(group),
                     whiff_pct=whiff_pct, barrel_pct=_barrel_rate(pa_group))
@@ -811,10 +818,12 @@ _SWING_COLS = ["bat_speed", "swing_length", "attack_angle", "attack_direction", 
 def swing_profile(conn, season, batter_id, throws_filter=None):
     df = _load(conn, season, "batter_id", batter_id, "p_throws", throws_filter, columns=_SWING_COLS)
     df = df[df["bat_speed"].notna()]
+    return _swing_averages(df)
+
+
+def _swing_averages(df):
     cols = ["bat_speed", "swing_length", "attack_angle", "attack_direction", "swing_path_tilt"]
-    result = df[cols].mean().to_dict()
-    result["bat_speed"] = fast_swing_bat_speed(df["bat_speed"], df["launch_speed"])
-    return result
+    return df.loc[competitive_swings(df["bat_speed"], df["launch_speed"]), cols].mean().to_dict()
 
 
 def league_average_swing_profile(conn, season):
@@ -825,10 +834,7 @@ def league_average_swing_profile(conn, season):
     df = pd.read_sql("SELECT bat_speed, swing_length, attack_angle, attack_direction, "
                       "swing_path_tilt, launch_speed FROM pitches WHERE season = ? AND bat_speed IS NOT NULL",
                       conn, params=(season,))
-    cols = ["swing_length", "attack_angle", "attack_direction", "swing_path_tilt"]
-    result = df[cols].mean().to_dict()
-    result["bat_speed"] = fast_swing_bat_speed(df["bat_speed"], df["launch_speed"])
-    return result
+    return _swing_averages(df)
 
 
 
@@ -837,7 +843,7 @@ def league_average_swing_profile(conn, season):
 def batter_counting_stats(conn, season, batter_id, throws_filter=None):
     df = _load(conn, season, "batter_id", batter_id, "p_throws", throws_filter, columns=_COUNTING_COLS)
     pa = df[df["events"].notna()]
-    outcomes = _pa_outcome_metrics(pa)
+    outcomes = _pa_outcome_metrics(pa, season)
     return dict(
         n_pitches=len(df),
         n_pa=outcomes["n_pa"],

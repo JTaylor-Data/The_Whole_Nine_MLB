@@ -5,7 +5,9 @@
                         Baseball-Reference's: Corbin Burnes' 2021 is 7.5 here and on
                         FanGraphs, 5.3 on Baseball-Reference. FanGraphs itself blocks scripts.
     ERA, position       MLB Stats API season stats (same code as the past-season backfill)
+    Innings             MLB Stats API season stats, stored as outs
     Barrel%             Baseball Savant, stored 0-1 (the source is 0-100)
+    Avg EV, Hard-Hit%   Baseball Savant (its average leaves out bunts, which the pitch data cannot)
     Arm strength        Baseball Savant, average throw velocity across positions
     Sprint speed, OAA   Baseball Savant
     Holding runners     Baseball Savant runs prevented via the running game. This leaderboard
@@ -59,6 +61,16 @@ def _savant(board, column, scale=1, only_year=None, **params):
             if r.get(column) and (only_year is None or r["end_year"] == str(only_year))}
 
 
+def _outs_pitched(season):
+    resp = requests.get(STATS_URL, params={
+        "stats": "season", "group": "pitching", "season": season,
+        "sportId": 1, "limit": 3000, "playerPool": "all",
+    }, timeout=30)
+    resp.raise_for_status()
+    stats = resp.json().get("stats") or [{}]
+    return {s["player"]["id"]: s["stat"]["outs"] for s in stats[0].get("splits", [])}
+
+
 def _columns(season):
     hitting, pitching = _sabermetrics(season, "hitting"), _sabermetrics(season, "pitching")
 
@@ -71,9 +83,13 @@ def _columns(season):
         "xfip": pick(pitching, "xfip"),
         "war_pitching": pick(pitching, "war"),
         "era": {pid: float(s["era"]) for pid, s in _fetch_era(season).items()},
+        "outs_pitched": _outs_pitched(season),
         "primary_position": _fetch_positions(season),
         "barrel_pct_batting": _savant("statcast", "brl_percent", 0.01, type="batter", year=season, min=1),
         "barrel_pct_pitching": _savant("statcast", "brl_percent", 0.01, type="pitcher", year=season, min=1),
+        "avg_ev_batting": _savant("statcast", "avg_hit_speed", type="batter", year=season, min=1),
+        "avg_ev_pitching": _savant("statcast", "avg_hit_speed", type="pitcher", year=season, min=1),
+        "hard_hit_pct_batting": _savant("statcast", "ev95percent", type="batter", year=season, min=1),
         "arm_strength": _savant("arm-strength", "arm_overall", year=season),
         "sprint_speed": _savant("sprint_speed", "sprint_speed", year=season, position="", team="", min=1),
         "oaa": _savant("outs_above_average", "outs_above_average", type="Fielder", startYear=season,
@@ -87,6 +103,9 @@ def run(season=CURRENT_SEASON, db_path=DB_PATH):
     columns = _columns(season)
     conn = sqlite3.connect(db_path)
     try:
+        existing = {row[1] for row in conn.execute("PRAGMA table_info(player_advanced_stats)")}
+        for column in columns.keys() - existing:
+            conn.execute(f"ALTER TABLE player_advanced_stats ADD COLUMN {column} REAL")
         for column, values in columns.items():
             if not values:
                 continue
