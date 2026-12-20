@@ -92,46 +92,26 @@ def _batter_pool(conn, season, throws_filter):
     return get_or_build_pool(conn, season, "batter", throws_filter)
 
 
-# Threshold-free (min_bf=0/min_pa=0) versions of the pools above - ONLY
-# ever built when the currently-viewed player isn't in the real qualified
-# pool (see player_percentiles_allow_unqualified's own docstring for why a
-# second, unfiltered pool is needed at all: to look up an unqualified
-# player's own raw value without ever letting their row into the
-# population the percentile is RANKED against). Cached the same way, so a
-# second unqualified player viewed in the same session doesn't re-pay this.
-# Complete seasons never change, and rebuilding one is a full-season scan
-# (about 7 s locally, much more on a cold 1 GiB machine) paid by the first
-# unqualified pitcher or batter viewed per season and split after every
-# restart - relievers hit it constantly. So a complete season's pool is built
-# once and persisted next to the qualified pools (under its own "_unq" name,
-# which the qualified pools' stale-file cleanup never matches). The current
-# season is always built live: it changes with every pull.
-def _persisted_unqualified(conn, season, kind, split, build):
-    if season >= CURRENT_SEASON:
-        return build()
-    from analytics.percentile_cache import load_pool, save_pool
-    cached = load_pool(conn, season, f"{kind}_unq", split)
-    if cached is not None:
-        return cached
-    df = build()
-    save_pool(conn, season, f"{kind}_unq", split, df)
-    return df
-
-
+# Threshold-free (min_bf=0) version of the pitcher pool above - only used
+# when the currently-viewed pitcher isn't in the real qualified pool (see
+# player_percentiles_allow_unqualified's own docstring for why: to look up an
+# unqualified player's own raw value without ever letting their row into the
+# population the percentile is RANKED against). Batters don't need one: their
+# metrics are all per-batter, so just the viewed player's row is computed.
+# Building this is a full-season scan, so the warm-up builds the current
+# season's, and a complete season's is built once and persisted next to the
+# qualified pools (under its own "_unq" name, which the qualified pools'
+# stale-file cleanup never matches).
 @ttl_cache()
 def _pitcher_pool_unqualified(conn, season, stand_filter):
-    return _persisted_unqualified(
-        conn, season, "pitcher", stand_filter,
-        lambda: pitcher_percentile_metrics(conn, season, min_bf=0, stand_filter=stand_filter),
-    )
-
-
-@ttl_cache()
-def _batter_pool_unqualified(conn, season, throws_filter):
-    return _persisted_unqualified(
-        conn, season, "batter", throws_filter,
-        lambda: batter_percentile_metrics(conn, season, min_pa=0, throws_filter=throws_filter),
-    )
+    if season >= CURRENT_SEASON:
+        return pitcher_percentile_metrics(conn, season, min_bf=0, stand_filter=stand_filter)
+    from analytics.percentile_cache import load_pool, save_pool
+    df = load_pool(conn, season, "pitcher_unq", stand_filter)
+    if df is None:
+        df = pitcher_percentile_metrics(conn, season, min_bf=0, stand_filter=stand_filter)
+        save_pool(conn, season, "pitcher_unq", stand_filter, df)
+    return df
 
 
 @ttl_cache()
@@ -899,7 +879,9 @@ def _build_player_steps(conn, player_id, role, split, season):
         yield ("step", "Computing stats")
 
         # Same unqualified-but-shaded treatment as the pitcher side above.
-        unqualified_pool = None if player_id in pool.index else _batter_pool_unqualified(conn, season, split_filter)
+        # Only this batter's row: building the whole league's took the 1 GB machine out of memory.
+        unqualified_pool = None if player_id in pool.index else batter_percentile_metrics(
+            conn, season, throws_filter=split_filter, player_id=player_id)
         pct, pct_qualified = player_percentiles_allow_unqualified(pool, player_id, BATTER_POLARITY, unqualified_pool)
         base["percentiles"] = _percentile_groups(pct, BATTER_LABELS, BATTER_FMT, BATTER_GROUPS, qualified=pct_qualified)
         yield ("step", "Computing percentiles")

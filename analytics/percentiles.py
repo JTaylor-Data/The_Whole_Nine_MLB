@@ -496,6 +496,9 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
                estimated_ba_using_speedangle
         FROM pitches {batch_where}
     """, conn, params=batch_params)
+    # A column with no values at all (one batter with no batted balls) arrives as text, not numbers.
+    empty = [c for c in df.columns[df.isna().all()] if c not in ("events", "bb_type")]
+    df[empty] = df[empty].astype("float64")
     df = _downcast_pitch_pool(df)
     df = _add_shared_flags(df)
 
@@ -546,7 +549,7 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     return rate_pool.join(extra)
 
 
-def batter_percentile_metrics(conn, season, min_pa=None, throws_filter=None):
+def batter_percentile_metrics(conn, season, min_pa=None, throws_filter=None, player_id=None):
     """
     One row per qualified batter (>= min_pa plate appearances WITHIN this
     filter - see SAVANT_PA_PER_TEAM_GAME_BATTER/_team_games_played) with
@@ -567,9 +570,15 @@ def batter_percentile_metrics(conn, season, min_pa=None, throws_filter=None):
     real L-split pitches that season, max achievable PA ~280 vs. an
     unscaled threshold of ~340).
 
+    player_id: only that batter's row, with no threshold (empty if they have
+    no pitches here). Every metric is per-batter, so it equals their row in
+    the full pool without reading the rest of the league.
+
     Processes batters in batches of _POOL_BATCH_SIZE rather than loading
     every pitch of the season/split at once - see that constant's comment.
     """
+    if player_id is not None:
+        min_pa = 0
     if min_pa is None:
         min_pa = SAVANT_PA_PER_TEAM_GAME_BATTER * _team_games_played(conn, season)
         if throws_filter and throws_filter != "ALL":
@@ -580,8 +589,13 @@ def batter_percentile_metrics(conn, season, min_pa=None, throws_filter=None):
     if throws_filter and throws_filter != "ALL":
         where += " AND p_throws = ?"
         params += (throws_filter,)
+    if player_id is not None:
+        where += " AND batter_id = ?"
+        params += (player_id,)
 
     ids = sorted(r[0] for r in conn.execute(f"SELECT DISTINCT batter_id FROM pitches {where}", params).fetchall())
+    if not ids:
+        return pd.DataFrame()
 
     advanced = pd.read_sql(
         "SELECT player_id, sprint_speed, oaa, barrel_pct_batting, arm_strength FROM player_advanced_stats WHERE season = ?",

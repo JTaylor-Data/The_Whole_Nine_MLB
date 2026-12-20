@@ -72,7 +72,7 @@ leaves the "Refreshed" time unchanged.
 Builds, for `CURRENT_SEASON`, the things the first visitor would otherwise wait
 for: Stuff+ tables (overall and by batter stand), pitcher roles, league HR/FB, Deception+,
 Tunneling+ and Location+ raw predictions (injected from score parquets), qualified
-and unqualified percentile pools for ALL/L/R, league-average rows, the similar-players
+percentile pools (plus the unqualified pitcher pools) for ALL/L/R, league-average rows, the similar-players
 pools (which span all seasons but read each past season's pool from disk), the
 pitcher arsenal pool, season-wide pitcher-page tables (arm angles, peer movement,
 approach-angle pools), Trends league averages, probable-pitcher score dictionaries,
@@ -88,7 +88,7 @@ and cached.
 |---|---|---|---|
 | `parquets/career_season_aggregates.json` | `tools/precompute_career_aggregates.py` | per-season HR/FB, sorted K and HR counts, per-pitcher Stuff+/Tunneling+/Location+, pitcher arsenals | Career page, similar-players arsenal pool |
 | `parquets/past_season_pitcher_page.json` | `tools/precompute_past_season_pitcher_page.py` | arm angles, peer movement, approach-angle pools, league batter/pitcher rows, swing profile, wOBA/xwOBA, Trends league averages, per past season | pitcher page, player page, Trends |
-| `parquets/percentile_pools/<season>/*.parquet` | built lazily on first request, or `tools/build_percentile_pools.py` / `tools/build_unqualified_pools.py` | qualified and unqualified percentile pools (version hash includes the season's row count, so a changed season rebuilds itself) | every percentile on the player page |
+| `parquets/percentile_pools/<season>/*.parquet` | built lazily on first request, or `tools/build_percentile_pools.py` / `tools/build_unqualified_pools.py` | qualified percentile pools and unqualified pitcher pools (version hash includes the season's row count, so a changed season rebuilds itself) | every percentile on the player page |
 | `parquets/tunneling_pairs_*.parquet`, `tunneling_totals_*.parquet` | `tools/precompute_tunneling_pairs.py` (also run by the daily pull when new pitches arrive) | per-pitcher tunneling pair tables | player page tunneling card |
 | `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, tunneling raw predictions, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions + normalization params | skips live LightGBM scoring at boot |
 | `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
