@@ -95,6 +95,8 @@ and cached.
 | `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
 
 Every current-season number in the database is refreshed by the daily pull (4 AM, and at startup).
+`tests/test_everything_is_refreshed.py` fails if a stored table, stat column or daily script is not part of it, and
+`tools/audit_stale_numbers.py` compares the stored numbers with their official sources, any season.
 The scripts in `pulls/annual/` are one-time jobs: the past-season backfill and the team list.
 
 **Not refreshed by anything:** the Deception+ scores (`diagnostics/deception_v2/*.parquet`). They are

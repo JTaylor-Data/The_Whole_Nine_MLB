@@ -1,0 +1,132 @@
+"""Compares the stored numbers with their official sources, season by season. Read-only.
+
+    python tools/audit_stale_numbers.py            # every season, 2015 to now
+    python tools/audit_stale_numbers.py 2026       # one season
+
+Covers the season stats (WAR, wRC+, xFIP, ERA, position, Barrel%, arm strength, sprint speed, OAA,
+holding runners), awards, pitch totals (HR, K, batters faced), game counts, the saved percentile
+pools, and how much of each season the model score files cover. Prints one line per mismatch, so a
+clean season prints only its heading. Exits 1 if anything is out of date.
+"""
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+import pandas as pd
+import requests
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
+from pulls.daily import pull_awards, pull_season_stats  # noqa: E402
+
+DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
+API = "https://statsapi.mlb.com/api/v1"
+TOLERANCE = {"wrc_plus": 0.75, "oaa": 1, "war_batting": 0.15, "war_pitching": 0.15}  # sources keep making tiny revisions
+POOL_COLUMNS = {  # saved percentile pool column -> player_advanced_stats column (all-batters view)
+    "pitcher": {"xfip": "xfip", "barrel_pct": "barrel_pct_pitching", "holding_runners": "running_game_runs_prevented"},
+    "batter": {"barrel_pct": "barrel_pct_batting", "sprint_speed": "sprint_speed", "oaa": "oaa",
+               "arm_strength": "arm_strength"},
+}
+MODEL_FILES = {"Stuff+": "stuff_plus_v4", "Location+": "location_plus_v3"}
+
+
+def compare(label, live, stored, tolerance=0.005):
+    missing, extra = set(live) - set(stored), set(stored) - set(live)
+    both = set(live) & set(stored)
+    if live and isinstance(next(iter(live.values())), str):
+        off, worst = [i for i in both if live[i] != stored[i]], ""
+    else:
+        gaps = {i: abs(live[i] - stored[i]) for i in both}
+        off = [i for i, gap in gaps.items() if gap > tolerance]
+        worst = f", largest gap {max(gaps.values()):.3g}" if off else ""
+    if not (missing or extra or off):
+        return 0
+    print(f"  {label}: {len(off)} of {len(live)} differ{worst}; {len(missing)} missing; {len(extra)} no longer listed")
+    return 1
+
+
+def official_totals(group, season, keys):
+    resp = requests.get(f"{API}/stats", params={"stats": "season", "group": group, "season": season, "sportId": 1,
+                                                "limit": 3000, "playerPool": "all"}, timeout=60)
+    resp.raise_for_status()
+    splits = resp.json()["stats"][0]["splits"]
+    return [sum(s["stat"].get(k) or 0 for s in splits) for k in keys]
+
+
+def audit(conn, season):
+    print(season)
+    problems = 0
+    for column, live in pull_season_stats._columns(season).items():
+        stored = dict(conn.execute(
+            f"SELECT player_id, {column} FROM player_advanced_stats WHERE season = ? AND {column} IS NOT NULL", (season,)))
+        if live:
+            problems += compare(column, live, stored, TOLERANCE.get(column, 0.005))
+        elif stored and column != "running_game_runs_prevented":  # that source serves only the live season
+            print(f"  {column}: {len(stored)} stored, source returned nothing")
+
+    live = set()
+    for award_id, name in pull_awards.AWARD_IDS.items():
+        resp = requests.get(pull_awards.BASE_URL.format(award_id=award_id), params={"season": season}, timeout=30)
+        if resp.ok:
+            live |= {(a["player"]["id"], name) for a in resp.json().get("awards", []) if a.get("player", {}).get("id")}
+    stored = set(conn.execute("SELECT player_id, award FROM player_awards WHERE season = ?", (season,)))
+    if live != stored:
+        problems += 1
+        print(f"  awards: {len(live - stored)} missing, {len(stored - live)} no longer listed")
+
+    ours = conn.execute("SELECT SUM(events = 'home_run'), SUM(events LIKE 'strikeout%'), "
+                        "SUM(events IS NOT NULL AND events NOT IN ('truncated_pa', '')), COUNT(DISTINCT game_id) "
+                        "FROM pitches WHERE season = ?", (season,)).fetchone()
+    official = official_totals("pitching", season, ["homeRuns", "strikeOuts", "battersFaced"])
+    for label, a, b in zip(("home runs", "strikeouts", "batters faced"), official, ours):
+        if a != b:
+            problems += abs(a - b) > 0.001 * a
+            print(f"  {label}: official {a:,}, stored {b:,}")
+    unscored = conn.execute("SELECT COUNT(DISTINCT p.game_id) FROM pitches p LEFT JOIN games g ON g.game_id = p.game_id "
+                            "WHERE p.season = ? AND g.final_score IS NULL", (season,)).fetchone()[0]
+    if unscored:
+        problems += 1
+        print(f"  games: {unscored} of {ours[3]} have no final score")
+
+    for kind, columns in POOL_COLUMNS.items():
+        for path in (ROOT / "parquets" / "percentile_pools" / str(season)).glob(f"{kind}_ALL_*.parquet"):
+            pool = pd.read_parquet(path)
+            for pool_column, column in columns.items():
+                stored = dict(conn.execute(
+                    f"SELECT player_id, {column} FROM player_advanced_stats WHERE season = ? AND {column} IS NOT NULL", (season,)))
+                stored = {i: v for i, v in stored.items() if i in pool.index}
+                kept = pool[pool_column].dropna().to_dict()
+                problems += compare(f"percentile pool {kind} {pool_column}", stored,
+                                    {i: v for i, v in kept.items() if i in stored})
+
+    thrown = pd.read_sql("SELECT pitcher_id, COUNT(*) AS n FROM pitches WHERE season = ? GROUP BY 1 HAVING n >= 300",
+                         conn, params=(season,)).set_index("pitcher_id")["n"]
+    scored = {}
+    for name, stem in MODEL_FILES.items():
+        path = ROOT / "parquets" / f"{stem}_{season}.parquet"
+        if path.exists():
+            scored[name] = pd.read_parquet(path, columns=["pitcher_id"]).groupby("pitcher_id").size()
+    deception = pd.read_parquet(ROOT / "diagnostics" / "deception_v2" / "deception_v2b_scores.parquet")
+    deception = deception[deception["season"].astype(int) == season]
+    if len(deception):
+        scored["Deception+"] = deception.set_index("pitcher_id")["n_pitches"]
+    for name, counts in scored.items():
+        covered = counts.reindex(thrown.index).fillna(0).sum() / thrown.sum()
+        if covered < 0.95:
+            problems += 1
+            print(f"  {name}: scores cover {covered:.0%} of pitches")
+    return problems
+
+
+def main():
+    seasons = [int(a) for a in sys.argv[1:]] or range(EARLIEST_SEASON, CURRENT_SEASON + 1)
+    conn = sqlite3.connect(f"file:{Path(DB_PATH).resolve().as_posix()}?mode=ro", uri=True)
+    problems = sum(audit(conn, season) for season in seasons)
+    print(f"\n{problems} thing(s) out of date." if problems else "\nEverything matches its source.")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

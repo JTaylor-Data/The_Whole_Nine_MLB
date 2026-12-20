@@ -53,6 +53,7 @@ from pulls.daily import pull_team_stats
 from pulls.daily import pull_remaining_schedule
 from api import refresh_window
 from analytics import boxscore
+from analytics.qualified_players import refresh_season as _refresh_search_list
 
 from api import cache
 from api.db import DB_PATH
@@ -308,6 +309,13 @@ def _pull_steps(full_warmup, season):
         recent_cutoff = (end - timedelta(days=PLAYERS_GAMES_RECENT_WINDOW_DAYS)).isoformat()
         return pull_players_games.run(since_date=recent_cutoff)
 
+    def search_list():
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            _refresh_search_list(conn, season)
+        finally:
+            conn.close()
+
     def upcoming_schedule():
         from data.mlb_stats_api import schedule as _mlb_schedule
         _mlb_schedule(end.isoformat(), (end + timedelta(days=14)).isoformat(), db_path=str(DB_PATH))
@@ -328,6 +336,7 @@ def _pull_steps(full_warmup, season):
     new_pitches = pitches_result["rows_inserted"] if pull_succeeded else 0
     games_result = (_step("updating players/games reference data", players_games, failed)
                     or {"games_updated": 0, "players_updated": 0})
+    _step("updating the player search list", search_list, failed)
     _step("updating team stats", lambda: pull_team_stats.run(season), failed)
     _step("updating upcoming schedule / probable pitchers", upcoming_schedule, failed)
     _step("updating remaining schedule (SOS/playoffs)", lambda: pull_remaining_schedule.run(season), failed)

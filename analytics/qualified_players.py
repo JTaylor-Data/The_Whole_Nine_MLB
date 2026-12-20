@@ -35,3 +35,29 @@ def rebuild_qualified_players(conn: sqlite3.Connection) -> None:
         WHERE pl.player_id NOT IN (SELECT player_id FROM qualified_players WHERE role = 'pitcher')
     """)
     conn.commit()
+
+
+def refresh_season(conn: sqlite3.Connection, season: int) -> None:
+    """The same rules for one season's players only, cheap enough for the daily refresh (the full
+    rebuild scans every pitch since 2015). Adds call-ups and moves returning players to `season`."""
+    conn.execute("""
+        INSERT INTO qualified_players (player_id, role, latest_season)
+        SELECT p.pitcher_id, 'pitcher', MAX(p.season)
+        FROM pitches p JOIN players pl ON pl.player_id = p.pitcher_id AND pl.position IN ('P', 'TWP')
+        WHERE p.pitcher_id IN (SELECT DISTINCT pitcher_id FROM pitches WHERE season = :season)
+          AND p.pitcher_id NOT IN (SELECT player_id FROM qualified_players
+                                   WHERE role = 'pitcher' AND latest_season >= :season)
+        GROUP BY p.pitcher_id HAVING COUNT(DISTINCT p.game_id) >= 3
+        ON CONFLICT(player_id, role) DO UPDATE SET latest_season = excluded.latest_season
+    """, {"season": season})
+    conn.execute("DELETE FROM qualified_players WHERE role = 'batter' AND player_id IN "
+                 "(SELECT player_id FROM qualified_players WHERE role = 'pitcher')")
+    conn.execute("""
+        INSERT INTO qualified_players (player_id, role, latest_season)
+        SELECT b.batter_id, 'batter', :season
+        FROM (SELECT DISTINCT batter_id FROM pitches WHERE season = :season) b
+        JOIN players pl ON pl.player_id = b.batter_id
+        WHERE b.batter_id NOT IN (SELECT player_id FROM qualified_players WHERE role = 'pitcher')
+        ON CONFLICT(player_id, role) DO UPDATE SET latest_season = excluded.latest_season
+    """, {"season": season})
+    conn.commit()

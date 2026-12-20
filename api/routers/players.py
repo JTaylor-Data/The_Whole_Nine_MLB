@@ -602,7 +602,7 @@ def _all_players(conn, season):
     # stall 300+ seconds under a memory-constrained boot, with no page-cache
     # progress at all. Lazy-build it here if it's ever empty (fresh DB) so
     # there's no hard dependency on running tools/rebuild_qualified_players.py
-    # first; normal operation is to run that script after each day's pull.
+    # first; the daily refresh keeps the current season up to date.
     from analytics.qualified_players import rebuild_qualified_players
     count = conn.execute("SELECT COUNT(*) FROM qualified_players").fetchone()[0]
     if count == 0:
