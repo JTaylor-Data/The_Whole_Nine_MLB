@@ -2131,19 +2131,20 @@ window.onDataRefresh = async () => {
   await loadPlayer();
 };
 
-// No remembered player (a real page reload) - default to today's actual
-// #1 top performer instead of whoever happens to sort first alphabetically,
-// so the page opens on someone real and relevant rather than an arbitrary
-// name. Falls back to the old alphabetical-first-pitcher default if the
-// top-performers fetch fails or the day has no scored entries yet.
-async function defaultToTopPerformer() {
+// No remembered player (a real page reload): in season and through the playoffs, open on the top
+// performer of the latest game day; in the offseason, on a random strong player, different every
+// time (the server decides which, see /api/players/offseason-pick). Falls back to the first pitcher.
+async function defaultPlayer() {
   try {
-    const meta = await getJSON("/api/meta");
+    const pick = await getJSON("/api/players/offseason-pick");
+    const picked = pick.player_id && playerSearch.selectDefault((p) => p.player_id === pick.player_id);
+    if (picked) return picked;
+    const meta = await getMeta();
     const perf = await getJSON(`/api/top-performers?date=${meta.latest_game_date}`);
     const top = perf.entries && perf.entries[0];
     if (top) return playerSearch.selectDefault((p) => p.player_id === top.player_id);
   } catch (err) {
-    // fall through to the alphabetical fallback below
+    // fall through to the first pitcher below
   }
   return playerSearch.selectDefault((p) => p.role === "pitcher");
 }
@@ -2192,7 +2193,7 @@ window.addEventListener("resize", () => {
   const remembered = PlayerContext.getCurrent();
   const chosen = remembered
     ? playerSearch.selectDefault((p) => p.player_id === remembered.player_id) || remembered
-    : await defaultToTopPerformer();
+    : await defaultPlayer();
   if (chosen) {
     if (remembered) playerSearch.setValue(chosen);
     state.playerId = chosen.player_id;

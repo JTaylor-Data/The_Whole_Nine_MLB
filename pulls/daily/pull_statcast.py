@@ -13,7 +13,8 @@ day's games finish, and `ingested_dates` alone can't tell "fully done" apart
 from "touched once"). Row-level duplicates are prevented by a real
 UNIQUE(game_id, at_bat_number, pitch_number) index on `pitches` plus
 INSERT OR IGNORE - re-pulling an already-partially-present day is safe by
-construction, not just by convention.
+construction, not just by convention. Plate appearances whose ruling changed since
+(a hit turned into an error, or the reverse) are then updated in place.
 """
 import os
 import sys
@@ -41,6 +42,9 @@ CHUNK_DAYS = 7
 # instead of relying on a constraint that (before this fix) didn't
 # actually exist despite this file's own docstring claiming it did.
 RECENT_WINDOW_DAYS = 3
+# MLB can change a ruling days after a game. The weekly run (api/pull.py) re-reads this many days to catch it;
+# a later change still shows up in the weekly audit (hits by hitter).
+WEEKLY_WINDOW_DAYS = 14
 
 # Statcast game_type codes: R=regular season, S=spring training, E=exhibition,
 # A=all-star, F=wild card, D=division series, L=LCS, W=World Series.
@@ -118,6 +122,8 @@ COLUMN_MAP = {
     "post_away_score": "post_away_score",
 }
 TARGET_COLUMNS = list(COLUMN_MAP.values())
+RULING_COLUMNS = ["events", "woba_value", "woba_denom", "delta_run_exp", "estimated_woba_using_speedangle",
+                  "estimated_slg_using_speedangle", "estimated_ba_using_speedangle"]
 
 
 def daterange_chunks(start, end, days=CHUNK_DAYS):
@@ -128,7 +134,7 @@ def daterange_chunks(start, end, days=CHUNK_DAYS):
         cur = chunk_end + timedelta(days=1)
 
 
-def get_uningested_dates(conn, start, end, already=None):
+def get_uningested_dates(conn, start, end, already=None, recent_days=RECENT_WINDOW_DAYS):
     """`already` (the full ingested_dates set) can be passed in by a caller
     looping over many chunks - without it, this used to re-run `SELECT
     game_date FROM ingested_dates` (every row, every column) from scratch
@@ -142,7 +148,7 @@ def get_uningested_dates(conn, start, end, already=None):
     if already is None:
         already = {row[0] for row in conn.execute("SELECT game_date FROM ingested_dates").fetchall()}
     all_dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
-    recent_cutoff = date.today() - timedelta(days=RECENT_WINDOW_DAYS)
+    recent_cutoff = date.today() - timedelta(days=recent_days)
     return [d for d in all_dates if d.isoformat() not in already or d >= recent_cutoff]
 
 
@@ -214,6 +220,13 @@ def insert_chunk(conn, df, label):
     # table, done twice per chunk, purely to compute a number the driver
     # already reports for free.
     inserted = cur.rowcount
+    corrected = conn.execute(
+        f"UPDATE pitches SET {', '.join(f'{c} = s.{c}' for c in RULING_COLUMNS)} FROM _staging_pitches s "
+        "WHERE pitches.game_id = s.game_id AND pitches.at_bat_number = s.at_bat_number "
+        "AND pitches.pitch_number = s.pitch_number AND s.events IS NOT NULL AND s.events IS NOT pitches.events"
+    ).rowcount
+    if corrected:
+        print(f"  {corrected} changed ruling(s) updated", end=" ")
     conn.execute("DROP TABLE _staging_pitches")
     conn.commit()
 
@@ -221,7 +234,7 @@ def insert_chunk(conn, df, label):
     return inserted, rows_by_date
 
 
-def run(start_date: str, end_date: str):
+def run(start_date: str, end_date: str, recent_days: int = RECENT_WINDOW_DAYS):
     start = date.fromisoformat(start_date)
     end = date.fromisoformat(end_date)
     conn = sqlite3.connect(DB_PATH)
@@ -234,7 +247,7 @@ def run(start_date: str, end_date: str):
 
     for chunk_start, chunk_end in daterange_chunks(start, end):
         label = f"{chunk_start} to {chunk_end}"
-        missing = get_uningested_dates(conn, chunk_start, chunk_end, already=already)
+        missing = get_uningested_dates(conn, chunk_start, chunk_end, already=already, recent_days=recent_days)
 
         if not missing:
             print(f"Skipping {label} (already ingested)")

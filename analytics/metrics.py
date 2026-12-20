@@ -132,35 +132,3 @@ def classify_pitcher_archetype(conn, season, threshold=0.6):
         default=None,
     )
     return agg[agg["archetype"].notna()]
-
-
-# wRC+ approximation. Real wRC+ needs park factors and FanGraphs' published
-# wOBA_scale / league-runs-per-PA constants for the season - we don't have a
-# FanGraphs pull (deferred, out of scope for now). This approximates using:
-#   - league wOBA: computed live from our own Statcast data this season (real)
-#   - wOBA_scale, lg R/PA: standard historical constants that don't swing much
-#     year to year, but are NOT self-derived from our data like league wOBA is
-#   - no park factor adjustment at all
-# Treat it as directionally useful, not authoritative.
-WOBA_SCALE_APPROX = 1.20
-LG_R_PER_PA_APPROX = 0.115
-
-
-def league_average_woba(conn, season):
-    """Season-wide wOBA across all qualifying PAs (woba_denom = 1)."""
-    row = conn.execute(
-        "SELECT SUM(woba_value), SUM(woba_denom) FROM pitches WHERE season = ? AND woba_denom = 1",
-        (season,),
-    ).fetchone()
-    total_woba, total_denom = row
-    return total_woba / total_denom if total_denom else np.nan
-
-
-def compute_wrc_plus(woba, league_woba):
-    """
-    wRC+ from a wOBA value (scalar or array-like) given the league wOBA.
-    See module-level comment above for what's approximated vs. real here.
-    """
-    woba = np.asarray(woba, dtype=float)
-    wrc_per_pa = ((woba - league_woba) / WOBA_SCALE_APPROX) + LG_R_PER_PA_APPROX
-    return (wrc_per_pa / LG_R_PER_PA_APPROX) * 100

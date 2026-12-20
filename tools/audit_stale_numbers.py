@@ -2,15 +2,19 @@
 
     python tools/audit_stale_numbers.py            # every season, 2015 to now
     python tools/audit_stale_numbers.py 2026       # one season
+    python tools/audit_stale_numbers.py --weekly   # what api/pull.py runs each Monday: every season, but
+                                                   # only the current one gets the slow pitch-data checks
 
 Covers the season stats (WAR, wRC+, xFIP, ERA, position, Barrel%, arm strength, sprint speed, OAA,
-holding runners), awards, pitch totals (HR, K, batters faced), game counts, the saved percentile
-pools, and how much of each season the model score files cover. Prints one line per mismatch, so a
+holding runners), awards, when each daily table was last refreshed, pitch totals (HR, K, batters faced),
+every hitter's hits (catches changed rulings), game counts, the saved percentile pools, and how much of
+each season the model score files cover. Prints one line per mismatch, so a
 clean season prints only its heading. Exits 1 if anything is out of date.
 """
 import os
 import sqlite3
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -19,6 +23,7 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
+from analytics.percentile_cache import _pool_path, _pool_version  # noqa: E402
 from pulls.daily import pull_awards, pull_season_stats  # noqa: E402
 
 DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
@@ -30,6 +35,24 @@ POOL_COLUMNS = {  # saved percentile pool column -> player_advanced_stats column
                "arm_strength": "arm_strength"},
 }
 MODEL_FILES = {"Stuff+": "stuff_plus_v4", "Location+": "location_plus_v3"}
+# table -> (timestamp column, days it may go without a refresh). il_status is left out: it is empty all winter.
+REFRESHED_WITHIN = {
+    "ingested_dates": ("ingested_at", 2), "rosters": ("pulled_at", 2), "team_stats_snapshot": ("pulled_at", 2),
+    "prospects": ("updated_at", 8), "prospect_scouting": ("updated_at", 8),
+}
+
+
+def check_tables(conn):
+    problems = 0
+    for table, (column, days) in REFRESHED_WITHIN.items():
+        last = conn.execute(f"SELECT MAX({column}) FROM {table}").fetchone()[0]
+        when = datetime.fromisoformat(last) if last else None
+        if when is not None and when.tzinfo is None:
+            when = when.astimezone()
+        if when is None or datetime.now(timezone.utc) - when > timedelta(days=days):
+            problems += 1
+            print(f"  {table}: last refreshed {last}, expected within {days} days")
+    return problems
 
 
 def compare(label, live, stored, tolerance=0.005):
@@ -47,15 +70,14 @@ def compare(label, live, stored, tolerance=0.005):
     return 1
 
 
-def official_totals(group, season, keys):
+def official_splits(group, season):
     resp = requests.get(f"{API}/stats", params={"stats": "season", "group": group, "season": season, "sportId": 1,
                                                 "limit": 3000, "playerPool": "all"}, timeout=60)
     resp.raise_for_status()
-    splits = resp.json()["stats"][0]["splits"]
-    return [sum(s["stat"].get(k) or 0 for s in splits) for k in keys]
+    return resp.json()["stats"][0]["splits"]
 
 
-def audit(conn, season):
+def audit(conn, season, pitch_checks=True):
     print(season)
     problems = 0
     for column, live in pull_season_stats._columns(season).items():
@@ -76,30 +98,30 @@ def audit(conn, season):
         problems += 1
         print(f"  awards: {len(live - stored)} missing, {len(stored - live)} no longer listed")
 
+    problems += audit_pools(conn, season)
+    return problems + (audit_pitches(conn, season) if pitch_checks else 0)
+
+
+def audit_pitches(conn, season):
+    problems = 0
     ours = conn.execute("SELECT SUM(events = 'home_run'), SUM(events LIKE 'strikeout%'), "
                         "SUM(events IS NOT NULL AND events NOT IN ('truncated_pa', '')), COUNT(DISTINCT game_id) "
                         "FROM pitches WHERE season = ?", (season,)).fetchone()
-    official = official_totals("pitching", season, ["homeRuns", "strikeOuts", "battersFaced"])
+    pitching = official_splits("pitching", season)
+    official = [sum(s["stat"].get(k) or 0 for s in pitching) for k in ("homeRuns", "strikeOuts", "battersFaced")]
     for label, a, b in zip(("home runs", "strikeouts", "batters faced"), official, ours):
         if a != b:
             problems += abs(a - b) > 0.001 * a
             print(f"  {label}: official {a:,}, stored {b:,}")
+    hits = {s["player"]["id"]: s["stat"]["hits"] for s in official_splits("hitting", season) if s["stat"].get("hits")}
+    problems += compare("hits by hitter", hits, dict(conn.execute(
+        "SELECT batter_id, COUNT(*) FROM pitches WHERE season = ? "
+        "AND events IN ('single', 'double', 'triple', 'home_run') GROUP BY 1", (season,))))
     unscored = conn.execute("SELECT COUNT(DISTINCT p.game_id) FROM pitches p LEFT JOIN games g ON g.game_id = p.game_id "
                             "WHERE p.season = ? AND g.final_score IS NULL", (season,)).fetchone()[0]
     if unscored:
         problems += 1
         print(f"  games: {unscored} of {ours[3]} have no final score")
-
-    for kind, columns in POOL_COLUMNS.items():
-        for path in (ROOT / "parquets" / "percentile_pools" / str(season)).glob(f"{kind}_ALL_*.parquet"):
-            pool = pd.read_parquet(path)
-            for pool_column, column in columns.items():
-                stored = dict(conn.execute(
-                    f"SELECT player_id, {column} FROM player_advanced_stats WHERE season = ? AND {column} IS NOT NULL", (season,)))
-                stored = {i: v for i, v in stored.items() if i in pool.index}
-                kept = pool[pool_column].dropna().to_dict()
-                problems += compare(f"percentile pool {kind} {pool_column}", stored,
-                                    {i: v for i, v in kept.items() if i in stored})
 
     thrown = pd.read_sql("SELECT pitcher_id, COUNT(*) AS n FROM pitches WHERE season = ? GROUP BY 1 HAVING n >= 300",
                          conn, params=(season,)).set_index("pitcher_id")["n"]
@@ -120,10 +142,35 @@ def audit(conn, season):
     return problems
 
 
+def audit_pools(conn, season):
+    problems = 0
+    version = _pool_version(conn, season)
+    for kind, columns in POOL_COLUMNS.items():
+        path = _pool_path(season, kind, None, version)
+        if path.exists():  # absent while new pitches wait for tonight's rebuild
+            pool = pd.read_parquet(path)
+            for pool_column, column in columns.items():
+                stored = dict(conn.execute(
+                    f"SELECT player_id, {column} FROM player_advanced_stats WHERE season = ? AND {column} IS NOT NULL", (season,)))
+                stored = {i: v for i, v in stored.items() if i in pool.index}
+                kept = pool[pool_column].dropna().to_dict()
+                problems += compare(f"percentile pool {kind} {pool_column}", stored,
+                                    {i: v for i, v in kept.items() if i in stored})
+    return problems
+
+
 def main():
-    seasons = [int(a) for a in sys.argv[1:]] or range(EARLIEST_SEASON, CURRENT_SEASON + 1)
+    weekly = "--weekly" in sys.argv
+    seasons = [int(a) for a in sys.argv[1:] if a.isdigit()] or range(EARLIEST_SEASON, CURRENT_SEASON + 1)
     conn = sqlite3.connect(f"file:{Path(DB_PATH).resolve().as_posix()}?mode=ro", uri=True)
-    problems = sum(audit(conn, season) for season in seasons)
+    print("tables")
+    problems = check_tables(conn)
+    for season in seasons:
+        try:
+            problems += audit(conn, season, pitch_checks=not weekly or season == CURRENT_SEASON)
+        except requests.RequestException as e:  # one source being down must not hide the other seasons
+            problems += 1
+            print(f"  could not be checked: {e}")
     print(f"\n{problems} thing(s) out of date." if problems else "\nEverything matches its source.")
     return 1 if problems else 0
 

@@ -52,7 +52,7 @@ Not refreshed by anything: Deception+ (section 5).
 
 | # | Step | Source | Writes to | Notes |
 |---|---|---|---|---|
-| 1 | Statcast pitches | pybaseball | `pitches`, `ingested_dates` | Checks 2021-03-20 -> today against a skip-list; always re-checks the last 3 days. **Regular season only** (`KEEP_GAME_TYPES = {"R"}` in `pulls/daily/pull_statcast.py`). Postseason pitches are never ingested. |
+| 1 | Statcast pitches | pybaseball | `pitches`, `ingested_dates` | Checks 2021-03-20 -> today against a skip-list; always re-checks the last 3 days (14 on the weekly run) and updates plate appearances whose ruling MLB changed. **Regular season only** (`KEEP_GAME_TYPES = {"R"}` in `pulls/daily/pull_statcast.py`). Postseason pitches are never ingested. |
 | 2 | Players and games | MLB Stats API | `players`, `games` | Recent-days window plus anything never seen, and every active player (current teams). |
 | 3 | Team stats snapshot | MLB Stats API | `team_stats_snapshot` | Trailing window ends at the season's last game once it is over |
 | 4 | Upcoming schedule (14 days) | MLB Stats API | `schedule_games` | Includes probable pitchers. |
@@ -60,6 +60,7 @@ Not refreshed by anything: Deception+ (section 5).
 | 6 | WAR and season stats; injured list; awards | MLB Stats API, Baseball Savant | `player_advanced_stats`, `il_status`, `player_awards` | Every run. Each season-stat column is replaced whole; an empty source changes nothing. |
 | 6 | Rosters, schedule, news | MLB Stats API, MLB.com RSS | `rosters`, `schedule_games`, `news_items` | News `fetched_at` is stamped only when a **new** story is inserted. Summaries come from the Anthropic API only if a key is set; otherwise the RSS blurb is used. |
 | 7 | Prospects (weekly: Mondays, or when over 7 days old) | mlb.com Pipeline ranking pages + Stats API stat lines | `prospects`, `prospect_scouting` | |
+| 7 | Stale-number audit (weekly, last step) | Same sources as above | `/data/audit_report.txt` | Read-only, in its own process. Logs a warning if anything is out of date. |
 | 8 | Record completion | - | `/data/pull_state.json` | Written whenever the pull succeeds, even with zero new pitches. This is what the nav's "Refreshed ..." label shows. |
 | 9 | If new pitches arrived: clear caches | - | memory | Now clears only entries involving the current season (or no season); finished seasons' entries are kept. |
 | 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). |

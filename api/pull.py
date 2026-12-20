@@ -247,6 +247,7 @@ def _prospects_due(season) -> bool:
 
 
 PROSPECT_SCRIPT_TIMEOUT_SECONDS = 15 * 60
+AUDIT_TIMEOUT_SECONDS = 20 * 60
 
 
 def _refresh_prospects(season):
@@ -280,6 +281,24 @@ def _refresh_prospects(season):
         raise RuntimeError("; ".join(errors))
 
 
+AUDIT_REPORT_FILE = Path(DB_PATH).resolve().parent / "audit_report.txt"
+
+
+def _audit_stale_numbers():
+    """Compares the stored numbers with their official sources (tools/audit_stale_numbers.py) and keeps
+    the report in AUDIT_REPORT_FILE. Runs as its own process, like the prospect scripts. Read-only."""
+    script = Path(__file__).resolve().parent.parent / "tools" / "audit_stale_numbers.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--weekly"], capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=AUDIT_TIMEOUT_SECONDS,
+        env={**os.environ, "DB_PATH": str(DB_PATH), "PYTHONIOENCODING": "utf-8"},
+    )
+    if "Traceback" in result.stderr:
+        raise RuntimeError(result.stderr.strip()[-1500:])
+    AUDIT_REPORT_FILE.write_text(f"{datetime.now().isoformat(timespec='minutes')}\n{result.stdout}", encoding="utf-8")
+    log.log(logging.WARNING if result.returncode else logging.INFO, "stale-number audit:\n%s", result.stdout.strip())
+
+
 def _step(label, fn, failed):
     """Runs one refresh step. A step that raises is logged and recorded, and the rest still run: each
     step refreshes its own tables from its own source, so one source being down costs only that
@@ -303,7 +322,8 @@ def _pull_steps(full_warmup, season):
         # Checks the full history every time (see module docstring); the ingested_dates skip-list
         # makes that cheap. Imported here because it pulls in pybaseball (see the note above).
         from pulls.daily import pull_statcast
-        return pull_statcast.run(EARLIEST_SEASON_START.isoformat(), end.isoformat())
+        window = pull_statcast.WEEKLY_WINDOW_DAYS if weekly else pull_statcast.RECENT_WINDOW_DAYS
+        return pull_statcast.run(EARLIEST_SEASON_START.isoformat(), end.isoformat(), window)
 
     def players_games():
         recent_cutoff = (end - timedelta(days=PLAYERS_GAMES_RECENT_WINDOW_DAYS)).isoformat()
@@ -324,10 +344,8 @@ def _pull_steps(full_warmup, season):
         from pulls.daily.refresh_mlb_stats import run as _refresh_mlb_stats
         _refresh_mlb_stats(season=season, skip_news=False, postseason=POSTSEASON_MODE)
 
-    def prospects():
-        # Skipped on manual refresh clicks; weekly during scheduled runs.
-        if full_warmup and _prospects_due(season):
-            _refresh_prospects(season)
+    # Weekly jobs: skipped on manual refresh clicks.
+    weekly = full_warmup and _prospects_due(season)
 
     pitches_result = _step("checking for new pitch data", pitches, failed)
     # The pitch check is what makes this a successful pull: it decides whether the caches are rebuilt
@@ -344,9 +362,12 @@ def _pull_steps(full_warmup, season):
     _step("updating the injured list", lambda: pull_injuries.run(season), failed)
     _step("updating awards", lambda: pull_awards.run([season]), failed)
     _step("updating rosters + schedule via MLB Stats API", rosters, failed)
-    _step("updating prospect rankings + scouting", prospects, failed)
+    if weekly:
+        _step("updating prospect rankings + scouting", lambda: _refresh_prospects(season), failed)
     _step("updating birth dates", lambda: pull_birth_dates.run(str(DB_PATH)), failed)
     _step("updating team moves", lambda: pull_team_moves.run(str(DB_PATH)), failed)
+    if weekly:
+        _step("auditing for stale numbers", _audit_stale_numbers, failed)
 
     if pull_succeeded:
         _record_pull_finished()

@@ -4,7 +4,9 @@ exactly what pages/1_Player_Page.py rendered, by calling the same analytics
 modules it did, just packaged as JSON instead of Streamlit widgets/HTML.
 """
 import json
+import random
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -21,10 +23,9 @@ from analytics.percentiles import (
     pitcher_percentile_metrics, player_percentiles, player_percentiles_allow_unqualified,
 )
 from api import past_season_snapshot
-from analytics.metrics import league_average_woba
 from analytics.player_page import (
     all_pitcher_arm_angles, approach_angle_pool, peer_movement_table, batter_counting_stats, batter_pitch_type_table, batter_rolling_xwoba,
-    batter_wrc_plus, field_zone_pcts, league_avg_xwoba, league_average_batter_row, league_average_swing_profile,
+    field_zone_pcts, league_avg_xwoba, league_average_batter_row, league_average_swing_profile,
     league_hr_per_fb, movement_plot_data, pitch_usage_by_stand, pitcher_arm_angle,
     pitcher_approach_angle_percentile, pitcher_counting_stats, pitcher_league_avg_row, pitcher_pitch_table, pitcher_rubber_position,
     player_last_n_games, similar_arm_angle_movement, swing_profile,
@@ -196,12 +197,6 @@ def _league_avg_batter_row(conn, season, throws_filter):
     if snap is not None and _split_key(throws_filter) in snap:
         return dict(snap[_split_key(throws_filter)])
     return league_average_batter_row(conn, season, throws_filter)
-
-
-@ttl_cache()
-def _league_woba(conn, season):
-    snap = past_season_snapshot.get("league_woba", season)
-    return snap if snap is not None else league_average_woba(conn, season)
 
 
 @ttl_cache()
@@ -639,6 +634,30 @@ def list_all_players(
     return records
 
 
+OFFSEASON_PICK_TOP_SHARE = 0.25  # of everyone with a WAR that season; 1.1 WAR or better in 2026
+
+
+@ttl_cache()
+def _offseason_picks(conn):
+    """Players the player page may open on in the offseason: the top share of the last season by WAR.
+    Empty in season, which here runs from the first regular-season game to the last scheduled one."""
+    season = conn.execute("SELECT MAX(season) FROM games").fetchone()[0]
+    last_game = conn.execute("SELECT MAX(game_date) FROM schedule_games WHERE game_date LIKE ?", (f"{season}-%",)).fetchone()[0]
+    if last_game is None or date.today().isoformat() <= last_game:
+        return []
+    ranked = [r[0] for r in conn.execute(
+        "SELECT player_id FROM player_advanced_stats WHERE season = ? AND COALESCE(war_batting, war_pitching) IS NOT NULL "
+        "ORDER BY MAX(COALESCE(war_batting, -99), COALESCE(war_pitching, -99)) DESC", (season,))]
+    return ranked[:round(len(ranked) * OFFSEASON_PICK_TOP_SHARE)]
+
+
+@router.get("/players/offseason-pick")
+def offseason_pick(conn=Depends(get_conn)):
+    """A different strong player on every visit; null in season, when the page opens on the top performer."""
+    picks = _offseason_picks(conn)
+    return {"player_id": random.choice(picks) if picks else None}
+
+
 # Player-page checkpoint labels, in the exact order _build_player_steps
 # below yields them - the frontend's loading bar reads step INDEX against
 # this same count (both roles yield exactly PLAYER_LOAD_STEPS steps, see
@@ -849,24 +868,18 @@ def _build_player_steps(conn, player_id, role, split, season):
 
         stats = batter_counting_stats(conn, season, player_id, split_filter)
 
-        # Real wRC+ (MLB Stats API sabermetrics, see pulls/daily/pull_season_stats.py)
-        # has no opposing-pitcher-hand split - use it on the unsplit ALL view,
-        # fall back to this project's own wOBA-based approximation on L/R.
-        is_all_split = not split_filter or split_filter == "ALL"
-        real_wrc = _real_sabermetric(conn, season, player_id, "wrc_plus") if is_all_split else None
-        wrc_label = "wRC+" if real_wrc is not None else "wRC+ (approx)"
-        wrc_value = real_wrc if real_wrc is not None else batter_wrc_plus(conn, season, player_id, split_filter, league_woba=_league_woba(conn, season))
-        real_war = _real_sabermetric(conn, season, player_id, "war_batting")
-
         base["card"] = [
             {"label": "PA", "value": stats["n_pa"]},
             {"label": "HR", "value": stats["hr"]},
             {"label": "AVG", "value": format_value(stats["AVG"], "{:.3f}").lstrip("0")},
             {"label": "OBP", "value": format_value(stats["OBP"], "{:.3f}").lstrip("0")},
             {"label": "OPS", "value": format_value(stats["OPS"], "{:.3f}").lstrip("0")},
-            {"label": wrc_label, "value": format_value(wrc_value, "{:.0f}")},
-            {"label": "fWAR", "value": format_value(real_war, "{:.1f}")},
         ]
+        if not split_filter:  # season totals: no source splits them by the pitcher's throwing hand
+            base["card"] += [
+                {"label": "wRC+", "value": format_value(_real_sabermetric(conn, season, player_id, "wrc_plus"), "{:.0f}")},
+                {"label": "fWAR", "value": format_value(_real_sabermetric(conn, season, player_id, "war_batting"), "{:.1f}")},
+            ]
 
         all_pool = _batter_pool(conn, season, None)
         archetype_pct = player_percentiles(all_pool, player_id, BATTER_POLARITY)

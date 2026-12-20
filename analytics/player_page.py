@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from analytics.boxscore import batter_daily_stats, fetch_boxscore, pitcher_daily_stats
-from analytics.metrics import classify_pitcher_roles, compute_wrc_plus, league_average_woba
+from analytics.metrics import classify_pitcher_roles
 from analytics.percentiles import fast_swing_bat_speed
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
@@ -831,13 +831,7 @@ def league_average_swing_profile(conn, season):
     return result
 
 
-def batter_wrc_plus(conn, season, batter_id, throws_filter=None, league_woba=None):
-    if league_woba is None:
-        league_woba = league_average_woba(conn, season)
-    df = _load(conn, season, "batter_id", batter_id, "p_throws", throws_filter)
-    pa = df[df["events"].notna()]
-    outcomes = _pa_outcome_metrics(pa)
-    return compute_wrc_plus(outcomes["wOBA"], league_woba)
+
 
 
 def batter_counting_stats(conn, season, batter_id, throws_filter=None):
