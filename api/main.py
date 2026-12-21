@@ -44,6 +44,7 @@ from api.routers import (
     trends, tunneling_report, tunneling_3d, probable_pitchers, news,
 )
 from api.routers import roster_board  # roster board page - remove with its include_router line to unplug
+from api import visits  # morning visit email - remove with its lines below to unplug
 from api.routers import winter_leagues  # offseason Games tab - see docs/architecture/winter_leagues.md to unplug
 from api.warmup import warm_cache_background
 from config.season_phase import SEASON_PHASE
@@ -99,6 +100,7 @@ def _refresh_on_startup():
     # 6 AM auto-refresh, so this is the only automatic trigger needed;
     # the nav's "Refresh data" button is now a manual fallback on top of it.
     scheduler.start()
+    visits.start()  # morning visit email - unplug here
 
 
 admin_router = APIRouter(prefix="/api")
@@ -196,6 +198,7 @@ app.include_router(trends.router)
 app.include_router(career.router)
 app.include_router(roster_board.router)  # roster board page - unplug here
 app.include_router(winter_leagues.router)  # offseason Games tab - unplug here
+app.include_router(visits.router)  # morning visit email - unplug here
 
 
 # Report-only for now: several pages still have inline <script> blocks and
@@ -280,6 +283,18 @@ async def refresh_screen(request, call_next):
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": "refreshing", "back_at": eta}, status_code=503, headers=headers)
     return HTMLResponse(refresh_window.screen_html(kind, eta), status_code=503, headers=headers)
+
+
+@app.middleware("http")
+async def count_visits(request, call_next):
+    # morning visit email (api/visits.py) - unplug here
+    response = await call_next(request)
+    if visits.ENABLED:
+        try:
+            visits.record(request, response.status_code, _client_ip(request))
+        except Exception as e:
+            logging.getLogger("visits").warning("not recorded: %s", e)
+    return response
 
 
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
