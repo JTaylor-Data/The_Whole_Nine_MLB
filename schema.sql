@@ -267,11 +267,9 @@ CREATE TABLE IF NOT EXISTS team_stats_snapshot (
     ops_30d       REAL,
     era_30d       REAL,
     fip_30d       REAL,       -- self-computed, trailing 30 days
-    baserunning_value REAL,   -- 0.2*SB - 0.4*CS, standard rough linear-weight
-                              -- approximation of the SB/CS component of
-                              -- baserunning value (runs) - NOT a full BsR
-                              -- (no taking-extra-bases component; that needs
-                              -- play-by-play data this project doesn't pull)
+    baserunning_value REAL,   -- Savant baserunning run value, summed over the team's runners
+    war           REAL,       -- fWAR earned for this team (MLB sabermetrics, per team stint)
+    park_factor   REAL,       -- Savant runs park factor, 3-year rolling (1-year for a newer park)
     FOREIGN KEY (team_id) REFERENCES teams(team_id)
 );
 

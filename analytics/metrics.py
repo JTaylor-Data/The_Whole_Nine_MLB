@@ -129,3 +129,17 @@ def classify_pitcher_archetype(conn, season, threshold=0.6):
         default=None,
     )
     return agg[agg["archetype"].notna()]
+
+
+FASTBALL_TYPES = ("FF", "SI", "FA")
+
+
+def primary_fastball(df, key):
+    """{key: pitch type} - each group's primary four-seamer or sinker (most thrown of FF/SI/FA),
+    or its cutter when it throws more cutters than those combined (a Jansen)."""
+    counts = df.loc[df["pitch_type"].isin(FASTBALL_TYPES + ("FC",))].groupby([key, "pitch_type"]).size().unstack(fill_value=0)
+    fastballs = counts.reindex(columns=list(FASTBALL_TYPES), fill_value=0)
+    primary = fastballs.idxmax(axis=1).where(fastballs.sum(axis=1) > 0)
+    cutters = counts["FC"] if "FC" in counts else 0
+    return primary.mask(cutters > fastballs.sum(axis=1), "FC").dropna()
+

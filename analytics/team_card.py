@@ -17,8 +17,6 @@ from a stat, and not claiming to be exhaustive or authoritative. Treat it
 the same way as this site's other descriptive-not-computed content (e.g.
 the archetype descriptions).
 """
-import numpy as np
-import pandas as pd
 
 from analytics.strength_of_schedule import remaining_sos
 
@@ -107,78 +105,10 @@ def _rank(rows, key, ascending):
     return {r["team_id"]: i + 1 for i, r in enumerate(ordered)}
 
 
-def _team_war(conn, season):
-    """Team total fWAR (batting + pitching): each player's season WAR (player_advanced_stats, straight
-    from the MLB Stats API) goes to the teams they played it for, split by pitches seen or thrown
-    when they played for more than one. Not players.team_id, which is wherever they are now."""
-    totals = {}
-    for player, home_half, column in (("batter_id", "Bot", "war_batting"), ("pitcher_id", "Top", "war_pitching")):
-        shares = pd.read_sql(f"""
-            SELECT p.{player} AS player_id,
-                   CASE WHEN p.inning_topbot = '{home_half}' THEN g.home_team ELSE g.away_team END AS team_id,
-                   COUNT(*) AS pitches
-            FROM pitches p JOIN games g ON g.game_id = p.game_id
-            WHERE p.season = ? GROUP BY 1, 2
-        """, conn, params=(season,))
-        war = dict(conn.execute(
-            f"SELECT player_id, {column} FROM player_advanced_stats WHERE season = ? AND {column} IS NOT NULL", (season,)))
-        shares["war"] = (shares["player_id"].map(war) * shares["pitches"]
-                         / shares.groupby("player_id")["pitches"].transform("sum"))
-        for team_id, value in shares.groupby("team_id")["war"].sum().items():
-            totals[int(team_id)] = totals.get(int(team_id), 0) + value
-    return totals
-
-
 def _team_il_counts(conn):
     """Current IL headcount per team - see pulls/daily/pull_injuries.py."""
     rows = conn.execute("SELECT team_id, COUNT(*) FROM il_status GROUP BY team_id").fetchall()
     return {tid: n for tid, n in rows}
-
-
-PARK_FACTOR_MIN_GAMES = 10
-
-def _team_park_factors(conn, season):
-    """Real, SELF-COMPUTED single-season "basic" runs-based park factor -
-    100 * (runs scored+allowed per HOME game) / (runs scored+allowed per
-    ROAD game), using this project's own real, already-ingested game
-    results (games.final_score, "home-away" per analytics/standings.py's
-    and analytics/wpa.py's own established parsing convention). 100 =
-    neutral; above 100 = more runs at home than on the road (hitter-
-    friendly); below = pitcher-friendly.
-
-    Explicitly the SIMPLE single-team, single-season method, not the
-    multi-year, opponent-adjusted, regressed version real park-factor
-    sites publish - real numbers from real games, not fabricated, but a
-    genuine approximation, same honest-caveat treatment this project
-    already gives xFIP/wRC+ (see api/routers/players.py). No reliable
-    ready-made park factor exists from either data source this project
-    already reaches (MLB Stats API has no park-factor stat type at all;
-    Baseball Savant publishes one but only via client-side JS, not a
-    plain HTTP GET - confirmed directly, not assumed). Computed here
-    directly from the already-ingested `games` table rather than a new
-    pull script, since nothing external needs fetching.
-    """
-    df = pd.read_sql(
-        "SELECT home_team, away_team, final_score FROM games WHERE season = ? AND final_score IS NOT NULL",
-        conn, params=(season,),
-    )
-    if df.empty:
-        return {}
-    df[["home_score", "away_score"]] = df["final_score"].str.split("-", expand=True).astype(int)
-
-    home = df.groupby("home_team").agg(
-        home_games=("home_score", "size"), home_runs=("home_score", "sum"), home_runs_allowed=("away_score", "sum"),
-    )
-    away = df.groupby("away_team").agg(
-        away_games=("away_score", "size"), away_runs=("away_score", "sum"), away_runs_allowed=("home_score", "sum"),
-    )
-    combined = home.join(away, how="outer").fillna(0)
-    home_rpg = (combined["home_runs"] + combined["home_runs_allowed"]) / combined["home_games"].replace(0, np.nan)
-    away_rpg = (combined["away_runs"] + combined["away_runs_allowed"]) / combined["away_games"].replace(0, np.nan)
-    pf = (home_rpg / away_rpg * 100)
-    enough_games = (combined["home_games"] >= PARK_FACTOR_MIN_GAMES) & (combined["away_games"] >= PARK_FACTOR_MIN_GAMES)
-    pf = pf.where(enough_games).round(1)
-    return {int(tid): v for tid, v in pf.dropna().items() if str(tid).isdigit()}
 
 
 # Every ranked metric this card supports, and how to rank it (ascending =
@@ -201,23 +131,20 @@ def _all_team_rows_and_ranks(conn, season):
     team_metric_rankings() (the full league list for one metric)."""
     rows = [
         dict(team_id=r[0], name=r[1], abbreviation=r[2], ops=r[3], era=r[4], bullpen_era=r[5], fip=r[6],
-             ops_30d=r[7], era_30d=r[8], fip_30d=r[9], baserunning_value=r[10])
+             ops_30d=r[7], era_30d=r[8], fip_30d=r[9], baserunning_value=r[10], war=r[11],
+             park_factor=r[12])
         for r in conn.execute("""
             SELECT t.team_id, t.name, t.abbreviation, s.ops, s.era, s.bullpen_era, s.fip,
-                   s.ops_30d, s.era_30d, s.fip_30d, s.baserunning_value
+                   s.ops_30d, s.era_30d, s.fip_30d, s.baserunning_value, s.war, s.park_factor
             FROM team_stats_snapshot s JOIN teams t ON t.team_id = s.team_id
             WHERE s.season = ?
         """, (season,)).fetchall()
     ]
     if not rows:
         return None, None
-    war_by_team = _team_war(conn, season)
     il_by_team = _team_il_counts(conn)
-    park_factor_by_team = _team_park_factors(conn, season)
     for r in rows:
-        r["war"] = war_by_team.get(r["team_id"])
         r["il_count"] = il_by_team.get(r["team_id"], 0) if il_by_team else None  # empty list: offseason
-        r["park_factor"] = park_factor_by_team.get(r["team_id"])
     ranks = {key: _rank(rows, key, ascending) for key, ascending in RANKED_METRICS.items()}
     return rows, ranks
 

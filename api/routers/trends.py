@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from fastapi import APIRouter, Depends, Query
 
-from analytics.metrics import compute_barrel
+from analytics.metrics import compute_barrel, primary_fastball
 from analytics.player_page import _add_flags, _add_arm_side_hb
 from analytics.splits import (
     IN_ZONE_CODES, OUT_ZONE_CODES, STRIKEOUT_EVENTS, WALK_EVENTS,
@@ -23,7 +23,6 @@ from config.model_policy import CURRENT_SEASON
 
 router = APIRouter(prefix="/api")
 
-FASTBALL_TYPES = frozenset({"FF", "SI", "FA"})
 
 _PITCHER_SELECT = """
     SELECT game_id, game_date, season,
@@ -129,6 +128,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
         return []
     df = _add_flags(df)
     df = _add_arm_side_hb(df)
+    primary_fb = primary_fastball(df, "season")
     rows = []
     for (game_id, game_date, season), grp in df.groupby(
         ["game_id", "game_date", "season"], sort=False
@@ -153,7 +153,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
         gb = int((bip["bb_type"] == "ground_ball").sum())
 
         # Fastball subset for physical metrics (or full set if pitch_type filter active)
-        fb = grp if pitch_type else grp[grp["pitch_type"].isin(FASTBALL_TYPES)]
+        fb = grp if pitch_type else grp[grp["pitch_type"] == primary_fb.get(season)]
         hb_col = "hb" if "hb" in fb.columns else None
 
         # Pitch-type-filtered metrics (avg_ prefix, same keys used for Pitch Type category)

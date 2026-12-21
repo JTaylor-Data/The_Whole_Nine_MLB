@@ -23,7 +23,11 @@ for that one metric rather than guess.
 Usage:
     python pulls/daily/pull_team_stats.py [SEASON]   # defaults to 2026
 """
+import csv
+import io
+import json
 import os
+import re
 import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -63,14 +67,45 @@ def _league_fips(stats):
     return [round(components(s) * 3 / s["outs"] + constant, 2) if s.get("outs") else None for s in stats]
 
 
-def _baserunning_value(stat):
-    # Rough linear-weight approximation of the SB/CS component of
-    # baserunning value, in runs - see schema.sql's column comment for what
-    # this does and doesn't capture.
-    sb, cs = stat.get("stolenBases"), stat.get("caughtStealing")
-    if sb is None or cs is None:
-        return None
-    return round(0.2 * sb - 0.4 * cs, 1)
+SAVANT = "https://baseballsavant.mlb.com/leaderboard"
+SAVANT_HEADERS = {"User-Agent": "Mozilla/5.0"}
+
+
+def _team_war(team_id, season):
+    """fWAR earned for this team only (MLB's sabermetrics feed, per team stint), batting + pitching."""
+    total = 0.0
+    for group in ("hitting", "pitching"):
+        resp = requests.get(f"{STATSAPI_BASE}/stats", params={
+            "stats": "sabermetrics", "group": group, "season": season, "sportId": 1,
+            "teamId": team_id, "limit": 500, "playerPool": "all"}, timeout=20)
+        resp.raise_for_status()
+        total += sum(s["stat"].get("war") or 0 for s in (resp.json().get("stats") or [{}])[0].get("splits", []))
+    return round(total, 1)
+
+
+def _park_factors(season):
+    """{team_id: Savant runs park factor}, 3-year rolling; 1-year for a park too new for three."""
+    out = {}
+    for rolling in ("1", "3"):
+        resp = requests.get(f"{SAVANT}/statcast-park-factors", params={
+            "type": "year", "year": season, "batSide": "", "stat": "index_wOBA", "condition": "All",
+            "rolling": rolling, "parks": "mlb"}, headers=SAVANT_HEADERS, timeout=60)
+        resp.raise_for_status()
+        data = json.loads(re.search(r"var data = (\[.*?\]);", resp.text, re.S).group(1))
+        out.update({int(d["main_team_id"]): float(d["index_runs"]) for d in data})
+    return out
+
+
+def _baserunning_runs(season):
+    """{team abbreviation: Savant baserunning run value}, summed over the team's runners."""
+    resp = requests.get(f"{SAVANT}/baserunning-run-value", params={
+        "game_type": "Regular", "n": "0", "season_end": season, "season_start": season, "split": "no",
+        "team": "", "type": "Team", "with_team_only": "1", "csv": "true"}, headers=SAVANT_HEADERS, timeout=60)
+    resp.raise_for_status()
+    totals = {}
+    for row in csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig"))):
+        totals[row["team_name"]] = totals.get(row["team_name"], 0) + float(row["runner_runs_tot"])
+    return {team: round(runs, 1) for team, runs in totals.items()}
 
 
 def fetch_one_team(team_id, season, start_date, end_date):
@@ -88,7 +123,7 @@ def fetch_one_team(team_id, season, start_date, end_date):
         team_id=team_id, season=season,
         ops=f(hitting, "ops"), era=f(pitching, "era"), bullpen_era=f(bullpen, "era"), pitching=pitching,
         ops_30d=f(hitting_30d, "ops"), era_30d=f(pitching_30d, "era"), pitching_30d=pitching_30d,
-        baserunning_value=_baserunning_value(hitting),
+        war=_team_war(team_id, season),
     )
 
 
@@ -116,6 +151,15 @@ def run(season: int):
             if i % 10 == 0:
                 print(f"  ...{i}/{len(team_ids)}")
 
+    park_factors, baserunning = _park_factors(season), _baserunning_runs(season)
+    abbreviations = dict(conn.execute("SELECT team_id, abbreviation FROM teams"))
+    for row in rows:
+        row["park_factor"] = park_factors.get(row["team_id"])
+        row["baserunning_value"] = baserunning.get(abbreviations[row["team_id"]])
+    existing = {r[1] for r in conn.execute("PRAGMA table_info(team_stats_snapshot)")}
+    for column in {"war", "park_factor"} - existing:
+        conn.execute(f"ALTER TABLE team_stats_snapshot ADD COLUMN {column} REAL")
+
     for column, block in (("fip", "pitching"), ("fip_30d", "pitching_30d")):
         for row, fip in zip(rows, _league_fips([r.pop(block) for r in rows])):
             row[column] = fip
@@ -123,12 +167,12 @@ def run(season: int):
     now = __import__("datetime").datetime.now().isoformat()
     conn.executemany(
         "INSERT INTO team_stats_snapshot (team_id, season, pulled_at, ops, era, bullpen_era, fip, "
-        "ops_30d, era_30d, fip_30d, baserunning_value) VALUES (:team_id, :season, :pulled_at, :ops, :era, "
-        ":bullpen_era, :fip, :ops_30d, :era_30d, :fip_30d, :baserunning_value) "
+        "ops_30d, era_30d, fip_30d, baserunning_value, war, park_factor) VALUES (:team_id, :season, :pulled_at, "
+        ":ops, :era, :bullpen_era, :fip, :ops_30d, :era_30d, :fip_30d, :baserunning_value, :war, :park_factor) "
         "ON CONFLICT(team_id) DO UPDATE SET season=excluded.season, pulled_at=excluded.pulled_at, "
         "ops=excluded.ops, era=excluded.era, bullpen_era=excluded.bullpen_era, fip=excluded.fip, "
         "ops_30d=excluded.ops_30d, era_30d=excluded.era_30d, fip_30d=excluded.fip_30d, "
-        "baserunning_value=excluded.baserunning_value",
+        "baserunning_value=excluded.baserunning_value, war=excluded.war, park_factor=excluded.park_factor",
         [dict(r, pulled_at=now) for r in rows],
     )
     conn.commit()
