@@ -180,6 +180,15 @@ def _safe_div(numer, denom):
     return numer / denom.replace(0, np.nan)
 
 
+def _use_official_rates(pool, advanced, side):
+    """Swap in Savant's own K%, BB%, Whiff%, Chase% and Zone% (pulled by
+    pulls/daily/pull_season_stats.py) wherever Savant has the player."""
+    for rate in ("k_pct", "bb_pct", "whiff_pct", "chase_pct", "zone_pct"):
+        column = f"{rate}_{side}"
+        if rate in pool and column in advanced:
+            pool[rate] = advanced[column].reindex(pool.index).fillna(pool[rate])
+
+
 def _rate_metrics_pool(df, id_col):
     """Vectorized equivalent of calling the old per-group _rate_metrics()
     once per player in a Python loop - same exact formulas, computed as one
@@ -430,7 +439,7 @@ def pitcher_percentile_metrics(conn, season, min_bf=None, stand_filter=None):
     # reasoning as the batter side's sprint_speed/oaa, which also stay fixed
     # across that page's own split toggle.
     advanced = pd.read_sql(
-        "SELECT player_id, xfip, barrel_pct_pitching, avg_ev_pitching, running_game_runs_prevented FROM player_advanced_stats WHERE season = ?",
+        "SELECT * FROM player_advanced_stats WHERE season = ?",
         conn, params=(season,),
     ).set_index("player_id")
 
@@ -463,6 +472,8 @@ def pitcher_percentile_metrics(conn, season, min_bf=None, stand_filter=None):
         pool["xfip"] = real_xfip.where(real_xfip.notna(), pool["xfip"])
         pool["barrel_pct"] = real_barrel.where(real_barrel.notna(), pool["barrel_pct"])
         pool["avg_exit_velo"] = advanced["avg_ev_pitching"].reindex(pool.index).fillna(pool["avg_exit_velo"])
+        _use_official_rates(pool, advanced, "pitching")
+        pool["k_minus_bb_pct"] = pool["k_pct"] - pool["bb_pct"]
 
     pool = pool.sort_index()
     pool.index.name = "pitcher_id"
@@ -593,7 +604,7 @@ def batter_percentile_metrics(conn, season, min_pa=None, throws_filter=None, pla
         return pd.DataFrame()
 
     advanced = pd.read_sql(
-        "SELECT player_id, sprint_speed, oaa, barrel_pct_batting, avg_ev_batting, arm_strength FROM player_advanced_stats WHERE season = ?",
+        "SELECT * FROM player_advanced_stats WHERE season = ?",
         conn, params=(season,),
     ).set_index("player_id")
     # Real Barrel% (Baseball Savant, see pulls/daily/pull_season_stats.py) has no
@@ -616,6 +627,7 @@ def batter_percentile_metrics(conn, season, min_pa=None, throws_filter=None, pla
         real_barrel = advanced["barrel_pct_batting"].reindex(pool.index)
         pool["barrel_pct"] = real_barrel.where(real_barrel.notna(), pool["barrel_pct"])
         pool["avg_exit_velo"] = advanced["avg_ev_batting"].reindex(pool.index).fillna(pool["avg_exit_velo"])
+        _use_official_rates(pool, advanced, "batting")
 
     pool = pool.sort_index()
     pool.index.name = "batter_id"

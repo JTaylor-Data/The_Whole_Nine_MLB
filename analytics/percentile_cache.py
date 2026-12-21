@@ -72,7 +72,7 @@ def _season_row_count(conn: sqlite3.Connection, season: int) -> int:
 # definition, a threshold, a column). It used to be a hash of the file's raw bytes, so even a
 # comment edit renamed every pool file: on the next boot the app treated them all as stale,
 # deleted them and rebuilt them on demand (slow, and enough memory to get the machine killed).
-POOL_CODE_VERSION = "savant-definitions-2"
+POOL_CODE_VERSION = "savant-definitions-3"
 
 
 def _pool_version(conn: sqlite3.Connection, season: int) -> str:

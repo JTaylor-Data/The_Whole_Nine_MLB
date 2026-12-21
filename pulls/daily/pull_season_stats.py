@@ -61,6 +61,24 @@ def _savant(board, column, scale=1, only_year=None, **params):
             if r.get(column) and (only_year is None or r["end_year"] == str(only_year))}
 
 
+# Rates Savant computes from the same pitches; the percentile pools use these
+# official values instead of their own counts (analytics/percentiles.py).
+SAVANT_RATES = {"k_pct": "k_percent", "bb_pct": "bb_percent", "whiff_pct": "whiff_percent",
+                "chase_pct": "oz_swing_percent", "zone_pct": "in_zone_percent"}
+
+
+def _savant_rates(season, kind):
+    """{"k_pct_<kind>": {player_id: rate}, ...} from one custom-leaderboard request."""
+    resp = requests.get(f"{SAVANT_URL}/custom", params={
+        "year": season, "type": kind, "min": 1, "csv": "true", "selections": ",".join(SAVANT_RATES.values()),
+    }, headers={"User-Agent": "Mozilla/5.0"}, timeout=120)
+    resp.raise_for_status()
+    rows = list(csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig"))))
+    suffix = "batting" if kind == "batter" else "pitching"
+    return {f"{ours}_{suffix}": {int(r["player_id"]): float(r[theirs]) / 100 for r in rows if r.get(theirs)}
+            for ours, theirs in SAVANT_RATES.items()}
+
+
 def _outs_pitched(season):
     resp = requests.get(STATS_URL, params={
         "stats": "season", "group": "pitching", "season": season,
@@ -96,6 +114,8 @@ def _columns(season):
                        endYear=season, split="no", team="", range="year", min=1, pos="", roles="", viz="hide"),
         "running_game_runs_prevented": _savant("pitcher-running-game", "runs_prevented_on_running_attr",
                                                only_year=season),
+        **_savant_rates(season, "batter"),
+        **_savant_rates(season, "pitcher"),
     }
 
 
