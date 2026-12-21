@@ -321,8 +321,6 @@ def _pitcher_pool_batch(conn, where, params, batch_ids, league_hr_fb_rate, vaa_h
     rate_pool = _rate_metrics_pool(df, "pitcher_id")
 
     d = df
-    d["_fb_speed"] = d["release_speed"].where(is_fb)
-    d["_fb_eff_speed"] = d["effective_speed"].where(is_fb)
     d["_vaa_height_adj"] = d["vaa"] - d["pitch_type"].map(vaa_height_slope) * (
         d["plate_z"] - d["pitch_type"].map(type_mean_z)
     )
@@ -339,6 +337,18 @@ def _pitcher_pool_batch(conn, where, params, batch_ids, league_hr_fb_rate, vaa_h
     )
     d["_is_primary_fb_pitch"] = is_fb & (d["pitch_type"] == d["pitcher_id"].map(primary_fb_type))
     d["_fb_vaa"] = d["_vaa_height_adj"].where(d["_is_primary_fb_pitch"])
+
+    # Velo is the primary four-seamer or sinker alone. A pitcher who throws
+    # more cutters than four-seamers and sinkers combined (a Jansen) is
+    # measured on the cutter, since that is his fastball.
+    fc_n = d.loc[d["pitch_type"] == "FC"].groupby("pitcher_id").size()
+    fb_n = fb_counts.groupby("pitcher_id")["n"].sum().reindex(fc_n.index).fillna(0)
+    velo_type = primary_fb_type.copy()
+    for pid in fc_n.index[fc_n > fb_n]:
+        velo_type.loc[pid] = "FC"
+    is_velo = d["pitch_type"] == d["pitcher_id"].map(velo_type)
+    d["_fb_speed"] = d["release_speed"].where(is_velo)
+    d["_fb_eff_speed"] = d["effective_speed"].where(is_velo)
 
     qualifying = d["woba_denom"] == 1
     d["_qualifying"] = qualifying
