@@ -44,6 +44,7 @@ def _contains_shap(obj) -> bool:
     return False
 
 
+@pytest.mark.full
 def test_shap_never_imported_after_boot_and_warmup():
     """Importing the full app (same module graph api/main.py loads) and
     running a real warm-up must never pull `shap` into sys.modules.

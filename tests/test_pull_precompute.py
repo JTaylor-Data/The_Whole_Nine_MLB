@@ -10,7 +10,17 @@ REPO = Path(__file__).resolve().parent.parent
 PAIRS_2026 = REPO / "parquets" / "tunneling_pairs_2026.parquet"
 
 
-def test_precompute_writes_parquet_newer_than_db():
+@pytest.fixture
+def keep_parquets():
+    """The precompute writes into the repo's parquets; put the committed files back afterwards."""
+    before = {p: p.read_bytes() for p in (REPO / "parquets").glob("tunneling_*_2026.parquet")}
+    yield
+    for path, data in before.items():
+        path.write_bytes(data)
+
+
+@pytest.mark.full
+def test_precompute_writes_parquet_newer_than_db(keep_parquets):
     db = Path(DB_PATH)
     if not db.exists():
         pytest.skip("mlb_data.db not present")

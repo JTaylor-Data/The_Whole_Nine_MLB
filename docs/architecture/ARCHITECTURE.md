@@ -50,9 +50,9 @@ mlb_dashboard/
 │   └── build_validation_content.py  # Reads diagnostics/stuff_v4/ to build validation page
 │
 ├── tests/                  # pytest suite
-│   ├── conftest.py         # BASE_URL, snapshot helpers
+│   ├── conftest.py         # BASE_URL; starts a test server if none is running
 │   ├── test_routes_smoke.py        # 35-route smoke test
-│   ├── test_golden_snapshots.py    # Byte-comparison vs stage0 snapshots
+│   ├── test_sources.py             # Stored numbers vs Savant and MLB (full set)
 │   ├── test_imports.py             # Import-everything check
 │   └── test_cache_keys.py          # Cache key isolation tests
 │
@@ -173,8 +173,7 @@ See `docs/methodology/09_season_phase_guide.md` for the full transition checklis
 ## Validation
 
 - `tools/build_validation_content.py` reads `diagnostics/stuff_v4/` to produce the validation page.
-- `tests/golden_snapshots/stage0/` holds JSON baselines from before the audit.
-- Run `pytest tests/ -q` with the server live on port 8010 to check all smoke + snapshot tests.
+- `pytest` runs the fast set; `pytest -m ""` adds the slow tests and the Savant/MLB comparison.
 
 ---
 

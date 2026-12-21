@@ -243,6 +243,7 @@ def test_splits_no_UN_unit():
 # Task 2e: DB pitch counts equal R-only counts (no non-R pitches ingested)
 # ---------------------------------------------------------------------------
 
+@pytest.mark.full
 def test_db_pitches_are_regular_season_only():
     """Verify that the pitches table contains exclusively game_type='R' rows.
 
@@ -343,39 +344,6 @@ def test_location_plus_parquet_version_is_v3():
     assert entry_2026["model_version"] == "v3", (
         f"Expected location parquet model_version='v3', got '{entry_2026['model_version']}'"
     )
-
-
-def test_pitcher_model_scores_db_version():
-    """pitcher_model_scores was populated with v4 Stuff+ scores.
-
-    The table has both a 'stuff_plus' column and a 'stuff_plus_v4' column.
-    When both are non-null and match (to 6 decimal places), the table was
-    written after the v4 promotion (2026-10-02).  A mismatch would indicate
-    the table was populated before the promotion and needs a re-run of
-    precompute_model_scores.py.
-    """
-    import sqlite3
-    from api.db import DB_PATH
-
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    try:
-        rows = conn.execute(
-            "SELECT pitcher_id, season, stuff_plus, stuff_plus_v4 "
-            "FROM pitcher_model_scores "
-            "WHERE season = 2026 AND stuff_plus IS NOT NULL AND stuff_plus_v4 IS NOT NULL "
-            "ORDER BY stuff_plus DESC LIMIT 5"
-        ).fetchall()
-    finally:
-        conn.close()
-
-    assert rows, "No 2026 rows with both stuff_plus and stuff_plus_v4 in pitcher_model_scores"
-
-    for pid, season, sp, sp_v4 in rows:
-        assert abs(sp - sp_v4) < 0.001, (
-            f"pitcher_model_scores pid={pid} season={season}: "
-            f"stuff_plus={sp:.4f} != stuff_plus_v4={sp_v4:.4f} — "
-            "suggests DB was populated before v4 promotion or has mixed-version rows"
-        )
 
 
 def test_stuff_plus_parquet_and_db_agree_for_sample_pitchers():

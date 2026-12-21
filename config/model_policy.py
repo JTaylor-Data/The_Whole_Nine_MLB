@@ -3,8 +3,8 @@ config/model_policy.py — Single source of truth for per-model scoring policy.
 
 Contains minimum qualifying pitch counts, available seasons, and default
 display seasons for every live model. Values here reproduce existing behavior
-exactly (not changing any threshold or logic), so `Archive/perf_archive/compare_golden.py`
-should detect no API response change after this file is added.
+exactly (not changing any threshold or logic), so adding this file
+changed no API response.
 
 Usage:
     from config.model_policy import STUFF_PLUS, LOCATION_PLUS, TUNNELING_PLUS, DECEPTION_PLUS

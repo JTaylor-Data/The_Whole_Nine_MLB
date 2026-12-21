@@ -56,12 +56,16 @@ def test_location_leaderboard_returns_season():
     assert isinstance(r["top"], list) and len(r["top"]) > 0, "top list empty"
 
 
-def test_cache_stats_endpoint():
-    """Cache-stats endpoint must return a list of registered caches."""
-    # No admin token set in local dev, so should return 200
-    r = requests.get(f"{BASE}/api/admin/cache-stats", timeout=10)
+def test_cache_stats_endpoint(monkeypatch):
+    """Cache-stats is admin only: refused without the token, a list of registered caches with it."""
+    from fastapi.testclient import TestClient
+
+    from api import auth
+    from api.main import app
+
+    monkeypatch.setattr(auth, "_ADMIN_TOKEN", "test-token")
+    client = TestClient(app)  # no context manager, so no startup refresh
+    assert client.get("/api/admin/cache-stats").status_code == 401
+    r = client.get("/api/admin/cache-stats", headers={"X-Admin-Token": "test-token"})
     assert r.status_code == 200
-    data = r.json()
-    assert "caches" in data
-    assert isinstance(data["caches"], list)
-    assert len(data["caches"]) > 0
+    assert r.json()["caches"]

@@ -1,33 +1,17 @@
-"""
-Import-everything test — verify every Python module in the project can be imported
-without errors. Catches broken imports from reorganization early.
-"""
+"""Every tracked app module imports. Scratch, test, training and archive scripts are left out:
+several do their work at import time."""
 import importlib
-import os
+import subprocess
+from pathlib import Path
+
 import pytest
-import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+ROOT = Path(__file__).resolve().parent.parent
+APP_DIRS = ["api", "analytics", "config", "pulls", "tools", "data"]
 
-# Modules to skip (e.g. training scripts that need heavyweight deps not in venv)
-# Archive/ is dead-code storage (see tests/test_no_archive_refs.py): never imported, and some of its
-# scripts run downloads at import time.
-SKIP_PATTERNS = ["pitcher_cv", "training/", "__pycache__", "Archive"]
-
-MODULES = []
-for dirpath, dirnames, filenames in os.walk(ROOT):
-    # Skip hidden dirs, __pycache__, and heavy dirs
-    dirnames[:] = [d for d in dirnames if not d.startswith(".") and d != "__pycache__" and d != "Archive"
-                   and "pitcher_cv" not in dirpath and "training" not in dirpath]
-    for fname in filenames:
-        if fname.endswith(".py") and not fname.startswith("."):
-            rel = os.path.relpath(os.path.join(dirpath, fname), ROOT)
-            # Convert path to module name
-            mod = rel.replace(os.sep, ".")[:-3]  # strip .py
-            if not any(p in rel for p in SKIP_PATTERNS):
-                MODULES.append(mod)
+MODULES = [p[:-3].replace("/", ".") for p in
+           subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+           if p.split("/")[0] in APP_DIRS and "training" not in p]
 
 
 @pytest.mark.parametrize("module", MODULES)
@@ -36,6 +20,5 @@ def test_import(module):
         importlib.import_module(module)
     except ImportError as e:
         pytest.fail(f"ImportError in {module}: {e}")
-    except Exception as e:
-        # Non-import errors (e.g. missing DB) are acceptable at import time
-        pass
+    except Exception:
+        pass  # non-import errors (e.g. missing DB) are acceptable at import time
