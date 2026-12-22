@@ -45,9 +45,10 @@ from api.routers import (
 )
 from api.routers import roster_board  # roster board page - remove with its include_router line to unplug
 from api import visits  # morning visit email - remove with its lines below to unplug
+from api.routers import spring_games  # spring training Games tab - unplug with its include line below
 from api.routers import winter_leagues  # offseason Games tab - see docs/architecture/winter_leagues.md to unplug
 from api.warmup import warm_cache_background
-from config.season_phase import SEASON_PHASE
+from config import season_calendar
 from config.model_policy import CURRENT_SEASON
 
 # API docs (/docs, /redoc, /openapi.json) are off unless ENABLE_API_DOCS=1,
@@ -106,6 +107,15 @@ def _refresh_on_startup():
 admin_router = APIRouter(prefix="/api")
 
 
+def _special_day(conn):
+    """The Games tab's special header for today, if any. Opening Day only counts when games are scheduled."""
+    day = season_calendar.special_day()
+    if day == "opening_day" and not conn.execute(
+            "SELECT 1 FROM schedule_games WHERE game_date = date('now') AND game_type = 'R' LIMIT 1").fetchone():
+        return None
+    return day
+
+
 @admin_router.get("/meta")
 def get_meta(conn=Depends(get_conn)):
     row = conn.execute("SELECT MAX(game_date) FROM games").fetchone()
@@ -116,9 +126,12 @@ def get_meta(conn=Depends(get_conn)):
         "latest_schedule_date": sched_row[0] if sched_row else None,
         "available_seasons": seasons,
         "current_season": CURRENT_SEASON,
-        # REGULAR_SEASON / POSTSEASON / OFFSEASON (config/season_phase.py) - the
-        # frontend's freeze banners key off this instead of a hardcoded date.
-        "season_phase": SEASON_PHASE,
+        # WINTER / SPRING / REGULAR_SEASON / POSTSEASON (config/season_calendar.py); the frontend's
+        # banners, menu and Games tab key off these instead of dates of their own.
+        "season_phase": season_calendar.phase(),
+        "season_started": season_calendar.season_started(),
+        "pages": season_calendar.pages(),
+        "special_day": _special_day(conn),
         # When the last data pull completed (unix seconds), whether or not it
         # found anything new - lets the nav tell visitors the site is being
         # kept up to date even in the offseason. None if unknown.
@@ -197,6 +210,7 @@ app.include_router(news.router)
 app.include_router(trends.router)
 app.include_router(career.router)
 app.include_router(roster_board.router)  # roster board page - unplug here
+app.include_router(spring_games.router)  # spring training Games tab - unplug here
 app.include_router(winter_leagues.router)  # offseason Games tab - unplug here
 app.include_router(visits.router)  # morning visit email - unplug here
 

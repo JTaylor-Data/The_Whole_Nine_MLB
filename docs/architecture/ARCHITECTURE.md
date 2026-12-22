@@ -33,7 +33,8 @@ mlb_dashboard/
 │
 ├── config/                 # Single-source constants (import from here, not inline)
 │   ├── model_policy.py     # CURRENT_SEASON=2026, active model versions, thresholds
-│   ├── season_phase.py     # SEASON_PHASE constant + helpers (is_postseason, etc.)
+│   ├── season_calendar.py  # the season clock: phase, default season, page windows
+│   ├── pull_schedule.py    # which nightly pull steps run in which phase
 │   └── qualifiers.py       # Per-model min-pitch thresholds, usage filter, pitch-type map
 │
 ├── frontend/               # Static HTML/JS/CSS served by FastAPI StaticFiles
@@ -159,10 +160,10 @@ frontend/*.html/js  (static, served as StaticFiles)
 
 ## Season Phase
 
-`config/season_phase.py` is the single source for `SEASON_PHASE`. Set via env var:
+`config/season_calendar.py` is the single source for the season phase (see 09_season_phase_guide.md); `FORCE_SEASON_PHASE` overrides it in tests:
 
 ```bash
-SEASON_PHASE=REGULAR_SEASON  # or POSTSEASON or OFFSEASON
+FORCE_SEASON_PHASE=REGULAR_SEASON  # or SPRING, POSTSEASON, WINTER
 ```
 
 Defaults to `POSTSEASON` when unset. `api/pull.py` derives `POSTSEASON_MODE` from this.
@@ -183,7 +184,7 @@ See `docs/methodology/09_season_phase_guide.md` for the full transition checklis
 |----------|---------|
 | What season is active? | `config/model_policy.py` → `CURRENT_SEASON` |
 | Which Deception+ version? | `config/model_policy.py` → `DECEPTION_ACTIVE_VERSION` |
-| Is it postseason? | `config/season_phase.py` → `SEASON_PHASE` |
+| Is it postseason? | `config/season_calendar.py` → `phase()` |
 | Min pitches for leaderboard? | `config/qualifiers.py` |
 | LightGBM booster files | `models/` |
 | Pre-computed score parquets | `scores/` (gitignored) |

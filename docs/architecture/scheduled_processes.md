@@ -43,7 +43,7 @@ disk, so a restart or redeploy goes back to whatever was in the image. See
 | Every server start | Full data pull + warm-up, **unless** a pull finished <2h ago (then warm-up only) | `api/scheduler.py` `start()` |
 | Daily 04:00 America/Toronto | Full data pull + warm-up | `api/scheduler.py` `_daily_loop` |
 | Mondays, inside the scheduled pull (also any day the stored rankings are over 7 days old, so a missed Monday is made up) | Prospect rankings + scouting refresh (uses the server's date, i.e. UTC on Fly) | `api/pull.py` `_run` |
-| Sundays 05:00 Toronto | Model rescore for the current season; **skipped unless `SEASON_PHASE=REGULAR_SEASON`** | `api/scheduler.py` `_weekly_rescore_loop` |
+| Sundays 05:00 Toronto | Model rescore for the current season; **skipped unless the clock says regular season** | `api/scheduler.py` `_weekly_rescore_loop` |
 | On demand | "Refresh data" button (`POST /api/admin/pull-data`, light warm-up) and `POST /api/admin/refresh-cache` (clear everything + warm); both need the admin token | `api/main.py` |
 
 Not refreshed by anything: Deception+ (section 5).
@@ -125,7 +125,7 @@ Flips by itself once 2027 pitches are ingested:
 Needs a manual change (in this order, before Opening Day):
 1. `config/model_policy.py`: `CURRENT_SEASON = 2027`. Backend defaults, the pulls,
    warm-up and cache clearing all key off this.
-2. `fly.toml` `SEASON_PHASE`: set to `REGULAR_SEASON` (currently `POSTSEASON`).
+2. Nothing: the season clock switches itself (`config/season_calendar.py`).
    **If this is forgotten:** new pitches take the
    postseason branch that only clears the leaderboard and standings caches (pools
    and model tables go stale), and the weekly rescore never runs. Also the freeze banners keep showing.

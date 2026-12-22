@@ -82,3 +82,11 @@ memory log watched.
 - `/api/playoffs/bracket` and `/api/playoffs/teams` crash (`win_pct` missing from empty standings). Rule 2 avoids
   touching them; a guard would need approval.
 - Pitcher model pages and team cards answer 404 "no data" until the first pull; pages need a friendly empty state.
+
+## As built (2026-12-22, branch season-calendar)
+Built as planned: clock (`config/season_calendar.py`), page windows via `/api/meta`, spring training Games view
+(`api/routers/spring_games.py`, `js/spring-games.js`), special-day headers, pull table (`config/pull_schedule.py`),
+year-turn jobs (`api/transitions.py`), injury rule. Differences: the weekly calendar refresh is a pull step; the
+final rescore at winter start is **not** automated (it peaks over the 1 GB machine's memory), so the email only
+reports the season final; the player-page crash is fixed (`overall_stuff_plus`); the bracket files are untouched, so
+the bracket still errors on an empty season, which the data-confirmed default season avoids.

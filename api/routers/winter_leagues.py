@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from api.cache import ttl_cache, ttl_cache_all_args
 from api.db import get_conn
 from api.routers.top_performers import _batter_score, _pitcher_score
+from config import season_calendar
 
 router = APIRouter(prefix="/api/winter-leagues")
 
@@ -79,36 +80,12 @@ def _today():
     return datetime.now(TZ).date()
 
 
-@ttl_cache_all_args(6 * 3600)
-def _season_dates(year):
-    seasons = _get("seasons", sportId=1, season=year).get("seasons")
-    return seasons[0] if seasons else {}
-
-
-def _season_date(year, field, fallback):
-    try:
-        return date.fromisoformat(_season_dates(year)[field])
-    except (StatsApiDown, KeyError, ValueError):
-        return fallback
-
-
-@ttl_cache_all_args(600)
-def _window(today):
-    """(first day, last day) of the winter view for the offseason around `today`:
-    the day after the World Series ends to two weeks before Opening Day.
-    None from April to September, without asking the API."""
-    if 4 <= today.month <= 9:
-        return None
-    year = today.year if today.month >= 10 else today.year - 1
-    series_end = _season_date(year, "postSeasonEndDate", date(year, 11, 4))
-    opening_day = _season_date(year + 1, "regularSeasonStartDate", date(year + 1, 3, 25))
-    return series_end + timedelta(days=1), opening_day - timedelta(days=15)
-
-
 def _active_window():
+    """(first day, last day) of the winter view if today is inside it, else None. The dates come from the
+    season clock (config/season_calendar.py): the day after the World Series to a week before spring training."""
     today = _today()
-    window = _window(today)
-    return window if window and window[0] <= today <= window[1] else None
+    window = season_calendar.winter_window(today)
+    return window if season_calendar.in_window(today, window) else None
 
 
 # --- Games ---

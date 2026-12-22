@@ -18,6 +18,8 @@ Each constant is a dict with:
   - notes                    : str with caveats / pointers to related decisions
 """
 
+from config.season_calendar import data_season
+
 STUFF_PLUS = {
     "min_pitches_scoring": None,
     "min_pitches_leaderboard": 200,
@@ -117,7 +119,7 @@ DECEPTION_USE_IN_ARCHETYPES = True  # set by Part 5
 # Season constants — single source of truth used by warmup, percentile cache,
 # and the freeze_season tool.  A season is "complete" when it is < CURRENT_SEASON.
 # ---------------------------------------------------------------------------
-CURRENT_SEASON = 2026
+CURRENT_SEASON = data_season()  # the latest season with games on record (config/season_calendar.py)
 # First season for which any model produces scores (Stuff+ starts 2016, but
 # percentile pools use the broader pitch database which starts 2015).
 EARLIEST_SEASON = 2015

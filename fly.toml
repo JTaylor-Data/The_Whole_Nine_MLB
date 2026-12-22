@@ -6,7 +6,6 @@ primary_region = "yyz"
 
 [env]
   DB_PATH = "/data/mlb_data.db"
-  SEASON_PHASE = "POSTSEASON"
 
 [http_service]
   internal_port = 8010

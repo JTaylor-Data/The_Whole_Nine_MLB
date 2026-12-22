@@ -62,3 +62,6 @@ table.wl-table td.wl-total { font-weight: 800; }
 .wl-standings-sub { font-size: 13px; font-weight: 600; }
 .wl-table-scroll .division-table { white-space: nowrap; }
 .division-table .wl-logo { vertical-align: middle; }
+
+/* Header for the days the season turns over (Games tab) */
+.special-day { margin: 0 0 12px; padding: 10px 14px; border-left: 3px solid var(--accent, #3b82f6); background: rgba(127, 127, 127, 0.1); border-radius: 4px; }

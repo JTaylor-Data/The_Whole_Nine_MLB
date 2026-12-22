@@ -15,7 +15,7 @@ From the day after the World Series ends until two weeks before Opening Day
 the MLB page back on Mar 10. Both dates come from the Stats API `seasons`
 endpoint. If a lookup fails, or a date isn't published yet, that end falls back
 to Nov 5 or Mar 10. April to September is always off, with no lookup.
-This is separate from `SEASON_PHASE`, which it neither reads nor changes.
+The window comes from the season clock (`config/season_calendar.py`).
 
 ## How it works
 - `api/routers/winter_leagues.py`: everything is fetched live from the Stats API

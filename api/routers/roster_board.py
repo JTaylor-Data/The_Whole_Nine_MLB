@@ -11,6 +11,7 @@ import sqlite3
 from fastapi import APIRouter, Depends, HTTPException
 
 from analytics.ages import ages_for
+from config.season_calendar import il_shows
 from api.cache import ttl_cache
 from api.db import get_conn
 from api.routers.players import _pitcher_roles, _stuff_plus_table
@@ -83,9 +84,16 @@ def _boards(conn):
         pid = r["player_id"]
         return roles.at[pid, "games_pitched"] if pid in roles.index else 0
 
+    # The injured list lane follows the same rule as the player-page badge: in winter and spring only an
+    # injury that outlasts the next Opening Day counts.
+    returns = dict(conn.execute("SELECT player_id, min_return_date FROM il_status"))
+
+    def injured(r):
+        return (r["status_code"] or "").startswith("D") and il_shows(returns.get(r["player_id"]))
+
     out = {}
     for tid, rows in by_team.items():
-        il = [r for r in rows if (r["status_code"] or "").startswith("D")]
+        il = [r for r in rows if injured(r)]
         healthy = [r for r in rows if r not in il]
         hitters = sorted((r for r in healthy if r["position"] != "P"), key=lambda r: -pa.get(r["player_id"], 0))
         pitchers = [r for r in healthy if r["position"] == "P"]

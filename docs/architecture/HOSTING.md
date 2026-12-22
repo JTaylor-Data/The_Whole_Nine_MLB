@@ -6,7 +6,7 @@ The app deploys to [Fly.io](https://fly.io) using `fly.toml` and the repo's `Doc
 Full steps are in `deploy/FLY_DEPLOY.md`.
 
 - App config (region `yyz`, 1 shared CPU, 1 GB RAM, one volume at `/data`): `fly.toml`
-- `DB_PATH=/data/mlb_data.db` and `SEASON_PHASE=POSTSEASON` are set in `fly.toml [env]`
+- `DB_PATH=/data/mlb_data.db` is set in `fly.toml [env]` (the season phase comes from the clock, not a setting)
 - `ADMIN_TOKEN` is a Fly secret, never in `fly.toml`
 - The machine stays running; the daily refresh runs at 04:00 America/Toronto
 
@@ -24,7 +24,6 @@ The 04:00 Toronto scheduler keeps data current, so nothing needs to be triggered
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `DB_PATH` | Yes | `/data/mlb_data.db` | Path to the SQLite database on the Fly volume |
-| `SEASON_PHASE` | Yes | `POSTSEASON` | `REGULAR_SEASON`, `POSTSEASON`, or `OFFSEASON` |
 | `ADMIN_TOKEN` | Recommended | (no auth) | Secures admin data-pull and cache-refresh endpoints |
 
 ---

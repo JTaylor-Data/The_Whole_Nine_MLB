@@ -24,6 +24,7 @@ def state(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pull.os, "_exit", fake_exit)
     monkeypatch.setattr(pull.logging, "shutdown", lambda: None)
+    monkeypatch.setattr(pull.pull_schedule, "in_season", lambda today=None: True)  # winter and spring: tests below
     # These clear in-memory caches only; nothing to check about them here.
     monkeypatch.setattr(pull.cache, "clear_current_season", lambda season: None)
     monkeypatch.setattr(pull.boxscore, "clear_cache", lambda: None)
@@ -58,6 +59,20 @@ def test_no_new_pitches_restarts_without_precompute(state, monkeypatch):
     _fake_pull(monkeypatch, succeeded=True, new_pitches=0)
     _run(full_warmup=True, restart_after=True)
     assert pull.rebuild_pending()["precompute_tunneling"] is False
+
+
+def test_winter_night_with_nothing_new_neither_restarts_nor_rebuilds(state, monkeypatch):
+    monkeypatch.setattr(pull.pull_schedule, "in_season", lambda today=None: False)
+    _fake_pull(monkeypatch, succeeded=True, new_pitches=0)
+    _run(full_warmup=True, restart_after=True)
+    assert state == [] and pull.rebuild_pending() is None
+
+
+def test_winter_night_with_new_pitches_restarts(state, monkeypatch):
+    monkeypatch.setattr(pull.pull_schedule, "in_season", lambda today=None: False)
+    _fake_pull(monkeypatch, succeeded=True, new_pitches=40)
+    _run(full_warmup=True, restart_after=True)
+    assert pull.rebuild_pending()["precompute_tunneling"] is True
 
 
 def test_failed_pull_does_not_restart(state, monkeypatch):

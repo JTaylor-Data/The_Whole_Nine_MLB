@@ -8,8 +8,10 @@ const WL_BATTING = [["AB", "atBats"], ["R", "runs"], ["H", "hits"], ["RBI", "rbi
 const WL_PITCHING = [["IP", "inningsPitched"], ["H", "hits"], ["R", "runs"], ["ER", "earnedRuns"],
   ["BB", "baseOnBalls"], ["SO", "strikeOuts"], ["HR", "homeRuns"], ["ERA", "season"]];
 
-let wlSeason = null; // the /api/winter-leagues response
+let wlBase = "/api/winter-leagues"; // spring-games.js points this at /api/spring-games
+let wlSeason = null; // the status response of wlBase
 let wlLoad = null;   // this page's loader for one day
+let wlEmptyText = "No LIDOM, LVBP or LMP games on this date.";
 
 function wlEl(tag, className, children) {
   const node = document.createElement(tag);
@@ -94,7 +96,7 @@ async function wlToggleBox(game, day, card, header) {
   const body = wlEl("div", "wl-box", wlEl("div", "muted", "Loading box score..."));
   card.append(body);
   try {
-    body.replaceChildren(...wlBoxScore(game, await getJSON(`/api/winter-leagues/games/${game.game_pk}?date=${day}`)));
+    body.replaceChildren(...wlBoxScore(game, await getJSON(`${wlBase}/games/${game.game_pk}?date=${day}`)));
   } catch (err) {
     body.remove(); // so the next click tries again
     card.classList.remove("open");
@@ -158,7 +160,7 @@ async function wlLoadGames(day) {
   const mount = document.getElementById("games-mount");
   const heading = wlEl("div", "date-section-label", formatDateLabel(day));
   try {
-    const { games } = await getJSON(`/api/winter-leagues/games?date=${day}`);
+    const { games } = await getJSON(`${wlBase}/games?date=${day}`);
     const sections = wlSeason.leagues.flatMap((league) => {
       const own = games.filter((g) => g.league === league.abbr);
       return own.length ? [
@@ -166,7 +168,7 @@ async function wlLoadGames(day) {
         wlEl("div", "wl-grid", own.map((g) => wlGameCard(g, day))),
       ] : [];
     });
-    mount.replaceChildren(heading, ...(sections.length ? sections : [wlNoGames(day, "No LIDOM, LVBP or LMP games on this date.")]));
+    mount.replaceChildren(heading, ...(sections.length ? sections : [wlNoGames(day, wlEmptyText)]));
   } catch (err) {
     mount.replaceChildren(heading, wlUnavailable(day));
   }
@@ -176,7 +178,7 @@ async function wlLoadGames(day) {
 // loadDay(day) fills the page for a date.
 async function wlStart(loadDay) {
   try {
-    wlSeason = await getJSON("/api/winter-leagues");
+    wlSeason = await getJSON(wlBase);
   } catch (err) {
     return false;
   }

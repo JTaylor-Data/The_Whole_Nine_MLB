@@ -59,7 +59,8 @@ from api import cache
 from api.db import DB_PATH
 from api.warmup import warm_cache_sync
 from config.model_policy import CURRENT_SEASON
-from config.season_phase import is_postseason as _is_postseason
+from api import transitions
+from config import pull_schedule, season_calendar
 
 # A few days before 2021's actual opening day (~April 1) - close enough
 # that this doesn't sweep in a needless extra month of guaranteed-empty
@@ -75,10 +76,6 @@ EARLIEST_SEASON_START = date(2021, 3, 20)
 # which would otherwise be loaded at every boot just for this one module-level
 # constant. pull_statcast itself is imported lazily in _run() below.
 PLAYERS_GAMES_RECENT_WINDOW_DAYS = 3
-
-# POSTSEASON_MODE is now derived from config/season_phase.py (SEASON_PHASE env var
-# or the default set there). Do not change this line; change SEASON_PHASE instead.
-POSTSEASON_MODE = _is_postseason()
 
 _status = {"state": "idle", "detail": "", "started_at": None, "finished_at": None}
 _lock = threading.Lock()
@@ -284,12 +281,12 @@ def _refresh_prospects(season):
 AUDIT_REPORT_FILE = Path(DB_PATH).resolve().parent / "audit_report.txt"
 
 
-def _audit_stale_numbers():
+def _audit_stale_numbers(current_only=False):
     """Compares the stored numbers with their official sources (tools/audit_stale_numbers.py) and keeps
     the report in AUDIT_REPORT_FILE. Runs as its own process, like the prospect scripts. Read-only."""
     script = Path(__file__).resolve().parent.parent / "tools" / "audit_stale_numbers.py"
     result = subprocess.run(
-        [sys.executable, str(script), "--weekly"], capture_output=True, text=True, encoding="utf-8",
+        [sys.executable, str(script), "--weekly", *([str(CURRENT_SEASON)] if current_only else [])], capture_output=True, text=True, encoding="utf-8",
         errors="replace", timeout=AUDIT_TIMEOUT_SECONDS,
         env={**os.environ, "DB_PATH": str(DB_PATH), "PYTHONIOENCODING": "utf-8"},
     )
@@ -299,10 +296,17 @@ def _audit_stale_numbers():
     log.log(logging.WARNING if result.returncode else logging.INFO, "stale-number audit:\n%s", result.stdout.strip())
 
 
+# What a step that is not scheduled today hands back, where later code reads its result.
+_SKIPPED = {"checking for new pitch data": {"rows_inserted": 0, "failures": 0}}
+
+
 def _step(label, fn, failed):
     """Runs one refresh step. A step that raises is logged and recorded, and the rest still run: each
     step refreshes its own tables from its own source, so one source being down costs only that
     step, which keeps the data it already had. Returns the step's result, or None if it failed."""
+    if not pull_schedule.runs(label):
+        log.info("%s: not scheduled today in this part of the year", label)
+        return _SKIPPED.get(label)
     log.info("%s...", label)
     _status["detail"] = f"{label[0].upper()}{label[1:]}..."
     try:
@@ -322,11 +326,13 @@ def _pull_steps(full_warmup, season):
         # Checks the full history every time (see module docstring); the ingested_dates skip-list
         # makes that cheap. Imported here because it pulls in pybaseball (see the note above).
         from pulls.daily import pull_statcast
-        window = pull_statcast.WEEKLY_WINDOW_DAYS if weekly else pull_statcast.RECENT_WINDOW_DAYS
+        window = transitions.reread_days() or (pull_statcast.WEEKLY_WINDOW_DAYS if weekly or pull_schedule.in_season()
+                                               else pull_statcast.RECENT_WINDOW_DAYS)
         return pull_statcast.run(EARLIEST_SEASON_START.isoformat(), end.isoformat(), window)
 
     def players_games():
-        recent_cutoff = (end - timedelta(days=PLAYERS_GAMES_RECENT_WINDOW_DAYS)).isoformat()
+        days = 14 if pull_schedule.in_season() else PLAYERS_GAMES_RECENT_WINDOW_DAYS
+        recent_cutoff = (end - timedelta(days=days)).isoformat()
         return pull_players_games.run(since_date=recent_cutoff)
 
     def search_list():
@@ -342,11 +348,21 @@ def _pull_steps(full_warmup, season):
 
     def rosters():
         from pulls.daily.refresh_mlb_stats import run as _refresh_mlb_stats
-        _refresh_mlb_stats(season=season, skip_news=False, postseason=POSTSEASON_MODE)
+        _refresh_mlb_stats(season=season, skip_news=False,
+                           postseason=season_calendar.phase() == season_calendar.POSTSEASON)
 
     # Weekly jobs: skipped on manual refresh clicks.
     weekly = full_warmup and _prospects_due(season)
+    in_season = pull_schedule.in_season()
 
+    def season_dates():
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            season_calendar.refresh(conn)
+        finally:
+            conn.close()
+
+    _step("refreshing the season calendar", season_dates, failed)
     pitches_result = _step("checking for new pitch data", pitches, failed)
     # The pitch check is what makes this a successful pull: it decides whether the caches are rebuilt
     # and whether the next boot may skip pulling. The other steps only refresh their own tables.
@@ -366,9 +382,10 @@ def _pull_steps(full_warmup, season):
         _step("updating prospect rankings + scouting", lambda: _refresh_prospects(season), failed)
     _step("updating birth dates", lambda: pull_birth_dates.run(str(DB_PATH)), failed)
     _step("updating team moves", lambda: pull_team_moves.run(str(DB_PATH)), failed)
-    if weekly:
-        _step("auditing for stale numbers", _audit_stale_numbers, failed)
+    if weekly or (full_warmup and in_season):
+        _step("auditing for stale numbers", lambda: _audit_stale_numbers(current_only=in_season), failed)
 
+    transitions.run_due(pull_succeeded)
     if pull_succeeded:
         _record_pull_finished()
     # These pages read tables the steps above refresh (schedule, rosters, team stats) and do not depend
@@ -403,7 +420,9 @@ def _run(full_warmup, restart_after=False):
 
     # The scheduled run: everything is saved, so hand the rebuild to a fresh process (see
     # _REBUILD_PENDING_FILE). A failed pull rebuilds nothing, so it stays here and just warms.
-    if restart_after and pull_succeeded:
+    # Only if something changed (in winter and spring most nights nothing does) or the season is on.
+    rebuild = pull_succeeded and pull_schedule.rebuild_needed(new_pitches)
+    if restart_after and rebuild:
         _restart_for_rebuild(new_pitches)
 
     # Warm-up runs in its OWN try/except, regardless of whether the pull
@@ -421,7 +440,7 @@ def _run(full_warmup, restart_after=False):
         # warm-up below rebuilds them, so the player pages are rebuilt from the data every single day.
         # Finished seasons are untouched (unchanged, and slow to rebuild on the small machine), as are
         # the percentile pools persisted on disk. A failed pull leaves the existing caches alone.
-        if full_warmup and pull_succeeded:
+        if full_warmup and rebuild:
             from analytics import stuff_model
 
             cache.clear_current_season(CURRENT_SEASON)
@@ -447,7 +466,10 @@ def _run(full_warmup, restart_after=False):
         # the committed parquet whenever it exists.
         if pull_succeeded and new_pitches > 0:
             _precompute_tunneling_pairs(season)
-        warm_cache_sync(full=full_warmup)
+        if restart_after and pull_succeeded and not rebuild:
+            log.info("nothing changed tonight in winter or spring - no restart and no rebuild")
+        else:
+            warm_cache_sync(full=full_warmup)
         _status["state"] = "done" if pull_succeeded else "error"
         _status["detail"] = summary if pull_succeeded else summary + " (warmed from existing data)"
         log.info("warm-up done")

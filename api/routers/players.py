@@ -507,18 +507,15 @@ def _il_status(conn, player_id):
     for how start_date/injury are real (parsed from the transactions feed)
     and min_return_date is a real computed lower bound, not a guess.
 
-    Returns None when SHOW_IL_PLAQUES is False (postseason / offseason) so the
-    backend never fetches injury data outside the regular season and the frontend
-    receives null, rendering no IL badge.
+    Returns None when the entry gets no badge (config.season_calendar.il_shows): never in the
+    postseason, and in winter and spring only for an injury that outlasts the next Opening Day.
     """
-    from config.season_phase import SHOW_IL_PLAQUES
-    if not SHOW_IL_PLAQUES:
-        return None
+    from config.season_calendar import il_shows
     row = conn.execute(
         "SELECT il_type, il_label, start_date, injury, min_return_date FROM il_status WHERE player_id = ?",
         (player_id,),
     ).fetchone()
-    if row is None:
+    if row is None or not il_shows(row[4]):
         return None
     il_type, il_label, start_date, injury, min_return_date = row
     return {

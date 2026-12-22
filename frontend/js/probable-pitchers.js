@@ -236,8 +236,32 @@ async function loadGames(startDate, windowDays = 7) {
   }
 }
 
+// A header for the four days the season turns over (api/main.py _special_day, dates from the season clock).
+const SPECIAL_DAYS = {
+  spring_start: ["Spring training opens", "Pitchers and catchers are at work and the games begin soon."],
+  opening_day: ["Opening Day", "The regular season starts today."],
+  playoffs_start: ["The playoffs begin", "The regular season is over; the bracket is on the Playoffs tab."],
+  winter_start: ["The offseason begins", "The season is final. Winter league games are on this page until spring training."],
+};
+
+async function showSpecialDay() {
+  try {
+    const meta = await getMeta();
+    const text = SPECIAL_DAYS[meta.special_day];
+    if (!text) return;
+    const box = document.createElement("div");
+    box.className = "special-day";
+    const title = document.createElement("strong");
+    title.textContent = text[0];
+    box.append(title, " ", text[1]);
+    document.getElementById("freshness-note").before(box);
+  } catch (err) { /* the page works without it */ }
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  showSpecialDay();
   if (await showWinterLeagues()) return; // offseason view, js/winter-leagues.js
+  if (await showSpringGames()) return; // spring training view, js/spring-games.js
   const today = new Date().toISOString().slice(0, 10);
   loadGames(today);
 });

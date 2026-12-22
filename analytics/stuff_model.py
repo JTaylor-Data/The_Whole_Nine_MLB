@@ -353,7 +353,8 @@ def compute_stuff_plus_by_stand(conn, season):
 def overall_stuff_plus(stuff_plus_table, pitcher_id):
     """Usage-weighted average Stuff+ across every pitch type this pitcher
     throws, from the table returned by compute_stuff_plus."""
-    if pitcher_id not in stuff_plus_table.index.get_level_values("pitcher_id"):
-        return np.nan
+    if "pitcher_id" not in stuff_plus_table.index.names or \
+            pitcher_id not in stuff_plus_table.index.get_level_values("pitcher_id"):
+        return np.nan  # also the empty table of a season with no games yet
     rows = stuff_plus_table.xs(pitcher_id, level="pitcher_id")
     return np.average(rows["stuff_plus"], weights=rows["n_pitches"])

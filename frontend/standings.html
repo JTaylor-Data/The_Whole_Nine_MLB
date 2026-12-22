@@ -32,7 +32,7 @@
       <span class="rs-freeze-banner-icon">&#128197;</span>
       Regular season complete &mdash; these are the final <span id="rs-freeze-year">2026</span> standings.
     </div>
-    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&m.season_phase!=='REGULAR_SEASON'){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
+    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&(m.season_phase!=='REGULAR_SEASON'||m.season_started===false)){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
     <div class="muted" style="font-size:12px; margin-bottom:10px;">
       Best overall record in the league highlighted in gold. Standings computed from full-season game results
       via the site's own data, not a live standings feed - refresh with the "Refresh data" button after re-running
@@ -45,7 +45,7 @@
 
   <script src="js/api.js?v=21"></script>
   <script src="js/gradient.js?v=23"></script>
-  <script src="js/nav.js?v=123"></script>
+  <script src="js/nav.js?v=124"></script>
   <script src="js/season-select.js?v=20"></script>
   <script src="js/winter-leagues.js?v=3"></script>
   <script src="js/winter-standings.js?v=1"></script>

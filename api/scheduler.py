@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 log = logging.getLogger("scheduler")
 
 from api import pull, refresh_window
-from config.season_phase import SEASON_PHASE, REGULAR_SEASON
+from config import season_calendar
 
 SCHEDULE_TZ = ZoneInfo("America/Toronto")
 
@@ -146,13 +146,13 @@ def _daily_loop():
 
 def _weekly_rescore_loop():
     """Background thread that fires the rescore script every Sunday at 4 AM.
-    Gated on SEASON_PHASE=REGULAR_SEASON — skipped during POSTSEASON and OFFSEASON
+    Gated on the regular season - skipped in the postseason, spring and winter
     (postseason pitch data doesn't affect historical parquets; offseason has no
     new pitches; only the current regular season accumulates pitches week-to-week)."""
     while True:
         time.sleep(_seconds_until_next_sunday_rescore())
-        if SEASON_PHASE != REGULAR_SEASON:
-            log.info("weekly rescore skipped: SEASON_PHASE=%s (only runs during REGULAR_SEASON)", SEASON_PHASE)
+        if season_calendar.phase() != season_calendar.REGULAR_SEASON:
+            log.info("weekly rescore skipped: phase is %s (only runs during the regular season)", season_calendar.phase())
             time.sleep(3600)
             continue
         from api.warmup import CURRENT_SEASON

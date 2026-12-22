@@ -187,7 +187,7 @@
       <span class="rs-freeze-banner-icon">&#128197;</span>
       Data includes postseason results.
     </div>
-    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&m.season_phase!=='REGULAR_SEASON'){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
+    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&(m.season_phase!=='REGULAR_SEASON'||m.season_started===false)){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
     <div class="freshness-note" id="freshness-note"></div>
     <div id="motd-mount"></div>
     <div id="games-mount"></div>
@@ -195,9 +195,10 @@
 
   <script src="js/api.js?v=21"></script>
   <script src="js/gradient.js?v=23"></script>
-  <script src="js/nav.js?v=123"></script>
-  <script src="js/winter-leagues.js?v=3"></script>
-  <script src="js/probable-pitchers.js?v=9"></script>
+  <script src="js/nav.js?v=124"></script>
+  <script src="js/winter-leagues.js?v=4"></script>
+  <script src="js/spring-games.js?v=1"></script>
+  <script src="js/probable-pitchers.js?v=10"></script>
 </body>
 </html>
 

@@ -22,14 +22,16 @@ const MODELS_GROUP = [
   { href: "deception-model.html", label: "Deception+" },
   { href: "location-model.html", label: "Location+" },
 ];
-// `when` limits a tab to part of the year. `winter` is true from the day after the World
-// Series until two weeks before Opening Day (api/routers/winter_leagues.py); months count from 0.
+// Which pages that come and go show today is decided by the server's season clock
+// (config/season_calendar.py, sent as /api/meta `pages`, keyed by file name); a page the
+// table doesn't mention always shows. `comesAndGoes` tabs start hidden until it answers.
 const PLAYOFFS_GROUP = [
   { href: "playoffs-bracket.html", label: "Bracket" },
-  { href: "playoffs.html", label: "WC Race" },
-  { href: "playoffs-roster.html", label: "Rosters", when: (winter) => !winter && new Date().getMonth() >= 7 }, // from August 1
-  { href: "winter-playoffs.html", label: "Winter Leagues", when: (winter) => winter },
+  { comesAndGoes: true, href: "playoffs.html", label: "WC Race" },
+  { comesAndGoes: true, href: "playoffs-roster.html", label: "Rosters" },
+  { comesAndGoes: true, href: "winter-playoffs.html", label: "Winter Leagues" },
 ];
+const pageShows = (pages, href) => !pages || pages[href] !== false;
 
 const GAMES_GROUP = [
   { href: "probable-pitchers.html", label: "Probable Pitchers" },
@@ -69,6 +71,12 @@ function initNav() {
 
   getMeta()
     .then((meta) => {
+      mount.querySelectorAll(".nav-links a").forEach((a) => {
+        const href = a.getAttribute("href");
+        if (!pageShows(meta.pages, href)) a.hidden = href !== current;
+        // The Playoffs tab opens on the winter league page in winter, the bracket otherwise.
+        if (href === "playoffs-bracket.html" && meta.pages?.playoffs_default) a.href = meta.pages.playoffs_default;
+      });
       const el = document.getElementById("nav-data-as-of");
       if (el) {
         // "Refreshed" = when the last scheduled pull completed (it runs daily and,
@@ -100,16 +108,14 @@ function initSubNav() {
   const group = [PLAYER_GROUP, MODELS_GROUP, PLAYOFFS_GROUP, GAMES_GROUP].find((g) => g.some((l) => l.href === current));
   if (!group) return;
   const links = group
-    .map((l) => `<a href="${l.href}" class="${l.href === current ? "active" : ""}"${l.when && l.href !== current ? " hidden" : ""}>${l.label}</a>`)
+    .map((l) => `<a href="${l.href}" class="${l.href === current ? "active" : ""}"${l.comesAndGoes && l.href !== current ? " hidden" : ""}>${l.label}</a>`)
     .join("");
   mount.innerHTML = `<div class="subnav-inner">${links}</div>`;
-  if (mount.querySelector("a[hidden]")) {
-    getJSON("/api/winter-leagues", { persist: true }).then((winter) => {
-      group.forEach((l, i) => {
-        if (l.when && l.href !== current) mount.querySelectorAll("a")[i].hidden = !l.when(winter.active);
-      });
-    }).catch(() => {});
-  }
+  getMeta().then((meta) => {
+    group.forEach((l, i) => {
+      if (l.comesAndGoes && l.href !== current) mount.querySelectorAll("a")[i].hidden = !pageShows(meta.pages, l.href);
+    });
+  }).catch(() => {});
 }
 
 // Team card popup - click ANY team logo anywhere on the site. Wired here
