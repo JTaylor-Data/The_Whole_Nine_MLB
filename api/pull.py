@@ -304,7 +304,9 @@ def _step(label, fn, failed):
     """Runs one refresh step. A step that raises is logged and recorded, and the rest still run: each
     step refreshes its own tables from its own source, so one source being down costs only that
     step, which keeps the data it already had. Returns the step's result, or None if it failed."""
-    if not pull_schedule.runs(label):
+    # The final re-check of a finished season must read the pitches even on a day they are not scheduled.
+    due_anyway = label == "checking for new pitch data" and transitions.reread_days()
+    if not (pull_schedule.runs(label) or due_anyway):
         log.info("%s: not scheduled today in this part of the year", label)
         return _SKIPPED.get(label)
     log.info("%s...", label)
