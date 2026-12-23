@@ -1,0 +1,37 @@
+{
+  "contact_email": "josh.scott.tay@gmail.com",
+  "articles": [
+    {
+      "slug": "luck-plus",
+      "title": "A Time-Series Luck Analysis: Built to Last, or Built to Regress?",
+      "author": "Joshua Taylor",
+      "date": "December 2026",
+      "note": "My first project",
+      "tags": [
+        "Time-series analysis",
+        "Ridge regression",
+        "Predictive modelling",
+        "Ablation testing"
+      ],
+      "preview": "img/research/luck-plus/preview.jpg",
+      "preview_alt": "Tables of the luckiest and unluckiest teams of the last decade by Luck+ score",
+      "links": [
+        {
+          "kind": "github",
+          "label": "GitHub repo",
+          "url": "https://github.com/JTaylor-Data/Luck-Plus-MLB"
+        },
+        {
+          "kind": "tableau",
+          "label": "Tableau dashboards",
+          "url": "https://public.tableau.com/app/profile/joshua.taylor1142/vizzes"
+        },
+        {
+          "kind": "excel",
+          "label": "Final table (Excel)",
+          "url": "https://github.com/JTaylor-Data/Luck-Plus-MLB/raw/main/final_table.xlsx"
+        }
+      ]
+    }
+  ]
+}

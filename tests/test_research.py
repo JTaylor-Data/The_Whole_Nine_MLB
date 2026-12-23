@@ -1,0 +1,47 @@
+"""The Research page's content (frontend/content/articles): every article has its text, preview and pictures."""
+import json
+import re
+from pathlib import Path
+
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+INDEX = json.loads((FRONTEND / "content" / "articles" / "index.json").read_text(encoding="utf-8"))
+
+
+def test_every_article_has_its_files():
+    for article in INDEX["articles"]:
+        body = (FRONTEND / "content" / "articles" / f"{article['slug']}.html").read_text(encoding="utf-8")
+        assert body.count("<p>") >= 2, "the card shows the first two paragraphs"
+        assert (FRONTEND / article["preview"]).is_file()
+        for src in re.findall(r'<img src="([^"]+)"', body):
+            assert (FRONTEND / src).is_file(), f"{article['slug']}: missing {src}"
+        assert 1 <= len(article["tags"]) <= 4, "the tags must fit on one line"
+
+
+def test_nothing_else_depends_on_the_page():
+    """It can be unplugged by deleting its own files and one menu line."""
+    own = {"research.html", "research.css", "research.js", "test_research.py", "docx_to_article.py", "research_page.md"}
+    root = FRONTEND.parent
+    users = []
+    for pattern in ("frontend/*.html", "frontend/js/*.js", "frontend/css/*.css", "api/**/*.py", "config/*.py"):
+        for path in root.glob(pattern):
+            if path.name not in own and re.search(r"research\.(html|js|css)|content/articles", path.read_text(encoding="utf-8", errors="ignore")):
+                users.append(path.name)
+    assert sorted(users) == ["main.py", "nav.js"]  # main.py: "/" opens the page if it exists, else the player page
+
+
+def test_site_opens_on_the_research_page(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from api import main
+    client = TestClient(main.app, follow_redirects=False)
+    resp = client.get("/")
+    assert resp.status_code == 307 and resp.headers["location"] == "/research.html"
+    (tmp_path / "index.html").write_text("player page")
+    monkeypatch.setattr(main, "frontend_dir", tmp_path)  # unplugged: no research.html there
+    assert client.get("/").text == "player page"
+
+
+def test_link_blocks_are_safe_web_links():
+    for article in INDEX["articles"]:
+        for link in article.get("links", []):
+            assert link["kind"] in ("github", "tableau", "excel") and link["label"]
+            assert link["url"] == "" or link["url"].startswith("https://"), "empty hides the block; otherwise https only"
