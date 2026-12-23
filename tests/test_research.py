@@ -38,3 +38,10 @@ def test_site_opens_on_the_research_page(monkeypatch, tmp_path):
     (tmp_path / "index.html").write_text("player page")
     monkeypatch.setattr(main, "frontend_dir", tmp_path)  # unplugged: no research.html there
     assert client.get("/").text == "player page"
+
+
+def test_link_blocks_are_safe_web_links():
+    for article in INDEX["articles"]:
+        for link in article.get("links", []):
+            assert link["kind"] in ("github", "tableau", "excel") and link["label"]
+            assert link["url"] == "" or link["url"].startswith("https://"), "empty hides the block; otherwise https only"

@@ -19,17 +19,17 @@
         {
           "kind": "github",
           "label": "GitHub repo",
-          "url": ""
+          "url": "https://github.com/JTaylor-Data/Luck-Plus-MLB"
         },
         {
           "kind": "tableau",
           "label": "Tableau dashboards",
-          "url": ""
+          "url": "https://public.tableau.com/app/profile/joshua.taylor1142/vizzes"
         },
         {
           "kind": "excel",
-          "label": "Final_table (Excel)",
-          "url": ""
+          "label": "Final table (Excel)",
+          "url": "https://github.com/JTaylor-Data/Luck-Plus-MLB/raw/main/final_table.xlsx"
         }
       ]
     }
