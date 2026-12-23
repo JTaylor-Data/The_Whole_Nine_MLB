@@ -42,6 +42,20 @@ function rsNote(email) {
     link, " with any constructive comments. Hope you enjoy!");
 }
 
+// The small contents block beside an article: one button per heading, scrolling the window to it.
+function rsContents(content) {
+  const toc = rsEl("nav", "rs-toc");
+  toc.setAttribute("aria-label", "Sections");
+  toc.append(rsEl("div", "rs-toc-title", "In this article"));
+  for (const heading of content.querySelectorAll("h2, h3")) {
+    const item = rsEl("button", `rs-toc-item ${heading.tagName === "H3" ? "sub" : ""}`, heading.textContent);
+    item.type = "button";
+    item.addEventListener("click", () => heading.scrollIntoView({ behavior: "smooth", block: "start" }));
+    toc.append(item);
+  }
+  return toc;
+}
+
 function rsWindow(article, body) {
   const dialog = rsEl("dialog", "rs-win");
   dialog.setAttribute("aria-label", article.title);
@@ -53,7 +67,10 @@ function rsWindow(article, body) {
   const content = rsEl("div", "rs-article", [...body.children].map((n) => n.cloneNode(true)));
   dialog.append(
     rsEl("div", "rs-win-head", [rsEl("span", "rs-win-title", article.title), close]),
-    rsEl("div", "rs-win-scroll", [rsEl("h1", "", article.title), meta, content]),
+    rsEl("div", "rs-win-scroll", rsEl("div", "rs-layout", [
+      rsContents(content),
+      rsEl("div", "rs-main", [rsEl("h1", "", article.title), meta, content]),
+    ])),
   );
   // A click on the dimmed area outside the window closes it too.
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
