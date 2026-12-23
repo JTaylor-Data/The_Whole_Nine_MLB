@@ -45,11 +45,7 @@
 .rs-link:hover { border-color: var(--forest-light); box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.12); }
 .rs-link:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
 .rs-link svg { width: 15px; height: 15px; flex-shrink: 0; }
-.rs-dash {
-  display: block; margin-top: 18px; padding: 14px 18px; text-align: center; font-weight: 700; font-size: 14px;
-  color: var(--forest); background: var(--bark-tint); border: 1px solid var(--border); border-radius: var(--radius); text-decoration: none;
-}
-.rs-dash:hover { border-color: var(--forest-light); box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.12); }
+.nav-links a.rs-spot { border: 2px solid #e0b43c; padding: 6px 10px; color: #fff; }
 .rs-soon {
   border: 2px dashed var(--border); border-radius: var(--radius); padding: 14px 18px;
   color: var(--text-muted); font-weight: 700; font-size: 13px;

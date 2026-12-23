@@ -102,6 +102,8 @@ function rsCard(article, body) {
 }
 
 async function rsStart() {
+  // The site opens here, so the Player tab gets a gold outline to point visitors to the dashboard.
+  document.querySelector('.nav-links a[href="index.html"]')?.classList.add("rs-spot");
   const mount = document.getElementById("research-mount");
   try {
     const index = await (await rsFetch("content/articles/index.json")).json();
