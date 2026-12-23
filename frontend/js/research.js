@@ -90,7 +90,6 @@ function rsCard(article, body) {
   return rsEl("article", "rs-card", [
     rsEl("div", "rs-card-img", img),
     rsEl("div", "rs-card-body", [
-      rsEl("div", "rs-tags", article.tags.map((t) => rsEl("span", "rs-tag", t))),
       rsEl("h2", "", article.title),
       rsEl("p", "rs-meta", [`By ${article.author} \u00b7 ${article.date} \u00b7 ${minutes} min read`,
         article.note ? rsEl("span", "rs-first", article.note) : ""]),

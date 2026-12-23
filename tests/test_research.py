@@ -14,7 +14,6 @@ def test_every_article_has_its_files():
         assert (FRONTEND / article["preview"]).is_file()
         for src in re.findall(r'<img src="([^"]+)"', body):
             assert (FRONTEND / src).is_file(), f"{article['slug']}: missing {src}"
-        assert 1 <= len(article["tags"]) <= 4, "the tags must fit on one line"
 
 
 def test_nothing_else_depends_on_the_page():
