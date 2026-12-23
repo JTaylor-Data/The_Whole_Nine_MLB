@@ -42,7 +42,7 @@ function rsNote(email) {
     link, " with any constructive comments. Hope you enjoy!");
 }
 
-// The small contents block beside an article: "Intro" (the top) and one button per section heading.
+// The small floating contents block on the left of the reading window: "Intro" (the top) and one button per section heading.
 function rsContents(content) {
   const toc = rsEl("nav", "rs-toc");
   toc.setAttribute("aria-label", "Sections");
@@ -52,7 +52,7 @@ function rsContents(content) {
     item.addEventListener("click", go);
     toc.append(item);
   };
-  add("Intro", () => toc.closest(".rs-win-scroll").scrollTo({ top: 0, behavior: "smooth" }));
+  add("Intro", () => toc.parentElement.querySelector(".rs-win-scroll").scrollTo({ top: 0, behavior: "smooth" }));
   for (const heading of content.querySelectorAll("h2")) {
     add(heading.textContent, () => heading.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
@@ -70,10 +70,8 @@ function rsWindow(article, body) {
   const content = rsEl("div", "rs-article", [...body.children].map((n) => n.cloneNode(true)));
   dialog.append(
     rsEl("div", "rs-win-head", [rsEl("span", "rs-win-title", article.title), close]),
-    rsEl("div", "rs-win-scroll", rsEl("div", "rs-layout", [
-      rsContents(content),
-      rsEl("div", "rs-main", [rsEl("h1", "", article.title), meta, content]),
-    ])),
+    rsEl("div", "rs-win-scroll", [rsEl("h1", "", article.title), meta, content]),
+    rsContents(content),
   );
   // A click on the dimmed area outside the window closes it too.
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
