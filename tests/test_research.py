@@ -15,3 +15,15 @@ def test_every_article_has_its_files():
         for src in re.findall(r'<img src="([^"]+)"', body):
             assert (FRONTEND / src).is_file(), f"{article['slug']}: missing {src}"
         assert 1 <= len(article["tags"]) <= 4, "the tags must fit on one line"
+
+
+def test_nothing_else_depends_on_the_page():
+    """It can be unplugged by deleting its own files and one menu line."""
+    own = {"research.html", "research.css", "research.js", "test_research.py", "docx_to_article.py", "research_page.md"}
+    root = FRONTEND.parent
+    users = []
+    for pattern in ("frontend/*.html", "frontend/js/*.js", "frontend/css/*.css", "api/**/*.py", "config/*.py"):
+        for path in root.glob(pattern):
+            if path.name not in own and re.search(r"research\.(html|js|css)|content/articles", path.read_text(encoding="utf-8", errors="ignore")):
+                users.append(path.name)
+    assert users == ["nav.js"]

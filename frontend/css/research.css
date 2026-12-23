@@ -32,6 +32,16 @@
 .rs-btn:hover { background: #386f52; }
 .rs-btn:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
 .rs-btn.ghost { background: #fff; color: var(--forest); border: 1px solid var(--border); padding: 6px 14px; }
+.rs-links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.rs-links:empty { display: none; }
+.rs-link {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); font-size: 13px; font-weight: 600;
+  color: var(--text); text-decoration: none; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.rs-link:hover { border-color: var(--forest-light); box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.12); }
+.rs-link:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
+.rs-link svg { width: 15px; height: 15px; flex-shrink: 0; }
 .rs-soon {
   border: 2px dashed var(--border); border-radius: var(--radius); padding: 14px 18px;
   color: var(--text-muted); font-weight: 700; font-size: 13px;

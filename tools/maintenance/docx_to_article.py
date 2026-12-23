@@ -11,7 +11,6 @@ the result in the page.
 """
 import html
 import re
-import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -57,14 +56,33 @@ def _inline(runs):
     return re.sub(r"\s+", " ", "".join(parts)).strip()
 
 
+def _words(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _check_wording(body, page):
+    """Stops with an error unless the page holds exactly the document's own words, in order (apart from the
+    title, which the page shows itself, and spacing)."""
+    source = _words(" ".join("".join(t.text or "" for t in p.iter(W + "t")) for p in body.findall(W + "p")[1:]))
+    # Block tags separate words; bold and italic tags do not.
+    page_text = _words(html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</(p|h2|h3|div)>", " ", page))))
+    if source != page_text:
+        position = next((i for i, (x, y) in enumerate(zip(source, page_text)) if x != y), min(len(source), len(page_text)))
+        raise SystemExit(f"The page's words differ from the document at character {position}:\n"
+                         f"  document: ...{source[max(0, position - 40):position + 40]}...\n"
+                         f"  page:     ...{page_text[max(0, position - 40):position + 40]}...")
+    print(f"Checked: the page holds all {len(source.split()):,} words of the document, unchanged.")
+
+
 def convert(docx, slug):
     archive = zipfile.ZipFile(docx)
     rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(archive.read("word/_rels/document.xml.rels"))
             if r.get("Target", "").startswith("media/")}
     body = ET.fromstring(archive.read("word/document.xml")).find(W + "body")
     images_dir = ROOT / "frontend" / "img" / "research" / slug
-    shutil.rmtree(images_dir, ignore_errors=True)
-    images_dir.mkdir(parents=True)
+    images_dir.mkdir(parents=True, exist_ok=True)
+    for old in images_dir.glob("figure-*"):  # the page's other pictures (its banner) stay
+        old.unlink()
     blocks, figure = [], 0
     for index, paragraph in enumerate(body.findall(W + "p")):
         pics = [b.get(R + "embed") for b in paragraph.iter(A + "blip")]
@@ -88,9 +106,11 @@ def convert(docx, slug):
             blocks.append(f"<h2>{html.escape(text)}</h2>")
         else:
             blocks.append(f"<p>{_inline(runs)}</p>")
+    page = "\n".join(blocks) + "\n"
+    _check_wording(body, page)
     out = ROOT / "frontend" / "content" / "articles"
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{slug}.html").write_text("\n".join(blocks) + "\n", encoding="utf-8")
+    (out / f"{slug}.html").write_text(page, encoding="utf-8")
     print(f"{len(blocks)} blocks, {figure} figures -> {out / (slug + '.html')}")
 
 

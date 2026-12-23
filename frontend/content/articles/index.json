@@ -7,9 +7,31 @@
       "author": "Joshua Taylor",
       "date": "December 2026",
       "note": "My first project",
-      "tags": ["Time-series analysis", "Ridge regression", "Predictive modelling", "Ablation testing"],
+      "tags": [
+        "Time-series analysis",
+        "Ridge regression",
+        "Predictive modelling",
+        "Ablation testing"
+      ],
       "preview": "img/research/luck-plus/preview.jpg",
-      "preview_alt": "Tables of the luckiest and unluckiest teams of the last decade by Luck+ score"
+      "preview_alt": "Tables of the luckiest and unluckiest teams of the last decade by Luck+ score",
+      "links": [
+        {
+          "kind": "github",
+          "label": "GitHub repo",
+          "url": ""
+        },
+        {
+          "kind": "tableau",
+          "label": "Tableau dashboards",
+          "url": ""
+        },
+        {
+          "kind": "excel",
+          "label": "Final_table (Excel)",
+          "url": ""
+        }
+      ]
     }
   ]
 }
