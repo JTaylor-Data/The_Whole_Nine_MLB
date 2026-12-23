@@ -9,18 +9,8 @@ import pytest
 from api.db import DB_PATH
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON
 from tools import audit_stale_numbers as audit
+from tools.audit_known import KNOWN
 
-KNOWN = {
-    2015: ["batters faced: official 183,628, stored 183,602"],
-    2016: ["batters faced: official 184,580, stored 184,548", "Stuff+: scores cover 92% of pitches"],
-    2017: ["oaa: 1 of 534 differ, largest gap 2; 0 missing; 0 no longer listed",
-           "batters faced: official 185,295, stored 185,261"],
-    2018: ["batters faced: official 185,139, stored 185,111"],
-    2019: ["sprint_speed: 0 of 601 differ; 0 missing; 1 no longer listed"],
-    2022: ["batters faced: official 182,052, stored 182,051"],
-    2025: ["oaa: 1 of 568 differ, largest gap 2; 0 missing; 0 no longer listed"],
-    2026: ["Deception+: scores cover 74% of pitches"],  # model to-do
-}
 
 
 @pytest.mark.full

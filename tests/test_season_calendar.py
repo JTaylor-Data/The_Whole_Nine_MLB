@@ -117,3 +117,20 @@ def test_transitions(monkeypatch, tmp_path):
     transitions.run_due(True, date(2026, 11, 20))
     assert transitions.pending(date(2026, 11, 20)) == []
     assert transitions.pending(date(2026, 4, 5)) == []
+
+
+def test_problem_email_only_when_something_is_wrong(monkeypatch):
+    from api import pull
+    sent = []
+    monkeypatch.setattr(pull.visits, "ENABLED", True)
+    monkeypatch.setattr(pull.visits, "_send", lambda subject, text: sent.append(text))
+    pull._email_problems(True, [], [])
+    assert sent == []
+    pull._email_problems(False, ["updating team stats"], ["2026: oops: 3"])
+    assert "pitch data check failed" in sent[0] and "updating team stats" in sent[0] and "2026: oops" in sent[0]
+
+
+def test_audit_lines_that_are_accepted_gaps_are_not_problems():
+    from tools.audit_known import unexpected
+    out = "tables\n2016\n  batters faced: official 184,580, stored 184,548\n  oops: 3\n\n1 thing(s) out of date."
+    assert unexpected(out) == ["2016: oops: 3"]

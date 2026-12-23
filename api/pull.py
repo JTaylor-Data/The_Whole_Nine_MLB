@@ -59,7 +59,8 @@ from api import cache
 from api.db import DB_PATH
 from api.warmup import warm_cache_sync
 from config.model_policy import CURRENT_SEASON
-from api import transitions
+from api import transitions, visits
+from tools import audit_known
 from config import pull_schedule, season_calendar
 
 # A few days before 2021's actual opening day (~April 1) - close enough
@@ -293,11 +294,26 @@ def _audit_stale_numbers(current_only=False):
     if "Traceback" in result.stderr:
         raise RuntimeError(result.stderr.strip()[-1500:])
     AUDIT_REPORT_FILE.write_text(f"{datetime.now().isoformat(timespec='minutes')}\n{result.stdout}", encoding="utf-8")
+    return audit_known.unexpected(result.stdout)
     log.log(logging.WARNING if result.returncode else logging.INFO, "stale-number audit:\n%s", result.stdout.strip())
 
 
 # What a step that is not scheduled today hands back, where later code reads its result.
 _SKIPPED = {"checking for new pitch data": {"rows_inserted": 0, "failures": 0}}
+
+
+def _email_problems(pull_succeeded, failed, audit_problems):
+    """Tells Josh by email when the night's pull or the source audit found something wrong (same sender as
+    the visit email; nothing is sent when all is well or email is not set up)."""
+    lines = ([] if pull_succeeded else ["The pitch data check failed."]) \
+        + [f"Step failed and kept its previous data: {label}" for label in failed] \
+        + [f"Audit: {line}" for line in audit_problems]
+    if not lines or not visits.ENABLED:
+        return
+    try:
+        visits._send("The Whole Nine: tonight's checks found a problem", "\n".join(lines))
+    except Exception:
+        log.exception("could not send the problem email")
 
 
 def _step(label, fn, failed):
@@ -384,10 +400,13 @@ def _pull_steps(full_warmup, season):
         _step("updating prospect rankings + scouting", lambda: _refresh_prospects(season), failed)
     _step("updating birth dates", lambda: pull_birth_dates.run(str(DB_PATH)), failed)
     _step("updating team moves", lambda: pull_team_moves.run(str(DB_PATH)), failed)
+    audit_problems = []
     if weekly or (full_warmup and in_season):
-        _step("auditing for stale numbers", lambda: _audit_stale_numbers(current_only=in_season), failed)
+        audit_problems = _step("auditing for stale numbers", lambda: _audit_stale_numbers(current_only=in_season), failed) or []
 
     transitions.run_due(pull_succeeded)
+    if full_warmup:  # the nightly and boot runs, not a manual refresh click
+        _email_problems(pull_succeeded, failed, audit_problems)
     if pull_succeeded:
         _record_pull_finished()
     # These pages read tables the steps above refresh (schedule, rosters, team stats) and do not depend
