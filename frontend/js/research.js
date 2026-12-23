@@ -42,16 +42,19 @@ function rsNote(email) {
     link, " with any constructive comments. Hope you enjoy!");
 }
 
-// The small contents block beside an article: one button per heading, scrolling the window to it.
+// The small contents block beside an article: "Intro" (the top) and one button per section heading.
 function rsContents(content) {
   const toc = rsEl("nav", "rs-toc");
   toc.setAttribute("aria-label", "Sections");
-  toc.append(rsEl("div", "rs-toc-title", "In this article"));
-  for (const heading of content.querySelectorAll("h2, h3")) {
-    const item = rsEl("button", `rs-toc-item ${heading.tagName === "H3" ? "sub" : ""}`, heading.textContent);
+  const add = (label, go) => {
+    const item = rsEl("button", "rs-toc-item", label);
     item.type = "button";
-    item.addEventListener("click", () => heading.scrollIntoView({ behavior: "smooth", block: "start" }));
+    item.addEventListener("click", go);
     toc.append(item);
+  };
+  add("Intro", () => toc.closest(".rs-win-scroll").scrollTo({ top: 0, behavior: "smooth" }));
+  for (const heading of content.querySelectorAll("h2")) {
+    add(heading.textContent, () => heading.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
   return toc;
 }
