@@ -1,7 +1,7 @@
 // Research page: the cards come from content/articles/index.json, each article's text from
 // content/articles/<slug>.html (made by tools/maintenance/docx_to_article.py). All text from
 // those files goes in through textContent or DOMParser, never string-pasted into the page.
-const RS_EXCERPT_PARAGRAPHS = 3;
+const RS_EXCERPT_PARAGRAPHS = 2;
 const RS_WORDS_PER_MINUTE = 220;
 
 function rsEl(tag, className, children) {

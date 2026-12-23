@@ -10,7 +10,7 @@ INDEX = json.loads((FRONTEND / "content" / "articles" / "index.json").read_text(
 def test_every_article_has_its_files():
     for article in INDEX["articles"]:
         body = (FRONTEND / "content" / "articles" / f"{article['slug']}.html").read_text(encoding="utf-8")
-        assert body.count("<p>") >= 3, "the card shows the first three paragraphs"
+        assert body.count("<p>") >= 2, "the card shows the first two paragraphs"
         assert (FRONTEND / article["preview"]).is_file()
         for src in re.findall(r'<img src="([^"]+)"', body):
             assert (FRONTEND / src).is_file(), f"{article['slug']}: missing {src}"
