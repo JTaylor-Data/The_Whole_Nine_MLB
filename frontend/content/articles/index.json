@@ -1,0 +1,15 @@
+{
+  "contact_email": "[your email]",
+  "articles": [
+    {
+      "slug": "luck-plus",
+      "title": "A Time-Series Luck Analysis: Built to Last, or Built to Regress?",
+      "author": "Joshua Taylor",
+      "date": "December 2026",
+      "note": "My first project",
+      "tags": ["Time-series analysis", "Ridge regression", "Predictive modelling", "Ablation testing"],
+      "preview": "img/research/luck-plus/preview.jpg",
+      "preview_alt": "Tables of the luckiest and unluckiest teams of the last decade by Luck+ score"
+    }
+  ]
+}
