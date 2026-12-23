@@ -26,4 +26,15 @@ def test_nothing_else_depends_on_the_page():
         for path in root.glob(pattern):
             if path.name not in own and re.search(r"research\.(html|js|css)|content/articles", path.read_text(encoding="utf-8", errors="ignore")):
                 users.append(path.name)
-    assert users == ["nav.js"]
+    assert sorted(users) == ["main.py", "nav.js"]  # main.py: "/" opens the page if it exists, else the player page
+
+
+def test_site_opens_on_the_research_page(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from api import main
+    client = TestClient(main.app, follow_redirects=False)
+    resp = client.get("/")
+    assert resp.status_code == 307 and resp.headers["location"] == "/research.html"
+    (tmp_path / "index.html").write_text("player page")
+    monkeypatch.setattr(main, "frontend_dir", tmp_path)  # unplugged: no research.html there
+    assert client.get("/").text == "player page"

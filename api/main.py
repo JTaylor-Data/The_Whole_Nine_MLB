@@ -29,7 +29,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from api import refresh_window
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -312,4 +312,15 @@ async def count_visits(request, call_next):
 
 
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+
+
+@app.get("/", include_in_schema=False)
+def landing():
+    """The site opens on the Research page. With that page deleted (see docs/architecture/research_page.md)
+    "/" serves the player page as it used to."""
+    if (frontend_dir / "research.html").exists():
+        return RedirectResponse("/research.html")
+    return FileResponse(frontend_dir / "index.html")
+
+
 app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")

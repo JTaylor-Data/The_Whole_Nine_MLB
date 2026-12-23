@@ -22,5 +22,8 @@ Delete these and nothing else changes (`tests/test_research.py` fails if anythin
 - `frontend/content/articles/`, `frontend/img/research/`
 - optionally `tools/maintenance/docx_to_article.py` and `tests/test_research.py`
 
+"/" opens this page (`landing()` in `api/main.py`). It checks that `research.html` exists, so after
+unplugging, "/" serves the player page again with no edit.
+
 The page's card text and article text come from those files only; the page shows them with `textContent` and
 a detached parsed copy, never by pasting strings into the page's markup.
