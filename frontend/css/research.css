@@ -45,6 +45,11 @@
 .rs-link:hover { border-color: var(--forest-light); box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.12); }
 .rs-link:focus-visible { outline: 2px solid var(--forest-light); outline-offset: 2px; }
 .rs-link svg { width: 15px; height: 15px; flex-shrink: 0; }
+.rs-dash {
+  display: block; margin-top: 18px; padding: 14px 18px; text-align: center; font-weight: 700; font-size: 14px;
+  color: var(--forest); background: var(--bark-tint); border: 1px solid var(--border); border-radius: var(--radius); text-decoration: none;
+}
+.rs-dash:hover { border-color: var(--forest-light); box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.12); }
 .rs-soon {
   border: 2px dashed var(--border); border-radius: var(--radius); padding: 14px 18px;
   color: var(--text-muted); font-weight: 700; font-size: 13px;
@@ -58,6 +63,8 @@ dialog.rs-win {
 }
 dialog.rs-win[open] { display: flex; flex-direction: column; }
 dialog.rs-win::backdrop { background: rgba(18, 48, 35, 0.62); }
+.rs-win-head .rs-btn { flex-shrink: 0; width: auto; padding: 8px 14px; }
+.rs-win-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rs-win-head {
   display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px;
   background: var(--forest); color: #d7e5dc; font-size: 13px; font-weight: 700;

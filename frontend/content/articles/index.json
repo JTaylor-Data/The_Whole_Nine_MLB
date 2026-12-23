@@ -27,8 +27,8 @@
           "url": "https://public.tableau.com/app/profile/joshua.taylor1142/vizzes"
         },
         {
-          "kind": "excel",
-          "label": "Final table (Excel)",
+          "kind": "download",
+          "label": "Download the final table (.xlsx)",
           "url": "https://github.com/JTaylor-Data/Luck-Plus-MLB/raw/main/final_table.xlsx"
         }
       ]
