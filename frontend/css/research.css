@@ -4,7 +4,10 @@
   padding: 11px 16px; margin: 0 0 18px; font-size: 13px; font-weight: 600; color: var(--forest); line-height: 1.55;
 }
 .research-note a { color: var(--forest); }
-#research-mount { max-width: 980px; display: flex; flex-direction: column; gap: 18px; }
+/* The whole page is one centered column. */
+.rs-wrap { max-width: 980px; margin: 0 auto; }
+.rs-wrap h1 { text-align: center; }
+#research-mount { display: flex; flex-direction: column; gap: 18px; }
 
 .rs-card {
   background: var(--surface); border: 2px solid var(--bark); border-radius: var(--radius);
@@ -60,14 +63,16 @@ dialog.rs-win::backdrop { background: rgba(18, 48, 35, 0.62); }
   background: var(--forest); color: #d7e5dc; font-size: 13px; font-weight: 700;
 }
 .rs-win-scroll { overflow-y: auto; padding: 22px 30px 36px; background: var(--surface); flex: 1; }
-.rs-win-scroll h1 { font-size: 26px; line-height: 1.3; margin: 0 0 6px; max-width: 30ch; }
-.rs-article { max-width: 68ch; }
+/* The article's column sits in the middle of the window. */
+.rs-win-scroll > * { max-width: 68ch; margin-left: auto; margin-right: auto; }
+.rs-win-scroll h1 { font-size: 26px; line-height: 1.3; margin-top: 0; margin-bottom: 6px; }
 .rs-article p { line-height: 1.75; margin: 0 0 14px; }
 .rs-article h2 { font-size: 19px; margin: 28px 0 8px; }
 .rs-article h3 { font-size: 15.5px; margin: 20px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 .rs-article .figure { margin: 18px 0; display: flex; gap: 12px; justify-content: center; align-items: flex-start; }
 .rs-article .figure img { max-width: 100%; height: auto; }
-.rs-article .figure.pair img { max-width: calc(50% - 6px); }
+/* The two tables are the same size so their rows line up (a box each, picture fitted inside it). */
+.rs-article .figure.pair img { width: calc(50% - 6px); aspect-ratio: 322 / 385; object-fit: contain; }
 
 @media (max-width: 620px) {
   .rs-tag:nth-child(4) { display: none; }
@@ -79,6 +84,6 @@ dialog.rs-win::backdrop { background: rgba(18, 48, 35, 0.62); }
   .rs-win-scroll h1 { font-size: 20px; }
   .research-note { font-size: 12px; padding: 10px 12px; }
   .rs-article .figure.pair { flex-direction: column; align-items: center; }
-  .rs-article .figure.pair img { max-width: 100%; }
+  .rs-article .figure.pair img { width: 100%; max-width: 340px; }
 }
 @media (max-width: 470px) { .rs-tag:nth-child(3) { display: none; } }

@@ -52,7 +52,7 @@ function rsWindow(article, body) {
     article.note ? rsEl("span", "rs-first", article.note) : ""]);
   const content = rsEl("div", "rs-article", [...body.children].map((n) => n.cloneNode(true)));
   dialog.append(
-    rsEl("div", "rs-win-head", [rsEl("span", "", "RESEARCH"), close]),
+    rsEl("div", "rs-win-head", [rsEl("span", "", "ARTICLES"), close]),
     rsEl("div", "rs-win-scroll", [rsEl("h1", "", article.title), meta, content]),
   );
   // A click on the dimmed area outside the window closes it too.

@@ -1,4 +1,4 @@
-# Research page
+# Articles page (research.html)
 
 Student articles and analyses, shown as cards that open in a reading window. Static files only: no API route,
 no database, no scheduled job, nothing running on the server. About 120 KB loads with the page (the banner

@@ -46,7 +46,7 @@ const NAV_LINKS = [
   { href: "playoffs-bracket.html", label: "Playoffs", group: PLAYOFFS_GROUP },
   { href: "prospects.html", label: "Prospects" },
   { href: "roster-board.html", label: "Rosters" }, // unplug: delete this line
-  { href: "research.html", label: "Research" }, // unplug: delete this line, research.html and content/articles
+  { href: "research.html", label: "Articles" }, // unplug: delete this line, research.html and content/articles
   { href: "about.html", label: "About", group: MODELS_GROUP },
 ];
 
