@@ -25,16 +25,14 @@ function rsParse(htmlText) {
 
 function rsNote(email) {
   const note = document.getElementById("research-note");
-  note.append("Student work. Everything here is my own, done to the best of my ability, and I can make mistakes. " +
-    "These pieces are an honest attempt, not the last word. Please send comments and constructive criticism to ");
-  if (email.includes("@")) {
-    const link = rsEl("a", "", email);
-    link.href = `mailto:${email}`;
-    note.append(link);
-  } else {
-    note.append(email);
-  }
-  note.append(". I'm happy to discuss any of it with anyone.");
+  const link = rsEl("a", "", email);
+  link.href = `mailto:${email}`;
+  note.append(
+    "This is student work. Everything presented is completed to the best of my own ability. With this in mind, " +
+    "I would like to remind you that I am capable of making mistakes, and these pieces are an honest attempt at an " +
+    "interesting contribution to the public sabermetric discourse. All articles are written by a human; artificial " +
+    "intelligence was used only for data collection and processing. Please feel free to reach out to me at ",
+    link, " with any constructive comments. Hope you enjoy!");
 }
 
 function rsWindow(article, body) {
