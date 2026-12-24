@@ -10,7 +10,7 @@ image is most of it); an article's charts load only when its reading window is o
    and the charts to `frontend/img/research/<slug>/`. It stops with an error unless the page holds exactly the
    document's own words, in order (the title is shown separately, and the automatic list numbers are not text).
 3. Add a banner image `frontend/img/research/<slug>/preview.jpg` and an entry to
-   `frontend/content/articles/index.json` (title, author, date, note, preview).
+   `frontend/content/articles/index.json` (title, author, date, preview).
 4. `pytest tests/test_research.py` checks every file the entry names exists.
 
 Editing an article: change the Google Doc and run step 2 again.

@@ -65,8 +65,7 @@ function rsWindow(article, body) {
   const close = rsEl("button", "rs-btn ghost", "Close \u2715");
   close.type = "button";
   close.addEventListener("click", () => dialog.close());
-  const meta = rsEl("p", "rs-meta", [`By ${article.author} \u00b7 ${article.date}`,
-    article.note ? rsEl("span", "rs-first", article.note) : ""]);
+  const meta = rsEl("p", "rs-meta", `By ${article.author} \u00b7 ${article.date}`);
   const content = rsEl("div", "rs-article", [...body.children].map((n) => n.cloneNode(true)));
   dialog.append(
     rsEl("div", "rs-win-head", [rsEl("span", "rs-win-title", article.title), close]),
@@ -109,8 +108,7 @@ function rsCard(article, body) {
     rsEl("div", "rs-card-img", img),
     rsEl("div", "rs-card-body", [
       rsEl("h2", "", article.title),
-      rsEl("p", "rs-meta", [`By ${article.author} \u00b7 ${article.date} \u00b7 ${minutes} min read`,
-        article.note ? rsEl("span", "rs-first", article.note) : ""]),
+      rsEl("p", "rs-meta", `By ${article.author} \u00b7 ${article.date} \u00b7 ${minutes} min read`),
       rsEl("div", "rs-excerpt", paragraphs.map((p) => rsEl("p", "", p.textContent))),
       more,
       rsLinks(article.links),
