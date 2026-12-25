@@ -59,3 +59,19 @@ def test_career_seasons_only_lists_years_the_player_played_in_that_role():
     assert players.get_career_seasons(10, "pitcher", conn) == [2026, 2025]
     assert players.get_career_seasons(10, "batter", conn) == [2024]
     assert players.get_career_seasons(99, "pitcher", conn) == []
+
+
+def test_audit_flags_a_stored_weight_that_no_longer_matches_the_api(monkeypatch, capsys):
+    from tools import audit_stale_numbers as audit
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE rosters (player_id INTEGER)")
+    conn.executemany("INSERT INTO rosters VALUES (?)", [(1,), (2,)])
+    conn.execute(pull_player_body.CREATE_SQL)
+    conn.executemany("INSERT INTO player_body VALUES (?, ?, ?)", [(1, 79, 282), (2, 70, 180)])
+    monkeypatch.setattr(pull_player_body, "_fetch_batch", lambda batch: [(1, 79, 282), (2, 70, 195)])
+    assert audit.check_body(conn) == 1
+    assert "player_body weight: 1 of 2 differ" in capsys.readouterr().out
+
+    monkeypatch.setattr(pull_player_body, "_fetch_batch", lambda batch: [(1, 79, 282), (2, 70, 180)])
+    assert audit.check_body(conn) == 0

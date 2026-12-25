@@ -5,7 +5,7 @@
     python tools/audit_stale_numbers.py --weekly   # what api/pull.py runs each Monday: every season, but
                                                    # only the current one gets the slow pitch-data checks
 
-Covers the season stats (WAR, wRC+, xFIP, ERA, innings, position, Barrel%, exit velocity, arm strength, sprint
+Covers every rostered player's height and weight, the season stats (WAR, wRC+, xFIP, ERA, innings, position, Barrel%, exit velocity, arm strength, sprint
 speed, OAA, holding runners), the rates worked out from the pitch data (K%, BB%, Whiff%, Chase%, Zone%), awards, when each daily table was last refreshed, pitch totals (HR, K, batters faced),
 every hitter's hits (catches changed rulings), game counts, the saved percentile pools, and how much of
 each season the model score files cover. Prints one line per mismatch, so a
@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
 from analytics.percentile_cache import _pool_path, _pool_version  # noqa: E402
-from pulls.daily import pull_awards, pull_season_stats  # noqa: E402
+from pulls.daily import pull_awards, pull_player_body, pull_season_stats  # noqa: E402
+from pulls.daily.pull_players_games import PEOPLE_BATCH_SIZE, chunked  # noqa: E402
 
 DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 API = "https://statsapi.mlb.com/api/v1"
@@ -73,6 +74,19 @@ def compare(label, live, stored, tolerance=0.005):
         return 0
     print(f"  {label}: {len(off)} of {len(live)} differ{worst}; {len(missing)} missing; {len(extra)} no longer listed")
     return 1
+
+
+def check_body(conn):
+    """Stored heights and weights of everyone on a roster against the Stats API, which is where
+    Savant's player pages get them too."""
+    ids = sorted(r[0] for r in conn.execute("SELECT DISTINCT player_id FROM rosters").fetchall())
+    live = {i: (h, w) for batch in chunked(ids, PEOPLE_BATCH_SIZE) for i, h, w in pull_player_body._fetch_batch(batch)}
+    stored = {i: (h, w) for i, h, w in conn.execute("SELECT player_id, height_in, weight_lb FROM player_body")}
+    problems = 0
+    for label, n in (("height", 0), ("weight", 1)):
+        problems += compare(f"player_body {label}", {i: v[n] for i, v in live.items() if v[n]},
+                            {i: stored[i][n] for i in live if i in stored and stored[i][n]}, 0)
+    return problems
 
 
 def official_splits(group, season):
@@ -183,7 +197,7 @@ def main():
     seasons = [int(a) for a in sys.argv[1:] if a.isdigit()] or range(EARLIEST_SEASON, CURRENT_SEASON + 1)
     conn = sqlite3.connect(f"file:{Path(DB_PATH).resolve().as_posix()}?mode=ro", uri=True)
     print("tables")
-    problems = check_tables(conn)
+    problems = check_tables(conn) + check_body(conn)
     for season in seasons:
         try:
             problems += audit(conn, season, pitch_checks=not weekly or season == CURRENT_SEASON)
