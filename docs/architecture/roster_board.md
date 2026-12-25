@@ -34,3 +34,17 @@ two weeks each time. The tab reads `/api/roster-board/teams/{id}/moves`.
 First run after merging (optional; the nightly run does it otherwise):
 
     python pulls/daily/pull_birth_dates.py
+
+## Player card height and weight, and the year buttons
+- `pulls/daily/pull_player_body.py`: fills `player_body` (inches and pounds). Looks up only players with
+  nothing stored; the weekly run also re-reads everyone on a roster, since weights change. Its own step
+  in the nightly pull (`api/pull.py`).
+- `analytics/player_body.py`: `body_for(conn, id)` gives `{"height": "6'7\"", "weight": 282}`, empty if
+  nothing is stored. The player card header (`player.js`) leaves out whatever is missing.
+- `/api/players/{id}/career-seasons?role=`: the seasons a player has pitch data in as that role. The
+  player page's year buttons (`js/season-buttons.js`) show only those years: the two newest, then a
+  third year with its own arrow that lists the older ones. The other pages keep `season-select.js`.
+
+First run after merging (optional; the nightly run does it otherwise):
+
+    python pulls/daily/pull_player_body.py

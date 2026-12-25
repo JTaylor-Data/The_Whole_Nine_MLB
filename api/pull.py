@@ -44,7 +44,7 @@ log = logging.getLogger("refresh")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pulls.daily import pull_players_games
-from pulls.daily import pull_birth_dates
+from pulls.daily import pull_birth_dates, pull_player_body
 from pulls.daily import pull_awards
 from pulls.daily import pull_injuries
 from pulls.daily import pull_season_stats
@@ -399,6 +399,7 @@ def _pull_steps(full_warmup, season):
     if weekly:
         _step("updating prospect rankings + scouting", lambda: _refresh_prospects(season), failed)
     _step("updating birth dates", lambda: pull_birth_dates.run(str(DB_PATH)), failed)
+    _step("updating heights and weights", lambda: pull_player_body.run(str(DB_PATH), refresh=weekly), failed)
     _step("updating team moves", lambda: pull_team_moves.run(str(DB_PATH)), failed)
     audit_problems = []
     if weekly or (full_warmup and in_season):

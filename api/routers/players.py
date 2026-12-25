@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from analytics.ages import ages_for
+from analytics.player_body import body_for
 from analytics.archetypes import ARCHETYPE_DESCRIPTIONS, classify_batter_archetype
 from analytics.boxscore import fetch_boxscore, pitcher_daily_stats, season_era
 from analytics.metrics import classify_pitcher_roles
@@ -680,6 +681,7 @@ def _build_player_steps(conn, player_id, role, split, season):
     # yet), so the page no longer waits for them: it renders at once and fills the card from
     # /player/{id}/last-5 (the top-performer highlight was already loaded that way).
     base["age"] = ages_for(conn, [player_id]).get(player_id)
+    base.update(body_for(conn, player_id))
     base["last_5_games"] = []
     base["last_5_pending"] = True
     base["il_status"] = _il_status(conn, player_id)
@@ -1112,6 +1114,18 @@ def get_player_seasons(player_id: int, conn=Depends(get_conn)):
             seen[season] = int(team_id) if team_id else None
 
     return [{"season": s, "team_id": t} for s, t in seen.items()]
+
+
+@router.get("/players/{player_id}/career-seasons")
+def get_career_seasons(player_id: int, role: str = Query("pitcher", pattern="^(pitcher|batter)$"),
+                       conn=Depends(get_conn)):
+    """Seasons this player has pitch data in as a pitcher or as a batter, newest first. Feeds the
+    player page's year buttons, so they only offer years inside the player's career. Asks the
+    (season, player) indexes about each season instead of reading the player's pitches."""
+    column = "pitcher_id" if role == "pitcher" else "batter_id"
+    seasons = [r[0] for r in conn.execute("SELECT DISTINCT season FROM games ORDER BY season DESC")]
+    return [s for s in seasons
+            if conn.execute(f"SELECT 1 FROM pitches WHERE season = ? AND {column} = ? LIMIT 1", (s, player_id)).fetchone()]
 
 
 # ---------------------------------------------------------------------------

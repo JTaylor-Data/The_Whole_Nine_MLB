@@ -31,6 +31,13 @@ CREATE TABLE IF NOT EXISTS player_birth_dates (
     birth_date TEXT NOT NULL
 );
 
+-- Height and weight for the player card (pulls/daily/pull_player_body.py, read via analytics/player_body.py).
+CREATE TABLE IF NOT EXISTS player_body (
+    player_id INTEGER PRIMARY KEY,
+    height_in INTEGER,
+    weight_lb INTEGER
+);
+
 -- Roster moves per team (pulls/daily/pull_team_moves.py, shown on the Rosters page).
 CREATE TABLE IF NOT EXISTS team_moves (
     team_id     INTEGER NOT NULL,

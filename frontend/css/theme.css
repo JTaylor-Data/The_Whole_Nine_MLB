@@ -344,12 +344,11 @@ select, input[type="date"] {
   min-width: 0;
 }
 .player-card-id img { width: 46px; height: 46px; flex-shrink: 0; }
+.player-card-who { min-width: 0; }
 .player-card-name { font-size: 21px; font-weight: 800; color: var(--forest-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.player-card-position {
-  font-size: 11px; font-weight: 800; letter-spacing: 0.3px; text-transform: uppercase;
-  color: var(--forest-dark); background: var(--bark-tint); border: 1px solid var(--bark);
-  border-radius: 20px; padding: 3px 9px; line-height: 1; align-self: center; flex-shrink: 0; white-space: nowrap;
-}
+/* Position, height, weight, age and handedness: one plain muted line under the name */
+.player-card-meta { margin-top: 2px; font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+.player-card-meta span + span::before { content: "\00b7"; margin: 0 6px; opacity: .6; }
 /* Takes the room left on the row; two-word labels stack first, then the card wraps */
 .player-card-stats { display: flex; flex-wrap: nowrap; justify-content: center; gap: 4px; flex: 1 1 min-content; }
 /* Below this width the stats can break into several lines */
@@ -1089,8 +1088,25 @@ tr.roster-highlight td.team-cell { color: var(--forest-dark); font-weight: 800; 
 tr.roster-highlight { background: var(--bark-tint); }
 
 /* Player header plaque: position/role, age, handedness in one box */
-.player-card-plaque{display:flex;align-items:stretch;background:#f8f0e1;border:1px solid var(--border);border-radius:8px;flex-shrink:0}
-.player-card-plaque>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:46px;padding:3px 14px}
-.player-card-plaque>div+div{border-left:1px solid rgba(168,122,72,.4)}
-.player-card-plaque small{font-size:10.5px;color:var(--text-muted);white-space:nowrap}
-.player-card-plaque b{font-size:15px;font-weight:600;color:var(--text);white-space:nowrap;line-height:1.15}
+
+/* Player page season buttons: two newest years, then a third year with its own arrow for the older ones */
+.years { display: inline-flex; gap: 6px; position: relative; }
+.years .yr {
+  font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--forest-dark);
+}
+.years .yr:hover { background: var(--bark-tint); }
+.years .yr.active { background: var(--forest); border-color: var(--forest); color: #fff; }
+.yr-split { display: inline-flex; position: relative; }
+.yr-split .yr-main { border-radius: 8px 0 0 8px; }
+.yr-split .yr-caret { border-radius: 0 8px 8px 0; border-left: none; padding: 7px 10px; display: inline-flex; align-items: center; }
+.yr-split.caret-active .yr-caret { background: var(--forest); border-color: var(--forest); color: #fff; }
+.yr-split.caret-active .yr-caret:hover { background: var(--forest-light); }
+.years .caret { border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; opacity: .8; }
+.yr-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: none; min-width: 92px; max-height: 240px; overflow: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px; box-shadow: 0 6px 18px rgba(18, 48, 35, .16);
+}
+.yr-menu.open { display: block; }
+.yr-menu button { display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--forest-dark); cursor: pointer; }
+.yr-menu button:hover { background: var(--bark-tint); }

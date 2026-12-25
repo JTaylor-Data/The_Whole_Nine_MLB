@@ -25,6 +25,7 @@ _TABLE = {
     "updating rosters + schedule via MLB Stats API": (DAILY, DAILY, DAILY, DAILY),
     "updating prospect rankings + scouting": (MONDAYS, MONDAYS, MONDAYS, MONDAYS),
     "updating birth dates": (DAILY, DAILY, DAILY, DAILY),
+    "updating heights and weights": (DAILY, DAILY, DAILY, DAILY),
     "updating team moves": (DAILY, DAILY, DAILY, DAILY),
     "auditing for stale numbers": (MONDAYS, MONDAYS, DAILY, DAILY),
 }

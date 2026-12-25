@@ -8,7 +8,7 @@ let state = { mode: "pitcher", split: "ALL", heatmapSplit: "R", playerId: null, 
 
 const splitToggle = document.getElementById("split-toggle");
 const splitLabel = document.getElementById("split-label");
-const seasonSelect = createSeasonSelect(document.getElementById("season-select"), async (season) => {
+const seasonSelect = createSeasonButtons(document.getElementById("season-buttons"), async (season) => {
   state.season = season;
   await playerSearch.load(state.season);
   await loadPlayer();
@@ -140,22 +140,27 @@ function renderPlayerCard(data) {
     stuffHtml = buildPlusPlaquesAlt(data, plusBadgeAlt);
   }
 
-  // One plaque: position (or pitcher role), age, and handedness. Cells with no data are left out.
+  // One plain line under the name: position (or pitcher role), height, weight, age, handedness.
+  // Anything with no data is left out.
   const isPitcher = data.role === "pitcher";
-  const cells = isPitcher
-    ? [["Pos", data.handedness], ["Age", data.age], ["Throws", data.throws]]
-    : [["Pos", data.position], ["Age", data.age], ["B/T", data.bats ? `${data.bats}/${data.throws || "-"}` : null]];
-  const plaqueCells = cells.filter(([, v]) => v != null && v !== "")
-    .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join("");
-  const plaqueHtml = plaqueCells ? `<div class="player-card-plaque">${plaqueCells}</div>` : "";
+  const metaParts = [
+    isPitcher ? data.handedness : data.position,
+    data.height,
+    data.weight ? `${data.weight} lb` : null,
+    data.age != null ? `Age ${data.age}` : null,
+    isPitcher ? (data.throws ? `Throws ${data.throws}` : null) : (data.bats ? `B/T ${data.bats}/${data.throws || "-"}` : null),
+  ].filter((v) => v != null && v !== "");
+  const metaHtml = metaParts.length ? `<div class="player-card-meta">${metaParts.map((v) => `<span>${v}</span>`).join("")}</div>` : "";
   const ilHtml = buildIlBadge(data.il_status);
 
   document.getElementById("player-card-mount").innerHTML = `
     <div class="card player-card">
       <div class="player-card-id">
         ${logo ? `<img src="${logo}" onerror="this.style.display='none'" />` : ""}
-        <div class="player-card-name">${data.name}</div>
-        ${plaqueHtml}
+        <div class="player-card-who">
+          <div class="player-card-name">${data.name}</div>
+          ${metaHtml}
+        </div>
         ${ilHtml}
       </div>
       <div class="player-card-stats">${statBlocks}</div>
@@ -1765,12 +1770,24 @@ function setLoadProgress(active) {
   el.classList.toggle("active", active);
 }
 
+// Narrows the year buttons to the seasons inside this player's career. Asked once per player and role.
+const careerSeasonsCache = new Map();
+async function showCareerSeasons(playerId, mode) {
+  const key = `${playerId}:${mode}`;
+  if (!careerSeasonsCache.has(key)) {
+    careerSeasonsCache.set(key, getJSON(`/api/players/${playerId}/career-seasons?role=${mode}`).catch(() => []));
+  }
+  const seasons = await careerSeasonsCache.get(key);
+  if (playerId === state.playerId && mode === state.mode) seasonSelect.setSeasons(seasons);
+}
+
 async function loadPlayer() {
   beginLoad();
   if (state.playerId === null || state.playerId === "") return;
   const requestId = ++loadPlayerRequestId;
   const requestMode = state.mode;
   const cacheKey = playerCacheKey(state.playerId, state.mode, state.split, state.season);
+  showCareerSeasons(state.playerId, state.mode);
 
   let data = playerDataCache.get(cacheKey);
   if (!data) {
