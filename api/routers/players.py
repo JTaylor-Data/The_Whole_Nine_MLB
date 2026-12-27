@@ -38,6 +38,7 @@ from analytics.wpa import find_walkoff_batter
 from api.cache import ttl_cache, ttl_cache_all_args
 from api.db import get_conn
 from config.model_policy import CURRENT_SEASON
+from config.qualifiers import is_qualified_batter_season, is_qualified_pitcher_season
 from api.presentation import (
     BATTER_FMT, BATTER_GROUPS, BATTER_LABELS, BATTER_TABLE_COLUMNS,
     PITCHER_FMT, PITCHER_GROUPS, PITCHER_LABELS, PITCHER_TABLE_COLUMNS,
@@ -625,21 +626,29 @@ def list_all_players(
     return records
 
 
-OFFSEASON_PICK_TOP_SHARE = 0.25  # of everyone with a WAR that season; 1.1 WAR or better in 2026
+OFFSEASON_PICK_MIN_WAR = 3.0  # in the player's own role (pitching WAR for a pitcher, batting WAR for a batter)
 
 
 @ttl_cache()
 def _offseason_picks(conn):
-    """Players the player page may open on in the offseason: the top share of the last season by WAR.
-    Empty in season, which here runs from the first regular-season game to the last scheduled one."""
+    """Players the player page may open on in the offseason: last season's 3+ WAR players who also
+    qualify for the site's own leaderboards that season (pitch or plate-appearance minimum), so the
+    page never opens on a thin card. Empty in season, which here runs from the first regular-season
+    game to the last scheduled one."""
     season = conn.execute("SELECT MAX(season) FROM games").fetchone()[0]
     last_game = conn.execute("SELECT MAX(game_date) FROM schedule_games WHERE game_date LIKE ?", (f"{season}-%",)).fetchone()[0]
     if last_game is None or date.today().isoformat() <= last_game:
         return []
-    ranked = [r[0] for r in conn.execute(
-        "SELECT player_id FROM player_advanced_stats WHERE season = ? AND COALESCE(war_batting, war_pitching) IS NOT NULL "
-        "ORDER BY MAX(COALESCE(war_batting, -99), COALESCE(war_pitching, -99)) DESC", (season,))]
-    return ranked[:round(len(ranked) * OFFSEASON_PICK_TOP_SHARE)]
+    strong = conn.execute(
+        "SELECT a.player_id, q.role FROM player_advanced_stats a JOIN qualified_players q ON q.player_id = a.player_id "
+        "WHERE a.season = ? AND CASE q.role WHEN 'pitcher' THEN a.war_pitching ELSE a.war_batting END >= ?",
+        (season, OFFSEASON_PICK_MIN_WAR)).fetchall()
+    pitches = dict(conn.execute("SELECT pitcher_id, COUNT(*) FROM pitches WHERE season = ? GROUP BY pitcher_id", (season,)))
+    plate_appearances = dict(conn.execute(
+        "SELECT batter_id, COUNT(DISTINCT game_id || '-' || at_bat_number) FROM pitches WHERE season = ? GROUP BY batter_id", (season,)))
+    return [pid for pid, role in strong
+            if (is_qualified_pitcher_season(pitches.get(pid, 0), season) if role == "pitcher"
+                else is_qualified_batter_season(plate_appearances.get(pid, 0)))]
 
 
 @router.get("/players/offseason-pick")

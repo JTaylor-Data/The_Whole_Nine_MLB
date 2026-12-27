@@ -226,7 +226,7 @@ def _warm(conn, full):
     failed = []
     from api.routers.heatmaps import _league_command_pool
     from api.routers.players import (
-        _all_players, _all_pitcher_arm_angles, _approach_angle_pool, _peer_movement_table, _batter_pool, _league_avg_batter_row,
+        _all_players, _all_pitcher_arm_angles, _approach_angle_pool, _offseason_picks, _peer_movement_table, _batter_pool, _league_avg_batter_row,
         _pitcher_league_avg_row, _pitcher_pool, _pitcher_pool_unqualified, _pitcher_roles, _stuff_plus_by_stand_table, _stuff_plus_table,
     )
     from api.routers.deception_report import REPORT_SEASON as DECEPTION_REPORT_SEASON, _raw_predictions_table as _deception_raw_predictions_table
@@ -297,6 +297,7 @@ def _warm(conn, full):
             _standings(conn, season)
             _cached_rows_and_ranks(conn, season)
             _cached_sos(conn, season)
+            _offseason_picks(conn)  # the offseason landing player (empty in season)
             # Last 10 game dates: the landing page opens on the latest day's top performer, and the
             # "top performer" badge on player pages needs these.
             for d in [r[0] for r in conn.execute(
