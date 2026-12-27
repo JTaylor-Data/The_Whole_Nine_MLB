@@ -27,6 +27,8 @@ def test_pages_and_people():
     assert visits.is_person(CHROME)
     assert not visits.is_person("Mozilla/5.0 (compatible; Googlebot/2.1)")
     assert not visits.is_person("curl/8.4")
+    assert not visits.is_person("Checkly/1.0 (https://www.checklyhq.com)")        # the uptime monitor
+    assert not visits.is_person(CHROME + " (Checkly, https://www.checklyhq.com)")  # browser-style variant
 
 
 def test_record_counts_once_and_skips_owner(db):

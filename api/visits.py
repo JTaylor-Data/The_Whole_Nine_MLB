@@ -35,7 +35,7 @@ SEND_HOUR = 7
 REPEAT_WINDOW = 30 * 60
 OWNER_COOKIE = "tw9_owner"
 BOT_WORDS = ("bot", "crawl", "spider", "slurp", "preview", "fetch", "curl", "wget", "python",
-             "httpx", "headless", "monitor", "scan", "facebookexternalhit", "lighthouse")
+             "httpx", "headless", "monitor", "scan", "facebookexternalhit", "lighthouse", "checkly")
 
 API_KEY = os.environ.get("RESEND_API_KEY", "")
 EMAIL_TO = os.environ.get("VISITS_EMAIL_TO", "")
