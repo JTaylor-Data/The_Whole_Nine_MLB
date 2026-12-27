@@ -35,7 +35,7 @@ from api import refresh_window
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analytics import boxscore as _boxscore
-from api import cache, pull, scheduler
+from api import boot_watch, cache, pull, scheduler  # boot watch: unplug here
 from api.auth import require_admin as _require_admin
 from api.db import available_seasons, get_conn
 from api.routers import (
@@ -100,8 +100,14 @@ def _refresh_on_startup():
     # this used to do) - see api/scheduler.py. Also arms the daily
     # 6 AM auto-refresh, so this is the only automatic trigger needed;
     # the nav's "Refresh data" button is now a manual fallback on top of it.
+    boot_watch.start()  # boot watch: unplug here
     scheduler.start()
     visits.start()  # morning visit email - unplug here
+
+
+@app.on_event("shutdown")
+def _note_clean_shutdown():
+    boot_watch.clean_exit()  # boot watch: unplug here
 
 
 admin_router = APIRouter(prefix="/api")

@@ -51,7 +51,7 @@ from pulls.daily import pull_season_stats
 from pulls.daily import pull_team_moves
 from pulls.daily import pull_team_stats
 from pulls.daily import pull_remaining_schedule
-from api import refresh_window
+from api import boot_watch, refresh_window  # boot watch: unplug here
 from analytics import boxscore
 from analytics.qualified_players import refresh_season as _refresh_search_list
 
@@ -147,6 +147,7 @@ def _restart_for_rebuild(new_pitches):
         log.error("could not write rebuild_pending.json, rebuilding in this process instead: %s", e)
         return
     log.info("pull saved - restarting the app so the rebuild runs in a fresh process")
+    boot_watch.clean_exit()  # boot watch: unplug here
     logging.shutdown()
     sys.stdout.flush()
     sys.stderr.flush()

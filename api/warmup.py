@@ -87,6 +87,7 @@ def _trim_memory():
         except Exception:
             pass
 
+from api import boot_watch  # boot watch: unplug here
 from api.db import DB_PATH
 
 from config.model_policy import CURRENT_SEASON  # single source of truth
@@ -222,6 +223,7 @@ def _warm(conn, full):
     toggles to L/R shortly after a refresh just eats the same one-time cold
     cost this app already accepts for older seasons, rather than every
     refresh paying for splits that may not get viewed at all this session."""
+    failed = []
     from api.routers.heatmaps import _league_command_pool
     from api.routers.players import (
         _all_players, _all_pitcher_arm_angles, _approach_angle_pool, _peer_movement_table, _batter_pool, _league_avg_batter_row,
@@ -346,6 +348,7 @@ def _warm(conn, full):
                 fn()
             except Exception:
                 log.exception("warm-up phase %s failed (continuing with the rest)", label)
+                failed.append(label)
             _step(f"end:{label}")
         if _INSTRUMENT:
             mods = {m: (m in sys.modules) for m in ("lightgbm", "sklearn", "shap")}
@@ -373,6 +376,7 @@ def _warm(conn, full):
                 _leaderboard(conn, d)
             except Exception as e:
                 log.warning("_leaderboard(%s) failed: %s", d, e)
+    return failed
 
 
 def _score_new_pitcher(conn, pitcher_id: int, season: int, model: str) -> float | None:
@@ -453,9 +457,15 @@ def _score_new_pitcher(conn, pitcher_id: int, season: int, model: str) -> float 
 def warm_cache_sync(full=True):
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     try:
-        _warm(conn, full)
+        failed = _warm(conn, full)
+    except Exception as e:
+        if full:
+            boot_watch.warm_failed(e)  # boot watch: unplug here
+        raise
     finally:
         conn.close()
+    if full:
+        boot_watch.warm_finished(failed)  # boot watch: unplug here
 
 
 def warm_cache_background(then=None):

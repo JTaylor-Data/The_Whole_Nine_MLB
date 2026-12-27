@@ -7,6 +7,10 @@
 /* The whole page is one centered column. */
 .rs-wrap { max-width: 980px; margin: 0 auto; }
 .rs-wrap h1 { text-align: center; }
+/* A quiet pointer to the player page, under the heading */
+.rs-hint { text-align: center; margin: -6px 0 16px; font-size: 13.5px; color: var(--text-muted); }
+.rs-hint a { color: var(--forest-light); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--border); }
+.rs-hint a:hover { border-bottom-color: var(--forest-light); }
 #research-mount { display: flex; flex-direction: column; gap: 18px; }
 
 .rs-card {
