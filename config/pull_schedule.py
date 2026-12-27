@@ -54,9 +54,3 @@ def in_season(today=None):
     """Regular season or postseason (once the season has really started): pulls re-read 14 days and the audit is daily."""
     today = today or date.today()
     return cal.phase(today) in _IN_SEASON and cal.season_started(today)
-
-
-def rebuild_needed(new_pitches, today=None):
-    """Whether the nightly run restarts the app and rebuilds the computed stats: always in season, otherwise only
-    when new pitches arrived."""
-    return in_season(today) or new_pitches > 0

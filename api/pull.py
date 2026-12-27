@@ -442,8 +442,9 @@ def _run(full_warmup, restart_after=False):
 
     # The scheduled run: everything is saved, so hand the rebuild to a fresh process (see
     # _REBUILD_PENDING_FILE). A failed pull rebuilds nothing, so it stays here and just warms.
-    # Only if something changed (in winter and spring most nights nothing does) or the season is on.
-    rebuild = pull_succeeded and pull_schedule.rebuild_needed(new_pitches)
+    # Every night in every phase: cached entries last a day, so a night without a rebuild would leave
+    # the player pages cold until the next restart.
+    rebuild = pull_succeeded
     if restart_after and rebuild:
         _restart_for_rebuild(new_pitches)
 
@@ -488,10 +489,7 @@ def _run(full_warmup, restart_after=False):
         # the committed parquet whenever it exists.
         if pull_succeeded and new_pitches > 0:
             _precompute_tunneling_pairs(season)
-        if restart_after and pull_succeeded and not rebuild:
-            log.info("nothing changed tonight in winter or spring - no restart and no rebuild")
-        else:
-            warm_cache_sync(full=full_warmup)
+        warm_cache_sync(full=full_warmup)
         _status["state"] = "done" if pull_succeeded else "error"
         _status["detail"] = summary if pull_succeeded else summary + " (warmed from existing data)"
         log.info("warm-up done")

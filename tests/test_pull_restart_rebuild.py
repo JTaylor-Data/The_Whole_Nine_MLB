@@ -61,11 +61,12 @@ def test_no_new_pitches_restarts_without_precompute(state, monkeypatch):
     assert pull.rebuild_pending()["precompute_tunneling"] is False
 
 
-def test_winter_night_with_nothing_new_neither_restarts_nor_rebuilds(state, monkeypatch):
+def test_winter_night_with_nothing_new_still_restarts_and_rebuilds(state, monkeypatch):
+    # Cached entries last a day, so a night without a rebuild would leave the player pages cold.
     monkeypatch.setattr(pull.pull_schedule, "in_season", lambda today=None: False)
     _fake_pull(monkeypatch, succeeded=True, new_pitches=0)
     _run(full_warmup=True, restart_after=True)
-    assert state == [] and pull.rebuild_pending() is None
+    assert pull.rebuild_pending()["precompute_tunneling"] is False
 
 
 def test_winter_night_with_new_pitches_restarts(state, monkeypatch):

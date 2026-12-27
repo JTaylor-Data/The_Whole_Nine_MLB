@@ -96,14 +96,6 @@ def test_pull_cadences():
     assert pull_schedule.runs("updating awards", date(2026, 12, 15)) and not pull_schedule.runs("updating awards", date(2026, 12, 22))
 
 
-def test_rebuild_only_when_something_changed_outside_the_season(monkeypatch):
-    monkeypatch.setattr(cal, "_read_data_season", lambda: 2027)  # 2027 games are on record
-    cal._cache.clear()
-    assert pull_schedule.rebuild_needed(0, date(2027, 6, 2)) is True
-    assert pull_schedule.rebuild_needed(0, date(2026, 12, 22)) is False
-    assert pull_schedule.rebuild_needed(5, date(2026, 12, 22)) is True
-
-
 def test_transitions(monkeypatch, tmp_path):
     from api import transitions
     monkeypatch.setattr(transitions, "STATE_FILE", tmp_path / "t.json")

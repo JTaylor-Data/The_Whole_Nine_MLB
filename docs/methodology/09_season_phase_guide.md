@@ -24,8 +24,8 @@ before camp, the MLB schedule from two weeks before Opening Day, plus a header o
 earliest return is after the next Opening Day (player page and the Rosters tab's injured lane).
 
 **Pulls** (`config/pull_schedule.py`): each nightly step is daily, Mondays or off by phase. In season the pitch and
-player re-read covers 14 days and the audit runs daily for the current season. In winter and spring the app restarts
-and rebuilds only when new pitches arrived.
+player re-read covers 14 days and the audit runs daily for the current season. The app restarts and rebuilds its
+caches every night in every phase, so the player pages are warm all day.
 
 **Year-turn jobs** (`api/transitions.py`, emailed once each): season final, final re-check 3 weeks after the
 postseason (60-day re-read), mid-November Savant re-read reminder, new season's first game.
