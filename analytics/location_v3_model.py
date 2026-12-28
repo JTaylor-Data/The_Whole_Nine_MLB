@@ -22,7 +22,6 @@ Scale: 100 = league mean, 10 points = 1 SD. A pitcher at 110 has location
 one SD better than average. Same plus-scale convention as Stuff+ v4,
 Tunneling+ v2, Deception+ v1.
 """
-import hashlib
 import json
 import time
 from pathlib import Path

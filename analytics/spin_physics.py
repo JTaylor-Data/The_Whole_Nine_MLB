@@ -62,7 +62,6 @@ effects show up - calibrating against them would bake the very effect this
 feature is trying to detect into the baseline).
 """
 import numpy as np
-import pandas as pd
 
 CALIBRATION_PITCH_TYPE = "FF"
 MIN_CALIBRATION_PITCHES = 5000

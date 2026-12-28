@@ -85,29 +85,10 @@ RADAR_METRICS = [
     ("zone_whiff_pct", "Zone Whiff%"), ("whiff_pct", "SwM%"), ("chase_pct", "Chase%"),
 ]
 
-# Compare tab: swing decisions + batted ball outcomes, matching a reference
-# layout the user pointed at. Batter-only (that reference is batter-specific).
-# Four genuinely distinct swing-decision angles, not overlapping framings of
-# the same stat: Swinging Strike% (misses / all pitches seen - the "how often
-# do they just miss" rate), Whiff% (misses / swings only - bat-to-ball skill
-# once they've decided to swing), Zone Whiff% (misses / in-zone swings only -
-# bat-to-ball skill specifically on strikes), Chase% (O-zone swing rate -
-# discipline), Zone Swing% (in-zone swing rate - aggression on takeable
-# strikes).
-COMPARE_SWING_METRICS = [
-    ("swstr_pct", "Swinging Strike%"), ("whiff_pct", "Whiff%"), ("zone_whiff_pct", "Zone Whiff%"),
-    ("chase_pct", "Chase%"), ("zone_swing_pct", "Zone Swing%"),
-]
-COMPARE_BATTED_BALL_METRICS = [
-    ("ev_90th", "90th Pct EV"), ("barrel_pct", "Barrel Rate"), ("avg_la_95plus", "Hard Hit Launch"),
-    ("pull_air_pct", "Pulled Air"), ("gb_pct", "GB%"), ("fb_pct", "FB%"),
-]
-
 PITCH_COLORS = {
     "FF": "#d62728", "CU": "#1f77b4", "FC": "#8c564b", "SI": "#ff7f0e",
     "CH": "#2ca02c", "FS": "#40E0D0", "ST": "#b35900", "SL": "#e6c200",
 }
-DEFAULT_PITCH_COLOR = "#999999"
 
 PITCHER_TABLE_FMT = {
     "usage_pct": "{:.1f}%", "n_pitches": "{:.0f}", "ops": "{:.3f}", "velo": "{:.1f}", "spin": "{:.0f}",

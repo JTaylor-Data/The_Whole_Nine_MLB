@@ -13,7 +13,7 @@ from analytics.metrics import classify_pitcher_roles
 from analytics.percentiles import competitive_swings
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
-    STRIKEOUT_EVENTS, WALK_EVENTS, HBP_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, UNFINISHED_PA_EVENTS,
+    STRIKEOUT_EVENTS, WALK_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, UNFINISHED_PA_EVENTS,
     _pa_outcome_metrics, _pitch_rate_metrics, _barrel_rate, woba_weights,
 )
 from config.qualifiers import MODEL_EXCLUDED
@@ -91,10 +91,6 @@ def _add_arm_side_hb(df):
     return df
 
 
-LEAGUE_AVG_BATTER_ROW_COLUMNS = [
-    "description", "zone", "events", "launch_speed", "launch_angle",
-    "woba_denom", "estimated_woba_using_speedangle",
-]
 
 
 def league_average_batter_row(conn, season, throws_filter=None):

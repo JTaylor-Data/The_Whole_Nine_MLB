@@ -285,24 +285,6 @@ def _to_stuff_plus(values, norm_mean, norm_std):
     return to_plus_scale(values, norm_mean, norm_std)
 
 
-def _type_norm_params(raw):
-    """Per-pitch-type (mean, std) of raw pitch-level predictions.
-    Used for within-type normalization so every pitch type centers at 100 -
-    a great curveball grades against other curveballs, not against sliders.
-    Falls back to global stats for unseen types."""
-    params = {}
-    global_mean = float(raw["pred"].mean())
-    global_std = float(raw["pred"].std())
-    for pt, group in raw.groupby("pitch_type", observed=True):
-        s = float(group["pred"].std())
-        params[str(pt)] = {
-            "mean": float(group["pred"].mean()),
-            "std": s if s > 0 else global_std,
-        }
-    params["_global"] = {"mean": global_mean, "std": global_std}
-    return params
-
-
 def compute_stuff_plus(conn, season):
     """DataFrame indexed by (pitcher_id, pitch_type) with columns:
     n_pitches, stuff_plus - blended across both batter sides. Small

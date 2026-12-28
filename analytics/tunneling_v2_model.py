@@ -193,42 +193,6 @@ def clear_cache():
     _cache.clear()
 
 
-def leaderboard(conn, season, top_n=15):
-    league = _raw_predictions(conn, season)
-    if league.empty or league["xrv"].std() == 0:
-        return {"n_qualified": 0, "top": [], "bottom": []}
-
-    g = league.groupby("pitcher_id").agg(
-        mean_xrv=("xrv", "mean"), n_pitches=("xrv", "size")
-    ).reset_index()
-    if g.empty or g["mean_xrv"].std() == 0:
-        return {"n_qualified": 0, "top": [], "bottom": []}
-
-    league_mean = g["mean_xrv"].mean()
-    league_std = g["mean_xrv"].std()
-    g["score"] = _to_plus_scale(g["mean_xrv"], league_mean, league_std)
-
-    ids = g["pitcher_id"].astype(int).tolist()
-    names = pd.read_sql(
-        f"SELECT p.player_id AS pitcher_id, p.name, t.abbreviation AS team_abbrev "
-        f"FROM players p LEFT JOIN teams t ON p.team_id = t.team_id "
-        f"WHERE p.player_id IN ({','.join('?'*len(ids))})",
-        conn, params=ids,
-    )
-    merged = g.merge(names, on="pitcher_id", how="left")
-
-    def _rows(d):
-        return [
-            dict(pitcher_id=int(r.pitcher_id), name=r.name,
-                 team_abbrev=r.team_abbrev, total_pitches=int(r.n_pitches),
-                 score=round(float(r.score), 1))
-            for r in d.itertuples()
-        ]
-    top = merged.sort_values("score", ascending=False).head(top_n)
-    bottom = merged.sort_values("score", ascending=True).head(top_n)
-    return {"n_qualified": int(len(g)), "top": _rows(top), "bottom": _rows(bottom)}
-
-
 def pitcher_score(conn, season, pitcher_id, league_raw=None):
     if league_raw is None:
         league_raw = _raw_predictions(conn, season)

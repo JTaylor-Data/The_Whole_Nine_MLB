@@ -58,7 +58,6 @@ Kept unchanged from v2: `release_speed`, `effective_speed`,
 categoricals.
 """
 import numpy as np
-import pandas as pd
 
 from analytics.metrics import compute_vaa
 from analytics.spin_physics import add_axis_differential, fit_spin_axis_calibration
@@ -102,13 +101,6 @@ def build_fb_reference_table(pitches_df):
         "hb": "primary_fb_hb", "ivb": "primary_fb_ivb",
     }).drop(columns=["n_pitches"])
     return primary[["pitcher_id", "season", "primary_fb_type", "primary_fb_effective_speed", "primary_fb_hb", "primary_fb_ivb"]]
-
-
-def fb_reference_audit_columns(fb_ref_df):
-    """Just the persistable audit table - pitcher_id, season,
-    primary_fb_type only (the profile numbers are an implementation detail
-    Part B needs, not part of the audit table itself)."""
-    return fb_ref_df[["pitcher_id", "season", "primary_fb_type"]]
 
 
 # ---------------------------------------------------------------------------
@@ -225,25 +217,6 @@ def add_movement_columns(df):
     sign = _arm_side_sign(df["p_throws"])
     df["hb"] = df["pfx_x"] * 12 * sign
     df["ivb"] = df["pfx_z"] * 12
-    return df
-
-
-def add_net_vert_drop(df):
-    """Net vertical drop (inches) from release to plate: gravity component
-    minus IVB. Captures the velocity × IVB interaction — a 97 mph sinker
-    with 3 in IVB still drops ~31 inches total, similar to an 88 mph
-    sinker with 9 in IVB (~32 inches), but they feel completely different
-    to a batter. By surfacing this combined number the model can learn
-    pitch-type-specific patterns (e.g. high-velo + low-IVB sinker) that
-    are obscured when release_speed and ivb are only seen independently.
-
-    Formula: 0.5 * g * t² – ivb, where g=386 in/s², t = 726in / (mph×17.6).
-    """
-    df = df.copy()
-    v_in_per_s = df["release_speed"].to_numpy(dtype=float) * 17.6
-    t = 726.0 / v_in_per_s
-    gravity_drop = 0.5 * 386.0 * t ** 2
-    df["net_vert_drop"] = (gravity_drop - df["ivb"].to_numpy(dtype=float)).astype("float32")
     return df
 
 

@@ -35,7 +35,7 @@ from analytics.player_page import (
 from analytics.stuff_model import compute_stuff_plus, compute_stuff_plus_by_stand, overall_stuff_plus
 from analytics.wpa import find_walkoff_batter
 
-from api.cache import ttl_cache, ttl_cache_all_args
+from api.cache import ttl_cache
 from api.db import get_conn
 from config.model_policy import CURRENT_SEASON
 from config.qualifiers import is_qualified_batter_season, is_qualified_pitcher_season

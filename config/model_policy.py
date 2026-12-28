@@ -103,15 +103,6 @@ DECEPTION_PLUS = {
 
 DECEPTION_ACTIVE_VERSION = "v2b"
 
-ALL_MODELS = {
-    "stuff_plus": STUFF_PLUS,
-    "location_plus": LOCATION_PLUS,
-    "tunneling_plus": TUNNELING_PLUS,
-    "deception_plus": DECEPTION_PLUS,
-}
-
-DECEPTION_USE_IN_ARCHETYPES = True  # set by Part 5
-
 # ---------------------------------------------------------------------------
 # Season constants — single source of truth used by warmup, percentile cache,
 # and the freeze_season tool.  A season is "complete" when it is < CURRENT_SEASON.

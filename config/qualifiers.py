@@ -133,17 +133,3 @@ def is_qualified_pitcher_season(n_pitches: int, season: int, min_pitches: int = 
 def is_qualified_batter_season(n_pa: int) -> bool:
     """True if a batter-season meets the minimum PA threshold."""
     return n_pa >= MIN_PA_LEADERBOARD
-
-
-def usage_filter(pitch_counts: dict, total_pitches: int) -> dict:
-    """
-    Return a filtered dict keeping only pitch types above MIN_PITCH_TYPE_USAGE_FRACTION.
-    pitch_counts: {pitch_type: count}
-    total_pitches: total pitches thrown (denominator)
-    """
-    if total_pitches <= 0:
-        return {}
-    return {
-        pt: ct for pt, ct in pitch_counts.items()
-        if ct / total_pitches >= MIN_PITCH_TYPE_USAGE_FRACTION
-    }
