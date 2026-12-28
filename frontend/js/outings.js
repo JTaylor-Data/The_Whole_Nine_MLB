@@ -44,9 +44,6 @@
 
   // pfx_x / pfx_z come from the DB in feet; convert to inches for display.
   function toIn(v) { return v != null ? +(v * 12).toFixed(1) : null; }
-  // Drop with gravity (inches): gravity contribution ≈ 11.4 in; IVB removes some of that.
-  // drop = 11.4 - ivb_in   (positive = net downward, large for curveballs)
-  function toDrop(ivb_ft) { return ivb_ft != null ? +(11.4 - ivb_ft * 12).toFixed(1) : null; }
 
   // ── URL params ────────────────────────────────────────────────────────────
   function urlParam(k) { return new URLSearchParams(window.location.search).get(k); }
@@ -67,11 +64,13 @@
 
   // ── Player search ─────────────────────────────────────────────────────────
   async function initSearch() {
-    season = (await getJSON("/api/meta")).current_season;
+    const currentSeason = (await getMeta()).current_season;
+    season = Number(urlParam("season")) || currentSeason;
     const inputEl    = document.getElementById("outing-player-search");
     const dropdownEl = document.getElementById("outing-player-dropdown");
-    const search = createPlayerSearch(inputEl, dropdownEl, async (p) => {
+    const search = createPlayerSearch(inputEl, dropdownEl, async (p, byUser) => {
       playerId = p.player_id;
+      if (byUser) season = currentSeason; // the link's season was for the linked player
       await loadOutingList();
     }, { roleFilter: "pitcher" });
     await search.load(season);
@@ -79,17 +78,14 @@
     const pid = urlParam("player_id");
     if (pid) {
       playerId = Number(pid);
-      const p = search.selectDefault ? search.selectDefault((pl) => pl.player_id === Number(pid)) : null;
-      if (p) { inputEl.value = p.name || ""; }
-      await loadOutingList();
+      // selectDefault loads the outings itself when it finds the player.
+      if (!search.selectDefault((pl) => pl.player_id === Number(pid))) await loadOutingList();
     } else {
       // Auto-load from PlayerContext (when navigated from Player tab)
       const ctx = typeof PlayerContext !== "undefined" && PlayerContext.getCurrent();
       if (ctx && ctx.role === "pitcher") {
         playerId = ctx.player_id;
-        const p = search.selectDefault ? search.selectDefault((pl) => pl.player_id === ctx.player_id) : null;
-        if (p) { inputEl.value = p.name || ""; }
-        await loadOutingList();
+        if (!search.selectDefault((pl) => pl.player_id === ctx.player_id)) await loadOutingList();
       } else {
         body().innerHTML = `<div class="empty-state">Outing breakdowns are for pitchers. Search for one to see a start pitch by pitch.</div>`;
       }
@@ -99,6 +95,7 @@
   // ── Load outing list for current playerId ────────────────────────────────
   async function loadOutingList() {
     if (!playerId) return;
+    beginLoad();
     const s = sel();
     s.innerHTML = `<option value="">Loading…</option>`;
     selGroup().style.display = "block";
@@ -121,12 +118,13 @@
       s.value = match ? match.game_id : outings[0].game_id;
       await renderOuting(Number(s.value));
     } catch (err) {
-      s.innerHTML = `<option value="">Error: ${err.message}</option>`;
+      s.innerHTML = `<option value="">${LOAD_ERROR}</option>`;
     }
   }
 
   // ── Render one outing ─────────────────────────────────────────────────────
   async function renderOuting(gameId) {
+    beginLoad();
     activeSide = "main";
     body().innerHTML = `<div class="empty-state">Loading…</div>`;
     viewGroup().style.display = "none";
@@ -145,7 +143,7 @@
       setupViewingToggle(data);
       body().innerHTML = buildOutingHtml(data);
     } catch (err) {
-      body().innerHTML = `<div class="empty-state">Error: ${err.message}</div>`;
+      body().innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
     } finally {
       setPageLoading(false);
     }
@@ -188,7 +186,7 @@
           );
           body().innerHTML = buildOutingHtml(oppData);
         } catch (err) {
-          body().innerHTML = `<div class="empty-state">Error: ${err.message}</div>`;
+          body().innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
         } finally {
           setPageLoading(false);
         }
@@ -362,13 +360,6 @@
 
   // ── Table 2: Movement & Spin ───────────────────────────────────────────────
   function buildMovementSpinTable(pts) {
-    function wtAvg(getter) {
-      const valid = pts.filter(p => getter(p) != null);
-      if (!valid.length) return null;
-      const w = valid.reduce((s, p) => s + p.count, 0);
-      return valid.reduce((s, p) => s + getter(p) * p.count, 0) / w;
-    }
-
     const rows = pts.map(pt => {
       const color      = pitchColor(pt.pitch_type);
       const fullName   = pitchFullNameLocal(pt.pitch_type);
