@@ -668,10 +668,9 @@ def field_zone_pcts(conn, season, batter_id, throws_filter=None):
     home run, and a single HAND-ADJUSTED pull/oppo angle (negative=pull,
     positive=oppo, for either batter hand - flips the raw field-absolute
     angle the same way `is_pulled` already does in percentiles.py, just kept
-    continuous instead of collapsed to a boolean). That angle is the one
-    number the Attack Direction gauge's dot/label AND this chart's own
-    highlighted wedge both read from now, so they can't visually disagree
-    with each other the way independently-computed metrics used to.
+    continuous instead of collapsed to a boolean). That angle picks this chart's
+    highlighted wedge. The Attack Direction gauge is a different number: the
+    bat's direction at contact, from Statcast (see swing_profile).
 
     `locations[i]` is `{x, y, is_hr}`: x/y are hc_x/hc_y converted to
     field-relative feet with home plate at the origin (same transform

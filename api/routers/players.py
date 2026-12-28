@@ -919,16 +919,10 @@ def _build_player_steps(conn, player_id, role, split, season):
         bat_speed_pct = archetype_pct.get("bat_speed", (None, None))[1]
         swing_length_pct = archetype_pct.get("swing_length", (None, None))[1]
         attack_angle_pct = archetype_pct.get("attack_angle", (None, None))[1]
-        # Attack Direction's raw value+percentile both come from the same
-        # pool now (real hit-outcome landing angle, hits-only, hand-adjusted
-        # - identical formula to field_zone_pcts' own pull_angle, just
-        # computed unsplit here) instead of a separate zones-based lookup.
-        attack_direction_value, attack_direction_pct = archetype_pct.get("attack_direction", (None, None))
+        attack_direction_pct = archetype_pct.get("attack_direction", (None, None))[1]
         swing_tilt_value, swing_tilt_pct = archetype_pct.get("swing_path_tilt", (None, None))
-        # League averages for these two also come from the same unsplit
-        # all_pool (a plain column mean across every qualifying batter),
-        # not a separate helper - all_pool already has both columns now.
-        league_attack_direction = all_pool["attack_direction"].mean() if "attack_direction" in all_pool else None
+        # The league average for this one comes from the same unsplit all_pool
+        # (a plain column mean across every qualifying batter).
         league_swing_tilt = all_pool["swing_path_tilt"].mean() if "swing_path_tilt" in all_pool else None
         base["swing_3d"] = {
             "bats": bats,
@@ -936,7 +930,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             "bat_speed_pct": _clean(bat_speed_pct),
             "attack_angle": _clean(profile.get("attack_angle")),
             "attack_angle_pct": _clean(attack_angle_pct),
-            "attack_direction": _clean(attack_direction_value),
+            "attack_direction": _clean(profile.get("attack_direction")),
             "attack_direction_pct": _clean(attack_direction_pct),
             "swing_length": _clean(profile.get("swing_length")),
             "swing_length_pct": _clean(swing_length_pct),
@@ -945,7 +939,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             "league_avg": {
                 "bat_speed": _clean(league_swing.get("bat_speed")),
                 "attack_angle": _clean(league_swing.get("attack_angle")),
-                "attack_direction": _clean(league_attack_direction),
+                "attack_direction": _clean(league_swing.get("attack_direction")),
                 "swing_length": _clean(league_swing.get("swing_length")),
                 "swing_path_tilt": _clean(league_swing_tilt),
             },
