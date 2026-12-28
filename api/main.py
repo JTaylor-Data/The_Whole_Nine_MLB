@@ -9,6 +9,7 @@ etc. against the analytics/ package, same as the Streamlit pages did.)
 """
 import logging
 import sys
+from datetime import date
 from pathlib import Path
 
 import os
@@ -117,7 +118,7 @@ def _special_day(conn):
     """The Games tab's special header for today, if any. Opening Day only counts when games are scheduled."""
     day = season_calendar.special_day()
     if day == "opening_day" and not conn.execute(
-            "SELECT 1 FROM schedule_games WHERE game_date = date('now') LIMIT 1").fetchone():
+            "SELECT 1 FROM schedule_games WHERE game_date = ? LIMIT 1", (date.today().isoformat(),)).fetchone():
         return None
     return day
 
@@ -125,7 +126,8 @@ def _special_day(conn):
 @admin_router.get("/meta")
 def get_meta(conn=Depends(get_conn)):
     row = conn.execute("SELECT MAX(game_date) FROM games").fetchone()
-    sched_row = conn.execute("SELECT MAX(game_date) FROM schedule_games WHERE game_date <= date('now')").fetchone()
+    sched_row = conn.execute("SELECT MAX(game_date) FROM schedule_games WHERE game_date <= ?",
+                             (date.today().isoformat(),)).fetchone()
     seasons = available_seasons(conn)
     return {
         "latest_game_date": row[0] if row else None,

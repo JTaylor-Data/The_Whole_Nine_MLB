@@ -15,6 +15,6 @@ def test_opening_day_needs_a_scheduled_game(monkeypatch, games_today, expected):
     conn = sqlite3.connect(":memory:")
     ensure_tables(conn)  # the real table, so a column that does not exist fails here and not on Opening Day
     if games_today:
-        conn.execute("INSERT INTO schedule_games (game_pk, game_date) VALUES (1, date('now'))")
+        conn.execute("INSERT INTO schedule_games (game_pk, game_date) VALUES (1, ?)", (date.today().isoformat(),))
     monkeypatch.setattr(season_calendar, "special_day", lambda today=None: "opening_day")
     assert main._special_day(conn) == expected

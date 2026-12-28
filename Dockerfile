@@ -12,10 +12,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# DB_PATH is overridden at runtime to point at the Fly volume.
-# SEASON_PHASE defaults to POSTSEASON; set via fly.toml [env].
+# DB_PATH points at the Fly volume.
 ENV DB_PATH=/data/mlb_data.db
-ENV SEASON_PHASE=POSTSEASON
+# The site runs on Eastern time: in UTC "today" would turn into tomorrow at 8 PM, during the night's games.
+ENV TZ=America/Toronto
 
 EXPOSE 8010
 
