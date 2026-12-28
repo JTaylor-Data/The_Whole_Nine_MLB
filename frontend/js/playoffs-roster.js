@@ -135,13 +135,13 @@ async function loadTeams() {
       state.teamId = allTeams[0].team_id;
     }
     document.getElementById("team-picker-mount").innerHTML = teamPickerHtml();
-    document.getElementById("team-picker-mount").addEventListener("click", async (e) => {
+    document.getElementById("team-picker-mount").onclick = async (e) => { // replaced, not added, when the season changes
       const btn = e.target.closest(".roster-team-btn");
       if (!btn) return;
       state.teamId = Number(btn.dataset.teamId);
       [...document.querySelectorAll(".roster-team-btn")].forEach((b) => b.classList.toggle("active", Number(b.dataset.teamId) === state.teamId));
       await loadRoster();
-    });
+    };
     await loadRoster();
   } finally {
     setPageLoading(false);

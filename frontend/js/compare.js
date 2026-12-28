@@ -142,7 +142,9 @@ async function loadCompare() {
     data = await getJSON(`/api/compare?player_id_a=${playerA.player_id}&player_id_b=${playerB.player_id}&role=${state.role}&split=${state.split}&season=${state.season}`);
   } catch (err) {
     if (requestId !== loadCompareRequestId) return; // a newer call superseded this one - its own request/render will win, not an error to surface
-    throw err;
+    document.getElementById("panel-a").innerHTML = `<div class="card"><div class="empty-state">${LOAD_ERROR}</div></div>`;
+    document.getElementById("panel-b").innerHTML = "";
+    return;
   } finally {
     if (requestId === loadCompareRequestId) setPageLoading(false); // only the latest in-flight request controls the bar
   }

@@ -50,7 +50,7 @@ function statCells(p) {
 function subLineHtml(p) {
   if (state.view === "league") {
     const logo = `https://www.mlbstatic.com/team-logos/${p.team_id}.svg`;
-    return `<img class="team-logo" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name || ""}</span> &nbsp;&#183;&nbsp; ETA ${p.eta ?? "-"}`;
+    return `<img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name || ""}</span> &nbsp;&#183;&nbsp; ETA ${p.eta ?? "-"}`;
   }
   return `Age ${p.age ?? "-"} &nbsp;&#183;&nbsp; ETA ${p.eta ?? "-"}`;
 }
@@ -143,7 +143,7 @@ async function loadFarmRankings() {
       return `
         <tr class="farm-row ${t.farm_rank === 1 ? "farm-best" : ""}" data-team-id="${t.team_id}">
           <td class="center-col"><span class="farm-rank-badge">${t.farm_rank}</span></td>
-          <td><img class="team-logo" src="${logo}" onerror="this.style.visibility='hidden'" /></td>
+          <td><img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /></td>
           <td class="farm-team-cell"><span class="team-card-link" data-teamcard-id="${t.team_id}">${t.team_name}</span></td>
           <td class="center-col farm-score-cell">${t.score}</td>
           <td class="center-col">${t.top100_count}</td>
@@ -197,7 +197,7 @@ function prospectPerformerRowHtml(rank, entry) {
       <div>
         <div class="performer-name">${entry.name}</div>
         <div class="performer-sub">
-          <img class="team-logo" src="${logo}" onerror="this.style.visibility='hidden'" />
+          <img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" />
           ${roleTag} &nbsp;&#183;&nbsp; ${entry.level || "-"} &nbsp;&#183;&nbsp; ${entry.opponent}
         </div>
       </div>
@@ -261,7 +261,7 @@ function scoutingCardHtml(p, data) {
       <img class="scouting-headshot" src="${p.headshot_url}" onerror="this.style.visibility='hidden'" />
       <div>
         <div class="prospect-name">${p.name}</div>
-        <div class="prospect-sub"><img class="team-logo" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name || ""}</span> &nbsp;&#183;&nbsp; ${p.position || ""}</div>
+        <div class="prospect-sub"><img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name || ""}</span> &nbsp;&#183;&nbsp; ${p.position || ""}</div>
       </div>
     </div>
   `;
@@ -278,10 +278,10 @@ function scoutingCardHtml(p, data) {
   const report = (data.report_text || "")
     .split("\n\n")
     .filter(Boolean)
-    .map((para) => `<p>${para}</p>`)
+    .map((para) => `<p>${escHtml(para)}</p>`)
     .join("");
-  const video = data.video_url
-    ? `<a href="${data.video_url}" target="_blank" rel="noreferrer" class="scouting-video-link">Watch scouting video &rarr;</a>`
+  const video = /^https?:\/\//i.test(data.video_url || "")
+    ? `<a href="${escHtml(data.video_url)}" target="_blank" rel="noreferrer" class="scouting-video-link">Watch scouting video &rarr;</a>`
     : "";
 
   return `
@@ -313,8 +313,13 @@ async function selectProspect(mlbId) {
   const p = state.prospects.find((x) => x.mlb_id === mlbId);
   if (!p) return;
   detailMount.innerHTML = `<div class="card scouting-card"><div class="empty-state">Loading scouting report...</div></div>`;
-  const data = await getJSON(`/api/prospects/${mlbId}/scouting`);
-  detailMount.innerHTML = scoutingCardHtml(p, data);
+  let html;
+  try {
+    html = scoutingCardHtml(p, await getJSON(`/api/prospects/${mlbId}/scouting`));
+  } catch (err) {
+    html = `<div class="card scouting-card"><div class="empty-state">${LOAD_ERROR}</div></div>`;
+  }
+  if (state.selectedMlbId === mlbId) detailMount.innerHTML = html; // unless another prospect was picked meanwhile
 }
 
 /* ---------- Search (scoped to whatever list is currently loaded) ---------- */
