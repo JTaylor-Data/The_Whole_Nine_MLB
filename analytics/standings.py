@@ -74,9 +74,3 @@ def compute_standings(conn, season):
     standings["games_back"] = ((leader["wins"] - standings["wins"]) + (standings["losses"] - leader["losses"])) / 2
     return standings
 
-
-def best_record_team_id(standings_df, league):
-    sub = standings_df[standings_df["league"] == league]
-    if sub.empty:
-        return None
-    return sub.sort_values(["win_pct", "run_diff"], ascending=False).iloc[0]["team_id"]
