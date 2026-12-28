@@ -437,8 +437,6 @@ positionFilter.addEventListener("change", () => {
 
 dateInput.addEventListener("change", loadProspects);
 
-window.onDataRefresh = loadProspects;
-
 (async function init() {
   await loadTeamOptions();
   const meta = await getJSON("/api/meta");

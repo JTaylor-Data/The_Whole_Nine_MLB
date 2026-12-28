@@ -156,8 +156,6 @@ async function loadRoster() {
   mount.innerHTML = rosterHtml(data);
 }
 
-window.onDataRefresh = loadTeams;
-
 (async function init() {
   state.season = await seasonSelect.load();
   await loadTeams();

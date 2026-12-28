@@ -150,11 +150,6 @@ async function loadCompare() {
   document.getElementById("panel-b").innerHTML = playerPanelHtml(data.players[1], data.role);
 }
 
-window.onDataRefresh = async () => {
-  await loadPlayerLists();
-  await loadCompare();
-};
-
 (async function init() {
   state.season = await seasonSelect.load();
   // Player A starts as the player already open on the other tabs; Player B is the user's to pick.

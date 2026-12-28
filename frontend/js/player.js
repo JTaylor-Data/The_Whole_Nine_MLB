@@ -1459,10 +1459,8 @@ let loadPlayerRequestId = 0;
 // same server-side computation and return the exact same shape (the
 // streaming version just adds checkpoint events along the way), so a
 // response fetched silently in the background is just as usable as one the
-// user waited on. Cleared on "Refresh data" (window.onDataRefresh below),
-// since the underlying data can genuinely change then - never cleared just
-// from browsing, a session's worth of players/splits is a small amount of
-// data to hold onto and the whole point is to not re-pay these fetches.
+// user waited on. Never cleared while the page is open: a session's worth of
+// players/splits is a small amount of data to hold onto.
 const playerDataCache = new Map();
 const playerDataInFlight = new Map(); // same key -> in-progress prefetch Promise, so rapid split toggling can't fire duplicate background requests for the same combination
 
@@ -2128,15 +2126,6 @@ function prefetchAdjacentPages(meta) {
     prefetchInBackground(`/api/probable-pitchers?date=${date}`);
   }
 }
-
-window.onDataRefresh = async () => {
-  playerDataCache.clear();
-  similarPlayersCache.clear();
-  heatmapCache.clear();
-  hitzoneCache.clear();
-  await playerSearch.load(state.season);
-  await loadPlayer();
-};
 
 // No remembered player (a real page reload): in season and through the playoffs, open on the top
 // performer of the latest game day; in the offseason, on a random strong player, different every

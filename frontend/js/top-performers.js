@@ -132,7 +132,6 @@ document.addEventListener("click", (e) => {
 (async function init() {
   if (await showWinterPerformers()) return; // offseason view, js/winter-top-performers.js
   dateInput.addEventListener("change", loadTopPerformers);
-  window.onDataRefresh = loadTopPerformers;
   const meta = await getJSON("/api/meta");
   const today = todayStr();
   const schedDate = meta.latest_schedule_date;
