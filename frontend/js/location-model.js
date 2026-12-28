@@ -42,13 +42,11 @@ function renderLbList(mountId, entries, onRowClick) {
   }).join("");
 
   el.querySelectorAll(".lc-lb-row").forEach(row => {
-    const handler = () => {
+    row.addEventListener("click", () => {
       const pid  = Number(row.dataset.pitcherId);
       const name = row.dataset.name;
       if (onRowClick) onRowClick(pid, name);
-    };
-    row.addEventListener("click", handler);
-    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") handler(); });
+    });
   });
 }
 

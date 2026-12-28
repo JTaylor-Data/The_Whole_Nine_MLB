@@ -16,6 +16,7 @@ ALL_STAR_DATES = {
     2020: "2020-08-26",  # no game that year: the midpoint of the 60-game season
     2021: "2021-07-13", 2022: "2022-07-19", 2023: "2023-07-11",
     2024: "2024-07-16", 2025: "2025-07-15", 2026: "2026-07-14",
+    2027: "2027-07-13",
 }
 
 # Statcast `events` classification, used to build OPS/wOBA-adjacent counting

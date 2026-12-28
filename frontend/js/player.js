@@ -1151,7 +1151,7 @@ async function renderSimilarPlayers() {
         : "";
       const url = `index.html?player_id=${c.player_id}&season=${c.season}&role=${role}`;
       return `
-        <div class="sp-comp" role="button" tabindex="0" onclick="location.href='${url}'" onkeydown="if(event.key==='Enter'||event.key===' ')location.href='${url}'">
+        <div class="sp-comp" role="button" tabindex="0" onclick="location.href='${url}'">
           ${headshot}
           ${teamLogo}
           <a class="sp-comp-name" href="${url}" onclick="event.stopPropagation()">${c.name || "Unknown"}</a>

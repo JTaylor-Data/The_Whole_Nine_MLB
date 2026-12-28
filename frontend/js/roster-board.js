@@ -45,10 +45,12 @@ function rbCard(p) {
   const el = document.createElement("div");
   el.className = "rb-card";
   // A mouse drags; a finger can't, so a tap opens the player page. Decided at each press: some laptops with a
-  // mouse tell the browser they only have a touch screen.
+  // mouse tell the browser they only have a touch screen. Enter on a focused card (a click with no detail) opens it too.
   el.draggable = true;
+  el.tabIndex = 0;
+  el.setAttribute("role", "link");
   el.addEventListener("pointerdown", (e) => { el.draggable = e.pointerType !== "touch"; });
-  el.addEventListener("click", () => { if (!el.draggable) rbOpenPlayer(p); });
+  el.addEventListener("click", (e) => { if (!el.draggable || !e.detail) rbOpenPlayer(p); });
   el.dataset.player = JSON.stringify(p);
   const pitcher = p.position === "P";
   const hand = pitcher ? (p.throws ? `${p.throws}HP` : "P") : p.position || "";
@@ -235,7 +237,7 @@ function rbDivisionOf(id) { return (rb.teams.find((t) => t.team_id === id) || {}
 function rbShowDivision(div) {
   $("rb-div").value = div;
   $("rb-teams").innerHTML = rb.teams.filter((t) => t.division === div)
-    .map((t) => `<img src="${rbLogo(t.team_id)}" data-id="${t.team_id}" title="${t.name}" class="${t.team_id === rb.teamId ? "on" : ""}" alt="">`).join("");
+    .map((t) => `<img src="${rbLogo(t.team_id)}" data-id="${t.team_id}" title="${t.name}" tabindex="0" role="button" class="${t.team_id === rb.teamId ? "on" : ""}" alt="">`).join("");
 }
 
 // ---- team ----
@@ -298,7 +300,7 @@ function rbInit() {
     localStorage.removeItem(rbKey(rb.teamId)); rb.sent = {}; rbRender(rbBaseState(rb.base));
     rbCounts(); rbMarkMoved(); rbRenderFreeAgents(); if (rb.partnerId) rbLoadPartner(rb.partnerId);
   };
-  $("rb-chips").innerHTML = ["All", "P", "C", "1B", "2B", "3B", "SS", "OF", "DH"].map((p) => `<span data-pos="${p}" class="${p === "All" ? "on" : ""}">${p}</span>`).join("");
+  $("rb-chips").innerHTML = ["All", "P", "C", "1B", "2B", "3B", "SS", "OF", "DH"].map((p) => `<span data-pos="${p}" tabindex="0" role="button" class="${p === "All" ? "on" : ""}">${p}</span>`).join("");
   $("rb-chips").onclick = (e) => { if (!e.target.dataset.pos) return; rb.faPos = e.target.dataset.pos; document.querySelectorAll("#rb-chips span").forEach((s) => s.classList.toggle("on", s === e.target)); rbRenderFreeAgents(); };
   $("rb-search").oninput = rbRenderFreeAgents;
   document.querySelectorAll(".rb-tabs button").forEach((b) => b.onclick = () => {
@@ -342,7 +344,8 @@ function rbInit() {
     rb.teams = teams;
     const divs = [...new Set(teams.map((t) => t.division))].sort();
     $("rb-div").innerHTML = divs.map((d) => `<option>${d}</option>`).join("");
-    $("rb-partners").innerHTML = teams.map((t) => `<img src="${rbLogo(t.team_id)}" data-id="${t.team_id}" title="${t.name}" alt="">`).join("");
+    $("rb-partners").innerHTML = teams.map((t) => `<img src="${rbLogo(t.team_id)}" data-id="${t.team_id}" title="${t.name}" tabindex="0" role="button" alt="">`).join("");
+    if (!rbDivisionOf(rb.teamId)) rb.teamId = 141; // a link to a team that doesn't exist
     rbShowDivision(rbDivisionOf(rb.teamId));
     rbLoadTeam(rb.teamId);
   });

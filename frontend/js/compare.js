@@ -46,6 +46,15 @@ function buildPlayerSearches() {
   );
 }
 
+// Emptying a search box takes that player off the page.
+[["a", "playerA"], ["b", "playerB"]].forEach(([side, key]) => {
+  document.getElementById(`player-search-input-${side}`).addEventListener("input", (e) => {
+    if (e.target.value.trim() || !state[key]) return;
+    state[key] = null;
+    loadCompare();
+  });
+});
+
 function setRole(role) {
   state.role = role;
   [...roleToggle.querySelectorAll("button")].forEach((b) => b.classList.toggle("active", b.dataset.value === role));

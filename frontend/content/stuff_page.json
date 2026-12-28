@@ -13,8 +13,6 @@
   "feature_bubbles": ["Velocity", "Horizontal break", "Induced vertical break", "Spin rate", "Spin axis", "Fastball separation", "Approach angle residual"],
   "scale_statement": "100 = league average for that season. 10 points = one standard deviation of the qualified pitcher population (200+ pitches) for that season.",
   "scale_note_common_mistake": "Stuff+ is not percentage-based. A score of 120 does not mean \"20% better than average,\" it means 2 standard deviations above the season mean. The same score in two different years means the same relative standing, not the same underlying raw output.",
-  "available_seasons": [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026],
-  "default_season": 2026,
   "season_2020_asterisk": true,
   "season_2020_note": "2020 was a 60-game season. The model was not trained on 2020 data; treat 2020 scores with extra caution.",
   "leaderboard_min_pitches": 200,

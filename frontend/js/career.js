@@ -48,13 +48,11 @@ function fmtCell(row, col) {
   }
 
   if (col.key === "primary_position") {
-    return `<td class="ct-pos">${v || "—"}</td>`;
+    return `<td>${v || "—"}</td>`;
   }
 
   if (col.key === "awards") {
-    const txt = v || "—";
-    const cls = txt.includes("AS") ? " ct-award-as" : "";
-    return `<td class="ct-awards${cls}">${txt}</td>`;
+    return `<td>${v || "—"}</td>`;
   }
 
   if (v == null || v === "") return `<td class="ct-dash">—</td>`;
@@ -227,12 +225,11 @@ function buildCareerTable(data) {
   const tbody_rows = data.rows.map((row, i) => {
     const sel = careerState.selectedSeasons.has(row.season) ? " ct-selected" : "";
     const tds = cols.map(c => {
-      const gcls = c._groupStart ? " ct-group-start" : "";
       const cell = fmtCell(row, c);
-      // inject group-start class into the td
-      return cell.replace(/^<td/, `<td data-g="${gcls}"`).replace(`data-g="${gcls}"`, gcls ? `class="${gcls.trim()}"` : "");
+      // The first column of a group also gets the divider's class, next to its own.
+      return c._groupStart ? cell.replace(/^<td(?: class="([^"]*)")?/, (_, own = "") => `<td class="ct-group-start ${own}"`) : cell;
     }).join("");
-    return `<tr class="ct-row${sel}" data-season="${row.season}" data-idx="${i}">${tds}</tr>`;
+    return `<tr class="ct-row${sel}" tabindex="0" data-season="${row.season}" data-idx="${i}">${tds}</tr>`;
   }).join("");
 
   // Per-162 summary row
