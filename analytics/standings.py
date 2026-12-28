@@ -24,11 +24,11 @@ def _team_game_log(games_df):
                               "home_score": "team_score", "away_score": "opp_score"})
     away = g.rename(columns={"away_team": "team_id", "home_team": "opp_id",
                               "away_score": "team_score", "home_score": "opp_score"})
-    log = pd.concat([home, away])[["team_id", "game_date", "team_score", "opp_score"]]
+    log = pd.concat([home, away])[["team_id", "game_date", "game_number", "team_score", "opp_score"]]
     log["won"] = log["team_score"] > log["opp_score"]
     log["lost"] = log["team_score"] < log["opp_score"]  # neither in a tie (Cubs-Pirates, 2016-09-29)
     log["margin"] = log["team_score"] - log["opp_score"]
-    return log.sort_values("game_date")
+    return log.sort_values(["game_date", "game_number"])
 
 
 def _record_str(sub):
@@ -40,7 +40,7 @@ def compute_standings(conn, season):
     division, wins, losses, win_pct, games_back (behind the division leader),
     run_diff, one_run_record, last_10, last_30. Sorted by league/division/win_pct."""
     games_df = pd.read_sql(
-        "SELECT game_date, home_team, away_team, final_score FROM games WHERE season = ?",
+        "SELECT game_date, game_number, home_team, away_team, final_score FROM games WHERE season = ?",
         conn, params=(season,),
     )
     teams_df = pd.read_sql("SELECT team_id, name, abbreviation, league, division FROM teams", conn)

@@ -13,6 +13,10 @@ VAA_Y0 = 50.0     # release-side measurement plane, feet from home plate
 VAA_YF = 17 / 12  # front edge of home plate, feet from home plate
 
 
+# Sorts a player's games within a day, for queries on `pitches p`: the ids of a doubleheader are not in playing order.
+GAME_NUMBER_SQL = "(SELECT game_number FROM games WHERE games.game_id = p.game_id)"
+
+
 def compute_vaa(vy0, vz0, ay, az):
     """
     Vertical Approach Angle, in degrees, per the FanGraphs formula:

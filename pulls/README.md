@@ -10,7 +10,7 @@ Scripts that pull data into `mlb_data.db`. Run from the repo root.
 | `pull_players_games.py` | `players` (including current teams) and `games` reference tables |
 | `pull_team_stats.py` | Team-card snapshot |
 | `pull_remaining_schedule.py` | Remaining regular-season schedule |
-| `pull_season_stats.py` | WAR (FanGraphs' version), wRC+, xFIP, ERA, position, Barrel%, arm strength, sprint speed, OAA, holding runners |
+| `pull_season_stats.py` | WAR (FanGraphs' version), wRC+, xFIP, ERA, games, position, Barrel%, arm strength, sprint speed, OAA, holding runners |
 | `pull_injuries.py` | Injured list snapshot (`il_status`) |
 | `pull_awards.py` | Awards (All-Star, MVP, Cy Young, ...) |
 | `refresh_mlb_stats.py` | Rosters, schedule, news |

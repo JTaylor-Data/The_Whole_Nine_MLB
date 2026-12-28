@@ -1162,7 +1162,7 @@ def get_pitcher_outings(
         LEFT JOIN teams at ON CAST(g.away_team AS INTEGER) = at.team_id
         WHERE p.pitcher_id = ? AND p.season = ?
         GROUP BY g.game_id
-        ORDER BY g.game_date DESC
+        ORDER BY g.game_date DESC, g.game_number DESC, g.game_id DESC
         """,
         (player_id, season),
     ).fetchall()

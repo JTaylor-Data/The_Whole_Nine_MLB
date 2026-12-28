@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from analytics.boxscore import batter_daily_stats, fetch_boxscore, pitcher_daily_stats
-from analytics.metrics import classify_pitcher_roles
+from analytics.metrics import GAME_NUMBER_SQL, classify_pitcher_roles
 from analytics.percentiles import competitive_swings
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
@@ -772,26 +772,26 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
             roles = classify_pitcher_roles(conn, season)
         is_starter = player_id in roles.index and roles.loc[player_id, "role"] == "SP"
         if is_starter:
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT p.game_id, p.game_date, p.inning_topbot
                 FROM pitches p WHERE p.season = ? AND p.pitcher_id = ?
                 GROUP BY p.game_id
                 HAVING MIN(p.at_bat_number) = (
                     SELECT MIN(q.at_bat_number) FROM pitches q
                     WHERE q.game_id = p.game_id AND q.inning_topbot = p.inning_topbot)
-                ORDER BY p.game_date DESC LIMIT ?
+                ORDER BY p.game_date DESC, {GAME_NUMBER_SQL} DESC, p.game_id DESC LIMIT ?
             """, (season, player_id, n)).fetchall()
         else:
-            rows = conn.execute("""
-                SELECT game_id, game_date, MIN(inning_topbot) FROM pitches
+            rows = conn.execute(f"""
+                SELECT game_id, game_date, MIN(inning_topbot) FROM pitches p
                 WHERE season = ? AND pitcher_id = ? GROUP BY game_id
-                ORDER BY game_date DESC LIMIT ?
+                ORDER BY game_date DESC, {GAME_NUMBER_SQL} DESC, game_id DESC LIMIT ?
             """, (season, player_id, n)).fetchall()
     else:
-        rows = conn.execute("""
-            SELECT game_id, game_date, MIN(inning_topbot) FROM pitches
+        rows = conn.execute(f"""
+            SELECT game_id, game_date, MIN(inning_topbot) FROM pitches p
             WHERE season = ? AND batter_id = ? GROUP BY game_id
-            ORDER BY game_date DESC LIMIT ?
+            ORDER BY game_date DESC, {GAME_NUMBER_SQL} DESC, game_id DESC LIMIT ?
         """, (season, player_id, n)).fetchall()
 
     # fetch_boxscore is a blocking network call (no `conn` involved at all -
@@ -889,12 +889,12 @@ def batter_rolling_xwoba(conn, season, batter_id):
     filtering and smoothing so toggling between 50/100/250/YR is instant.
     """
     df = pd.read_sql(
-        """
+        f"""
         SELECT game_date, game_id, at_bat_number, pitch_number,
                events, woba_denom, estimated_woba_using_speedangle
-        FROM pitches
+        FROM pitches p
         WHERE season = ? AND batter_id = ?
-        ORDER BY game_date, game_id, at_bat_number, pitch_number
+        ORDER BY game_date, {GAME_NUMBER_SQL}, game_id, at_bat_number, pitch_number
         """,
         conn,
         params=(season, batter_id),

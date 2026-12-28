@@ -6,6 +6,7 @@
                         FanGraphs, 5.3 on Baseball-Reference. FanGraphs itself blocks scripts.
     ERA, position       MLB Stats API season stats (same code as the past-season backfill)
     Innings             MLB Stats API season stats, stored as outs
+    Games batting       MLB Stats API season stats, hitting line only (a pitcher's games are not in it)
     Barrel%             Baseball Savant, stored 0-1 (the source is 0-100)
     Avg EV, Hard-Hit%   Baseball Savant (its average leaves out bunts, which the pitch data cannot)
     Arm strength        Baseball Savant, average throw velocity across positions
@@ -79,14 +80,15 @@ def _savant_rates(season, kind):
             for ours, theirs in SAVANT_RATES.items()}
 
 
-def _outs_pitched(season):
+def _season_stat(season, group, key):
+    """{player_id: value} from the official season line, one row per player with all his teams together."""
     resp = requests.get(STATS_URL, params={
-        "stats": "season", "group": "pitching", "season": season,
+        "stats": "season", "group": group, "season": season,
         "sportId": 1, "limit": 3000, "playerPool": "all",
     }, timeout=30)
     resp.raise_for_status()
     stats = resp.json().get("stats") or [{}]
-    return {s["player"]["id"]: s["stat"]["outs"] for s in stats[0].get("splits", [])}
+    return {s["player"]["id"]: s["stat"][key] for s in stats[0].get("splits", [])}
 
 
 def _columns(season):
@@ -101,7 +103,8 @@ def _columns(season):
         "xfip": pick(pitching, "xfip"),
         "war_pitching": pick(pitching, "war"),
         "era": {pid: float(s["era"]) for pid, s in _fetch_era(season).items()},
-        "outs_pitched": _outs_pitched(season),
+        "outs_pitched": _season_stat(season, "pitching", "outs"),
+        "games_batting": _season_stat(season, "hitting", "gamesPlayed"),
         "primary_position": _fetch_positions(season),
         "barrel_pct_batting": _savant("statcast", "brl_percent", 0.01, type="batter", year=season, min=1),
         "barrel_pct_pitching": _savant("statcast", "brl_percent", 0.01, type="pitcher", year=season, min=1),
@@ -120,7 +123,10 @@ def _columns(season):
 
 
 def run(season=CURRENT_SEASON, db_path=DB_PATH):
-    columns = _columns(season)
+    save(season, _columns(season), db_path)
+
+
+def save(season, columns, db_path=DB_PATH):
     conn = sqlite3.connect(db_path)
     try:
         existing = {row[1] for row in conn.execute("PRAGMA table_info(player_advanced_stats)")}

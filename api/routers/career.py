@@ -537,7 +537,7 @@ def _batter_career(conn, player_id):
         outcomes = _pa_outcome_metrics(pa, int(season))
 
         adv = conn.execute(
-            "SELECT wrc_plus, fwar_batting, war_batting, war, primary_position, avg_ev_batting, hard_hit_pct_batting FROM player_advanced_stats WHERE player_id = ? AND season = ?",
+            "SELECT wrc_plus, fwar_batting, war_batting, war, primary_position, avg_ev_batting, hard_hit_pct_batting, games_batting FROM player_advanced_stats WHERE player_id = ? AND season = ?",
             (player_id, int(season)),
         ).fetchone()
         wrc_plus = None
@@ -555,7 +555,8 @@ def _batter_career(conn, player_id):
         row = {
             "season":       int(season),
             "teams":        teams,
-            "gp":           grp["game_id"].nunique(),
+            # Official games played; without it, the games he saw a pitch in (misses pinch runners and fielders)
+            "gp":           int(adv[7]) if adv and adv[7] else grp["game_id"].nunique(),
             "pa":           n_pa,
             "hr":           hr,
             "k":            k,

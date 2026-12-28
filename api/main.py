@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from analytics import boxscore as _boxscore
 from api import boot_watch, cache, pull, scheduler  # boot watch: unplug here
 from api.auth import require_admin as _require_admin
-from api.db import available_seasons, get_conn
+from api.db import add_missing_columns, available_seasons, get_conn
 from api.routers import (
     analysis, career, deception_report, heatmaps, hitzones, location_report, players, playoffs,
     prospects, similar_players, splits, standings, stuff_model_report, team_card, top_performers,
@@ -93,6 +93,7 @@ def _refresh_on_startup():
     # 6 AM auto-refresh, so this is the only automatic trigger needed;
     # the nav's "Refresh data" button is now a manual fallback on top of it.
     boot_watch.start()  # boot watch: unplug here
+    add_missing_columns()
     scheduler.start()
     visits.start()  # morning visit email - unplug here
 
