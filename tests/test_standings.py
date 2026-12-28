@@ -25,3 +25,11 @@ def test_games_back_within_each_division():
 
 def test_empty_season_has_the_column():
     assert "games_back" in compute_standings(_conn({}), 2026).columns
+
+
+def test_a_tie_is_neither_a_win_nor_a_loss():
+    conn = _conn({1: ("Central", 3, 1), 2: ("Central", 2, 2)})
+    conn.execute("INSERT INTO games VALUES (2026, '2026-05-02', '1', '2', '1-1')")
+    table = compute_standings(conn, 2026).set_index("team_id")
+    assert table.loc[1, ["wins", "losses", "win_pct", "last_10"]].tolist() == [3, 1, 0.75, "3-1"]
+    assert table.loc[2, ["wins", "losses", "games_back"]].tolist() == [2, 2, 1.0]

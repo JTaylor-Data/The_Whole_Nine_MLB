@@ -81,7 +81,7 @@ RAW_QUERY_COLUMNS = [
    # every caller.
 
 
-def load_pitches(conn, season, pitcher_id=None):
+def load_pitches(conn, season, pitcher_id=None, pitcher_ids=None, game_ids=None):
     """Same shape as v1's load_pitcher_pitches, plus effective_speed (for
     fastest-fastball classification) and arm_angle (for
     arm_angle_consistency_score) - and the PO/UN/EP exclusion applied here,
@@ -92,6 +92,11 @@ def load_pitches(conn, season, pitcher_id=None):
     if pitcher_id is not None:
         where += " AND pitcher_id = ?"
         params.append(pitcher_id)
+    for column, values in (("pitcher_id", pitcher_ids), ("game_id", game_ids)):
+        if values is not None:
+            # "+season" keeps SQLite on the game / pitcher index instead of reading the whole season.
+            where = where.replace("WHERE season", "WHERE +season") + f" AND {column} IN ({','.join('?' * len(values))})"
+            params.extend(values)
     chunks = list(pd.read_sql(f"""
         SELECT {', '.join(RAW_QUERY_COLUMNS)}
         FROM pitches
@@ -194,29 +199,6 @@ def build_commit_point_table(df, time_offset_s=COMMIT_TIME_OFFSET_S):
 
     out = fastest.merge(commit_dist, on=["pitcher_id", "season"], how="inner")
     return out[["pitcher_id", "season", "fastest_fb_type", "fastest_fb_velo", "commit_point_distance"]]
-
-
-def build_fixed_commit_point_table(df, distance_ft):
-    """Alternative to build_commit_point_table(): a FIXED distance-from-
-    plate for every pitcher-season (closer to v1's own single-constant
-    23.5ft approach, just at a different, caller-chosen distance and
-    labeled per-pitcher for comparability) - no per-pitch trajectory
-    solve needed, since the commit point doesn't depend on velocity in
-    this variant at all. Still requires a real fastest_fb_type
-    classification (reuses the exact same velocity-based selection as
-    the time-based version) so every commit-point variant carries the
-    same fastest_fb_type/fastest_fb_velo columns for apples-to-apples
-    comparison - only commit_point_distance itself differs."""
-    fb = df[df["pitch_type"].isin(FB_TYPES)].dropna(subset=["effective_speed"])
-    profile = fb.groupby(["pitcher_id", "season", "pitch_type"]).agg(
-        fastest_fb_velo=("effective_speed", "mean"),
-    ).reset_index()
-    idx = profile.groupby(["pitcher_id", "season"])["fastest_fb_velo"].idxmax()
-    fastest = profile.loc[idx, ["pitcher_id", "season", "pitch_type", "fastest_fb_velo"]].rename(
-        columns={"pitch_type": "fastest_fb_type"}
-    ).reset_index(drop=True)
-    fastest["commit_point_distance"] = float(distance_ft)
-    return fastest[["pitcher_id", "season", "fastest_fb_type", "fastest_fb_velo", "commit_point_distance"]]
 
 
 # --------------------------------------------------------------------- #
@@ -326,73 +308,8 @@ def add_pair_features(pairs, avg_release=None, avg_commit=None, avg_plate=None):
 
 
 # --------------------------------------------------------------------- #
-# Part C - pitcher-season aggregate features
-# --------------------------------------------------------------------- #
-
-def pitcher_season_consistency_features(df, centroids, min_pitches_per_type=MIN_PITCHES_PER_TYPE):
-    """release_consistency_score (identical construction to v1's own
-    _release_consistency - RMS distance of each pitch's release point
-    from the pitcher-season's own mean release point, inches),
-    arm_angle_consistency_score (std of arm_angle across the pitcher-
-    season's own pitches, same construction as Deception+'s
-    arm_angle_std, computed independently here rather than imported), and
-    arsenal_entropy (Shannon entropy, natural log/nats, over post-
-    exclusion pitch-type usage shares) - restricted to qualifying pitch
-    types only (same MIN_PITCHES_PER_TYPE gate the pair scoring uses), so
-    a single show-me pitch can't distort either the release centroid or
-    the entropy figure."""
-    qualifying = centroids[centroids["n_pitches"] >= min_pitches_per_type]
-    valid_index = qualifying.set_index(["pitcher_id", "season", "pitch_type"]).index
-    df = df[df.set_index(["pitcher_id", "season", "pitch_type"]).index.isin(valid_index)].copy()
-
-    g = df.groupby(["pitcher_id", "season"])
-    centers = g[["release_pos_x", "release_pos_z"]].transform("mean")
-    sq_dist = (df["release_pos_x"] - centers["release_pos_x"]) ** 2 + (df["release_pos_z"] - centers["release_pos_z"]) ** 2
-    release_consistency = (sq_dist.groupby([df["pitcher_id"], df["season"]]).mean() ** 0.5) * 12  # feet -> inches
-
-    arm_angle_consistency = g["arm_angle"].std()
-
-    usage = qualifying.copy()
-    totals = usage.groupby(["pitcher_id", "season"])["n_pitches"].transform("sum")
-    usage["p"] = usage["n_pitches"] / totals
-    usage["term"] = -usage["p"] * np.log(usage["p"])
-    entropy = usage.groupby(["pitcher_id", "season"])["term"].sum()
-
-    out = pd.DataFrame({
-        "release_consistency_score": release_consistency,
-        "arm_angle_consistency_score": arm_angle_consistency,
-    })
-    out = out.join(entropy.rename("arsenal_entropy"), how="outer")
-    return out.reset_index()
-
-
-# --------------------------------------------------------------------- #
 # Part E - two grains for the trained model
 # --------------------------------------------------------------------- #
-
-def arsenal_aggregate_features(scored_pairs):
-    """Part E, arsenal-aggregate grain: for each (pitcher_id, season,
-    pitch_type), the usage-weighted average of tunnel_spread_plus/
-    late_divergence_plus/shape_break_plus/release_similarity_plus across
-    every qualifying pair involving that type - "how this pitch type
-    tunnels with the REST of this pitcher's arsenal, on average." Meant
-    to be joined onto every individual pitch of that type (same join
-    pattern Stuff+ v3's separation features already use, joined by
-    pitcher_id/season/pitch_type). Reuses `pair_weight` (already the
-    hand-built composite's own aggregation weight), so this grain is
-    genuinely "the hand-built version's own pair numbers, at the
-    individual-pitch grain" rather than a fresh weighting scheme."""
-    feature_cols = ["tunnel_spread_plus", "late_divergence_plus", "shape_break_plus", "release_similarity_plus"]
-    a = scored_pairs[["pitcher_id", "season", "type_a", "pair_weight"] + feature_cols].rename(columns={"type_a": "pitch_type"})
-    b = scored_pairs[["pitcher_id", "season", "type_b", "pair_weight"] + feature_cols].rename(columns={"type_b": "pitch_type"})
-    stacked = pd.concat([a, b], ignore_index=True)
-
-    def _wavg(g):
-        return pd.Series({c: np.average(g[c], weights=g["pair_weight"]) for c in feature_cols})
-
-    out = stacked.groupby(["pitcher_id", "season", "pitch_type"]).apply(_wavg, include_groups=False).reset_index()
-    return out.rename(columns={c: f"arsenal_{c}" for c in feature_cols})
-
 
 def sequential_pair_features(df, commit_table):
     """Part E, sequential/real-pair grain: for each pitch with a real,

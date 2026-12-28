@@ -3,9 +3,10 @@
     py tools/maintenance/fetch_live_db.py
 
 Reads the live files only; nothing on the Fly volume is changed or deleted. Steps:
-1. Wait for a quiet moment: tonight's pull has finished and the database and its write-ahead log stop changing.
-2. Download the database and its log into a staging folder, then check the volume's files did not change
-   meanwhile (otherwise start again, up to 3 times).
+1. Wait for a quiet moment: tonight's pull has finished and the database file stops changing.
+2. Download the database and then its log into a staging folder, and check that both arrived whole and that the
+   database file did not change meanwhile (otherwise start again, up to 3 times). The log may grow: each visit
+   adds a row to it, and SQLite ignores a last entry that was cut short.
 3. Open the staged copy here (which applies the log), run SQLite's integrity check, and compare its newest
    pitch date with the live one.
 4. Only then replace the local copy. Any failure leaves the old copy untouched.
@@ -36,9 +37,9 @@ def ssh(command):
 
 
 def live_state():
-    """Sizes and times of the live files, whether a rebuild is pending, when the last pull finished,
+    """Size and time of the live database, whether a rebuild is pending, when the last pull finished,
     and the newest pitch date (read-only)."""
-    files = ssh("stat -c \"%n %s %Y\" /data/mlb_data.db /data/mlb_data.db-wal 2>&1; "
+    files = ssh("stat -c \"%n %s %Y\" /data/mlb_data.db; "
                 "(test -e /data/rebuild_pending.json && echo 1 || echo 0); cat /data/pull_state.json")
     newest = ssh("python -c \"import sqlite3;print(sqlite3.connect(\\\"file:/data/mlb_data.db?mode=ro\\\",uri=True)"
                  ".execute(\\\"SELECT MAX(game_date) FROM pitches\\\").fetchone()[0])\"")
@@ -65,14 +66,15 @@ def wait_until_quiet():
     raise RuntimeError("the live database never went quiet; keeping the old copy")
 
 
-def download():
+def download(database_size):
     shutil.rmtree(STAGE, ignore_errors=True)
     STAGE.mkdir(parents=True)
     for name in ("mlb_data.db", "mlb_data.db-wal"):
         subprocess.run(["fly", "ssh", "sftp", "get", f"/data/{name}", str(STAGE / name), "-a", APP],
                        check=False, capture_output=True)
-    if not (STAGE / "mlb_data.db").exists():
-        raise RuntimeError("the download failed")
+    arrived = (STAGE / "mlb_data.db").stat().st_size if (STAGE / "mlb_data.db").exists() else 0
+    if arrived != database_size:
+        raise RuntimeError(f"the download stopped at {arrived / 1e9:.2f} of {database_size / 1e9:.2f} GB")
 
 
 def verify(newest_live):
@@ -95,13 +97,13 @@ def main():
         try:
             before = wait_until_quiet()
             _, newest = live_state()
-            download()
+            download(int(before.split()[1]))
             after, _ = live_state()
             if after != before:
-                raise RuntimeError("the live files changed during the download")
+                raise RuntimeError("the live database changed during the download")
             verify(newest)
             break
-        except RuntimeError as err:
+        except (RuntimeError, sqlite3.Error) as err:
             print(f"attempt {attempt}: {err}", flush=True)
             shutil.rmtree(STAGE, ignore_errors=True)
     else:

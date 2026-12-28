@@ -230,6 +230,7 @@ def run(since_date=None):
     # matched only ~2,400 of ~14,000 games) - fetch one calendar year at a
     # time and merge, same chunking idea as pull_statcast.py's weekly chunks.
     schedule = {}
+    years_failed = 0
     for year in range(int(start_date[:4]), int(end_date[:4]) + 1):
         year_start = max(start_date, f"{year}-01-01")
         year_end = min(end_date, f"{year}-12-31")
@@ -237,6 +238,7 @@ def run(since_date=None):
             schedule.update(fetch_schedule_games(year_start, year_end))
         except Exception as e:
             print(f"  ERROR: schedule lookup failed for {year_start} to {year_end}: {e}")
+            years_failed += 1
 
     game_rows = []
     missing_games = []
@@ -267,6 +269,8 @@ def run(since_date=None):
               f"match: {preview}{' ...' if len(missing_games) > 10 else ''}")
 
     conn.close()
+    if failures or years_failed:  # everything that did arrive is saved
+        raise RuntimeError(f"{len(failures)} player batch(es) and {years_failed} schedule year(s) could not be read")
     return dict(players_updated=len(people), games_updated=len(game_rows))
 
 

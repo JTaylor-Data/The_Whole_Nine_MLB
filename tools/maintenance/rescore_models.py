@@ -1,6 +1,6 @@
 """
 Offline rescore script — writes per-season raw-prediction parquets for Stuff+
-v4, Tunneling+ v2 (v3 UI), and Location+ v3.  The server warmup reads these
+v4, Tunneling+ v2 (v3 UI), Location+ v3 and Deception+ v2b.  The server warmup reads these
 instead of running LightGBM live, cutting cold-start time from ~90s to <5s.
 
 Usage
@@ -27,26 +27,25 @@ import json
 import sqlite3
 import sys
 import time
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-SCORES_DIR = ROOT / "parquets"
-SCORES_DIR.mkdir(exist_ok=True)
-META_PATH = SCORES_DIR / "score_meta.json"
-
 FIRST_SEASON = 2015
 
 sys.path.insert(0, str(ROOT))
 
 from analytics import score_parquet_cache
+from analytics.score_parquet_cache import LIVE_DIR, score_path
 from api.db import DB_PATH
 from config.model_policy import CURRENT_SEASON
+from config.qualifiers import DECEPTION_MIN_PITCHES_SCORING
 
-# The models prefer a saved score file; here they must score the pitches, not reload the file being replaced.
-score_parquet_cache.try_load_parquet = lambda name: None
+LIVE_DIR.mkdir(exist_ok=True)
+META_PATH = LIVE_DIR / "score_meta.json"
 
 
 # ---------------------------------------------------------------------------
@@ -54,9 +53,8 @@ score_parquet_cache.try_load_parquet = lambda name: None
 # ---------------------------------------------------------------------------
 
 def _load_meta() -> dict:
-    if META_PATH.exists():
-        return json.loads(META_PATH.read_text())
-    return {}
+    path = score_path(META_PATH.name)
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def _save_meta(meta: dict):
@@ -102,7 +100,7 @@ def _record_meta(meta: dict, model_key: str, season: int, model_version: str,
 
 def _stuff_parquet_path(season: int) -> Path:
     from analytics.stuff_model import STUFF_ACTIVE_VERSION
-    return SCORES_DIR / f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet"
+    return LIVE_DIR / f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet"
 
 
 def rescore_stuff(conn, season: int, force: bool = False):
@@ -141,7 +139,7 @@ def rescore_stuff(conn, season: int, force: bool = False):
 # ---------------------------------------------------------------------------
 
 def _tunneling_parquet_path(season: int) -> Path:
-    return SCORES_DIR / f"tunneling_plus_v3_{season}.parquet"
+    return LIVE_DIR / f"tunneling_plus_v3_{season}.parquet"
 
 
 def rescore_tunneling(conn, season: int, force: bool = False):
@@ -182,7 +180,7 @@ def rescore_tunneling(conn, season: int, force: bool = False):
 # ---------------------------------------------------------------------------
 
 def _location_parquet_path(season: int) -> Path:
-    return SCORES_DIR / f"location_plus_v3_{season}.parquet"
+    return LIVE_DIR / f"location_plus_v3_{season}.parquet"
 
 
 def rescore_location(conn, season: int, force: bool = False):
@@ -219,6 +217,62 @@ def rescore_location(conn, season: int, force: bool = False):
 
 
 # ---------------------------------------------------------------------------
+# Deception+ v2b
+# ---------------------------------------------------------------------------
+
+DECEPTION_FEATURES = ["release_pos_x_as", "release_pos_z", "release_extension", "arm_angle"]
+DECEPTION_SHRINKAGE = 300
+# Mean raw prediction over 2021-2026 when the model was trained. Kept fixed so that adding pitches to this
+# season never moves a past season's scores.
+DECEPTION_GRAND_MEAN = 0.00029775054378136634
+
+
+def score_deception(conn, season: int) -> pd.DataFrame:
+    """One row per pitcher with 300+ usable pitches. The delivery is his season average; the prediction is the
+    mean of the three models that never saw him in training (pitcher_id % 5 picks the fold)."""
+    import lightgbm as lgb
+
+    df = pd.read_sql("""
+        SELECT pitcher_id, CAST(season AS TEXT) AS season, COUNT(*) * 1.0 AS n_pitches,
+               AVG(CASE WHEN p_throws = 'R' THEN -release_pos_x ELSE release_pos_x END) AS release_pos_x_as,
+               AVG(release_pos_z) AS release_pos_z, AVG(release_extension) AS release_extension,
+               AVG(arm_angle) AS arm_angle
+        FROM pitches
+        WHERE season = ? AND pitch_type NOT IN ('PO', 'UN', 'EP')
+          AND release_pos_x IS NOT NULL AND release_pos_z IS NOT NULL AND release_extension IS NOT NULL
+          AND arm_angle IS NOT NULL AND delta_run_exp IS NOT NULL
+        GROUP BY pitcher_id HAVING COUNT(*) >= ?
+    """, conn, params=(season, DECEPTION_MIN_PITCHES_SCORING))
+    if len(df) < 2:
+        return df.iloc[:0]
+    df["raw_pred"] = 0.0
+    for fold, rows in df.groupby(df["pitcher_id"] % 5):
+        models = [lgb.Booster(model_file=str(ROOT / "models" / f"deception_plus_v2b_fold{fold}_rep{rep}.txt"))
+                  for rep in range(3)]
+        df.loc[rows.index, "raw_pred"] = sum(m.predict(rows[DECEPTION_FEATURES]) for m in models) / 3
+    df["eb_weight"] = df["n_pitches"] / (df["n_pitches"] + DECEPTION_SHRINKAGE)
+    df["shrunk_pred"] = df["eb_weight"] * df["raw_pred"] + (1 - df["eb_weight"]) * DECEPTION_GRAND_MEAN
+    df["season_mean"], df["season_std"] = df["shrunk_pred"].mean(), df["shrunk_pred"].std()
+    df["deception_plus_v2b"] = 100 - 10 * (df["shrunk_pred"] - df["season_mean"]) / df["season_std"]
+    return df.drop(columns=DECEPTION_FEATURES)
+
+
+def rescore_deception(conn, season: int, force: bool = False):
+    from api.routers.deception_report import _SCORES_PATHS
+
+    stored = pd.read_parquet(_SCORES_PATHS["v2b"])
+    if season < 2021 or (not force and (stored["season"] == str(season)).any()):
+        print(f"  [deception v2b] {season}: nothing to do")
+        return
+    scored = score_deception(conn, season)
+    if scored.empty:
+        print(f"  [deception v2b] {season}: no data, skipping")
+        return
+    _atomic_write_parquet(scored[stored.columns], LIVE_DIR / f"deception_plus_v2b_{season}.parquet")
+    print(f"  [deception v2b] {season}: saved {len(scored)} pitchers")
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -226,23 +280,28 @@ RESCORE_FNS = {
     "stuff": rescore_stuff,
     "tunneling": rescore_tunneling,
     "location": rescore_location,
+    "deception": rescore_deception,
 }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Rescore Stuff+/Tunneling+/Location+ and write parquet caches.")
+    parser = argparse.ArgumentParser(description="Rescore Stuff+/Tunneling+/Location+/Deception+ and write parquet caches.")
     parser.add_argument("--season", type=int, default=None,
                         help="Single season to score (default: all 2015-current).")
-    parser.add_argument("--model", choices=["stuff", "tunneling", "location", "all"], default="all",
+    parser.add_argument("--model", choices=[*RESCORE_FNS, "all"], default="all",
                         help="Which model to score (default: all).")
     parser.add_argument("--force", action="store_true",
                         help="Rescore even if past-season parquet already exists.")
     args = parser.parse_args()
 
+    # The models prefer a saved score file; here they must score the pitches, not reload the file being replaced.
+    score_parquet_cache.try_load_parquet = lambda name: None
+
     seasons = [args.season] if args.season else list(range(FIRST_SEASON, CURRENT_SEASON + 1))
     models = list(RESCORE_FNS.keys()) if args.model == "all" else [args.model]
 
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    failed = []
     try:
         for season in seasons:
             force = args.force or (season == CURRENT_SEASON)
@@ -251,10 +310,13 @@ def main():
                 try:
                     RESCORE_FNS[model](conn, season, force=force)
                 except Exception as e:
-                    print(f"  [{model}] {season}: ERROR — {e}")
+                    traceback.print_exc()
+                    failed.append(f"{model} {season}: {type(e).__name__}: {e}")
     finally:
         conn.close()
 
+    if failed:
+        sys.exit("FAILED (the other models were saved):\n" + "\n".join(failed))
     print("\nDone.")
 
 

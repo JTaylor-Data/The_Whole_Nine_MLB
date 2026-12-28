@@ -19,21 +19,17 @@ import numpy as np
 import pandas as pd
 
 from analytics.location_features import to_plus_scale as _to_plus_scale
+from analytics.score_parquet_cache import pitcher_batches, try_load_parquet
 from analytics.tunneling_features import (
-    lag_feature_columns, load_pitches, sequential_lag_features, MAX_LAG,
+    build_commit_point_table, lag_feature_columns, load_pitches, sequential_lag_features, MAX_LAG,
 )
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
-V2_ARTIFACTS_DIR = Path(__file__).resolve().parent.parent / "training" / "v2_artifacts"
 META_PATH = MODELS_DIR / "tunneling_plus_v2_meta.json"
-RV_PATH = V2_ARTIFACTS_DIR / "run_value_table.json"
-COMMIT_TABLE_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "project_artifacts" / "training_artifacts"
-    / "tunneling_v2_artifacts" / "200ms" / "pitcher_season_commit_point.csv"
-)
-
+RV_PATH = MODELS_DIR / "tunneling_plus_v2_run_values.json"
+COMMIT_TIME_S = 0.200  # the model was trained with the hitter deciding 200 ms before the plate
 MIN_SEASON_PITCHES = 100
+GAMES_PER_BATCH = 300
 _TTL = 7 * 24 * 3600  # cleared explicitly by the weekly rescore; was 600
 _cache = {}
 
@@ -68,56 +64,23 @@ def _models():
     return _cache["m"]
 
 
-def _load_commit_table():
-    if "commit_table" not in _cache:
-        _cache["commit_table"] = pd.read_csv(COMMIT_TABLE_PATH)
-    return _cache["commit_table"]
-
-
-def _cat_levels(conn):
-    """Derive category levels from training range (2015–2026), sorted — same
-    ordering the training code used. Lag pitch_type columns share the same
-    levels as pitch_type. Cached per process."""
-    if "cat_levels" not in _cache:
-        raw = pd.read_sql("""
-            SELECT DISTINCT pitch_type, p_throws, stand, season FROM pitches
-            WHERE season BETWEEN 2015 AND 2026
-        """, conn)
-        raw["pitch_type"] = raw["pitch_type"].replace({"KC": "CU"})
-        raw = raw[~raw["pitch_type"].isin({"PO", "UN", "EP"})]
-        raw["season"] = raw["season"].astype(str)
-        pt_levels = sorted(raw["pitch_type"].dropna().astype(str).unique().tolist())
-        # nan string for missing lag slots
-        pt_levels_with_nan = pt_levels  # LightGBM handles true NaN natively
-        lv = {
-            "pitch_type": pt_levels,
-            "p_throws": sorted(raw["p_throws"].dropna().astype(str).unique().tolist()),
-            "stand": sorted(raw["stand"].dropna().astype(str).unique().tolist()),
-            "season": sorted(raw["season"].dropna().unique().tolist()),
-        }
-        # Lag pitch_type columns share the same levels
-        for col in CATEGORICAL_LAG_COLS:
-            lv[col] = pt_levels_with_nan
-        _cache["cat_levels"] = lv
-    return _cache["cat_levels"]
-
-
-def _stringify_keep_na(series):
-    is_na = series.isna()
-    return pd.Series(np.where(is_na, np.nan, series.astype(str)), index=series.index)
-
-
-def _prepare_features(df, cat_levels):
-    feat = sequential_lag_features(df, _load_commit_table(), max_lag=MAX_LAG)
-    feat["season"] = feat["season"].astype(str)
+def _prepare_features(df, commit_table):
+    feat = sequential_lag_features(df, commit_table, max_lag=MAX_LAG)
     for col in ALL_CATEGORICAL:
-        feat[col] = _stringify_keep_na(feat[col])
-        levels = cat_levels.get(col)
-        if levels:
-            feat[col] = pd.Categorical(feat[col], categories=levels)
-        else:
-            feat[col] = pd.Categorical(feat[col])
+        # LightGBM matches categories to the ones it was trained on by name.
+        feat[col] = feat[col].astype(str).where(feat[col].notna()).astype("category")
     return feat
+
+
+def _season_reference(conn, season):
+    """(commit point table, ids of the pitchers with enough pitches), read a batch of pitchers at a time."""
+    tables, qualifying = [], set()
+    for ids in pitcher_batches(conn, season):
+        df = load_pitches(conn, season, pitcher_ids=ids)
+        counts = df.groupby("pitcher_id").size()
+        qualifying |= set(counts[counts >= MIN_SEASON_PITCHES].index)
+        tables.append(build_commit_point_table(df, COMMIT_TIME_S))
+    return (pd.concat(tables, ignore_index=True) if tables else None), qualifying
 
 
 def _combine_xrv(df, models, rv, bip_classes, hbp_rate):
@@ -151,30 +114,28 @@ def _raw_predictions(conn, season):
 
     # Try the pre-scored parquet before falling back to live scoring below
     # - see analytics/score_parquet_cache.py's docstring.
-    from analytics.score_parquet_cache import try_load_parquet
     parquet_df = try_load_parquet(f"tunneling_plus_v3_{season}.parquet")
     if parquet_df is not None:
         _cache[key] = (parquet_df, time.monotonic())
         return parquet_df
 
-    df = load_pitches(conn, season)
-    totals = df.groupby("pitcher_id").size()
-    qualifying_ids = totals[totals >= MIN_SEASON_PITCHES].index
-    df = df[df["pitcher_id"].isin(qualifying_ids)]
-
-    if df.empty:
-        out = pd.DataFrame(columns=["pitcher_id", "xrv"])
-        _cache[key] = (out, time.monotonic())
-        return out
-
-    cat_lv = _cat_levels(conn)
-    feat = _prepare_features(df, cat_lv)
+    commit_table, qualifying = _season_reference(conn, season)
     rv, bip_classes = _rv()
     hbp_rate = _meta().get("hbp_rate_no_swing", 0.0051)
-    xrv_arr = _combine_xrv(feat, _models(), rv, bip_classes, hbp_rate)
-
-    out = feat[["pitcher_id"]].copy()
-    out["xrv"] = xrv_arr
+    parts = []
+    # Whole games, not pitchers: a reliever can finish an at-bat, and each pitch is compared with the ones
+    # before it in the same at-bat.
+    games = [r[0] for r in conn.execute("SELECT DISTINCT game_id FROM pitches WHERE season = ? ORDER BY game_id", (season,))]
+    for i in range(0, len(games), GAMES_PER_BATCH):
+        df = load_pitches(conn, season, game_ids=games[i:i + GAMES_PER_BATCH])
+        df = df[df["pitcher_id"].isin(qualifying)]
+        if df.empty:
+            continue
+        feat = _prepare_features(df, commit_table)
+        if feat.empty:
+            continue
+        parts.append(feat[["pitcher_id"]].assign(xrv=_combine_xrv(feat, _models(), rv, bip_classes, hbp_rate)))
+    out = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["pitcher_id", "xrv"])
     _cache[key] = (out, time.monotonic())
     return out
 
@@ -191,42 +152,6 @@ def raw_predictions_if_cached(season):
 
 def clear_cache():
     _cache.clear()
-
-
-def leaderboard(conn, season, top_n=15):
-    league = _raw_predictions(conn, season)
-    if league.empty or league["xrv"].std() == 0:
-        return {"n_qualified": 0, "top": [], "bottom": []}
-
-    g = league.groupby("pitcher_id").agg(
-        mean_xrv=("xrv", "mean"), n_pitches=("xrv", "size")
-    ).reset_index()
-    if g.empty or g["mean_xrv"].std() == 0:
-        return {"n_qualified": 0, "top": [], "bottom": []}
-
-    league_mean = g["mean_xrv"].mean()
-    league_std = g["mean_xrv"].std()
-    g["score"] = _to_plus_scale(g["mean_xrv"], league_mean, league_std)
-
-    ids = g["pitcher_id"].astype(int).tolist()
-    names = pd.read_sql(
-        f"SELECT p.player_id AS pitcher_id, p.name, t.abbreviation AS team_abbrev "
-        f"FROM players p LEFT JOIN teams t ON p.team_id = t.team_id "
-        f"WHERE p.player_id IN ({','.join('?'*len(ids))})",
-        conn, params=ids,
-    )
-    merged = g.merge(names, on="pitcher_id", how="left")
-
-    def _rows(d):
-        return [
-            dict(pitcher_id=int(r.pitcher_id), name=r.name,
-                 team_abbrev=r.team_abbrev, total_pitches=int(r.n_pitches),
-                 score=round(float(r.score), 1))
-            for r in d.itertuples()
-        ]
-    top = merged.sort_values("score", ascending=False).head(top_n)
-    bottom = merged.sort_values("score", ascending=True).head(top_n)
-    return {"n_qualified": int(len(g)), "top": _rows(top), "bottom": _rows(bottom)}
 
 
 def pitcher_score(conn, season, pitcher_id, league_raw=None):

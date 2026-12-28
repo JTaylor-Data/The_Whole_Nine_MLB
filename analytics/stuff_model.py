@@ -162,7 +162,7 @@ def _raw_predictions(conn, season):
     # before falling back to live LightGBM scoring below - lets a season
     # warmup didn't eagerly inject still load fast, on whichever request
     # actually needs it, instead of needing every season pre-warmed.
-    from analytics.score_parquet_cache import try_load_parquet
+    from analytics.score_parquet_cache import pitcher_batches, try_load_parquet
     parquet_df = try_load_parquet(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
     if parquet_df is not None:
         _raw_predictions_cache[cache_key] = (parquet_df, time.monotonic())
@@ -170,19 +170,23 @@ def _raw_predictions(conn, season):
 
     from analytics.stuff_features import RAW_QUERY_COLUMNS
     from config.qualifiers import regular_season_filter
-    df = pd.read_sql(f"""
-        SELECT {', '.join(RAW_QUERY_COLUMNS)} FROM pitches
-        WHERE season = ? AND delta_run_exp IS NOT NULL {regular_season_filter()}
-    """, conn, params=(season,))
-    if df.empty:
-        out = pd.DataFrame(columns=["pitcher_id", "pitch_type", "stand", "pred"])
-        _raw_predictions_cache[cache_key] = (out, time.monotonic())
-        return out
-    feat = _prepare_features(df)
     model, meta = _load()
-    preds = model.predict(feat[meta["all_features"]])
-    out = feat[["pitcher_id", "pitch_type", "stand"]].copy()
-    out["pred"] = preds
+    parts = []
+    # Every feature is built from one pitcher's own pitches, so scoring in batches changes nothing.
+    for ids in pitcher_batches(conn, season):
+        df = pd.read_sql(f"""
+            SELECT {', '.join(RAW_QUERY_COLUMNS)} FROM pitches
+            WHERE season = ? AND pitcher_id IN ({','.join('?' * len(ids))})
+              AND delta_run_exp IS NOT NULL {regular_season_filter()}
+        """, conn, params=(season, *ids))
+        if df.empty:
+            continue
+        feat = _prepare_features(df)
+        if feat.empty:  # 2015 has no usable release data
+            continue
+        parts.append(feat[["pitcher_id", "pitch_type", "stand"]].assign(pred=model.predict(feat[meta["all_features"]])))
+    out = (pd.concat(parts, ignore_index=True) if parts
+           else pd.DataFrame(columns=["pitcher_id", "pitch_type", "stand", "pred"]))
     _raw_predictions_cache[cache_key] = (out, time.monotonic())
     return out
 
@@ -285,22 +289,10 @@ def _to_stuff_plus(values, norm_mean, norm_std):
     return to_plus_scale(values, norm_mean, norm_std)
 
 
-def _type_norm_params(raw):
-    """Per-pitch-type (mean, std) of raw pitch-level predictions.
-    Used for within-type normalization so every pitch type centers at 100 -
-    a great curveball grades against other curveballs, not against sliders.
-    Falls back to global stats for unseen types."""
-    params = {}
-    global_mean = float(raw["pred"].mean())
-    global_std = float(raw["pred"].std())
-    for pt, group in raw.groupby("pitch_type", observed=True):
-        s = float(group["pred"].std())
-        params[str(pt)] = {
-            "mean": float(group["pred"].mean()),
-            "std": s if s > 0 else global_std,
-        }
-    params["_global"] = {"mean": global_mean, "std": global_std}
-    return params
+def _empty_table(levels):
+    """The table of a season with no scores (2015, or before Opening Day), indexed like any other."""
+    return pd.DataFrame(columns=["n_pitches", "stuff_plus"],
+                        index=pd.MultiIndex.from_arrays([[]] * len(levels), names=levels))
 
 
 def compute_stuff_plus(conn, season):
@@ -312,7 +304,7 @@ def compute_stuff_plus(conn, season):
     cross-type differences in average value remain visible in the output."""
     raw = _raw_predictions(conn, season)
     if raw.empty or raw["pred"].std() == 0:
-        return pd.DataFrame(columns=["n_pitches", "stuff_plus"])
+        return _empty_table(["pitcher_id", "pitch_type"])
     k_by_type, fallback_k, type_means = _shrinkage_params(raw)
     g = _shrunk_group_means(raw, ["pitcher_id", "pitch_type"], k_by_type, fallback_k, type_means)
     norm_mean = float(raw["pred"].mean())
@@ -341,7 +333,7 @@ def compute_stuff_plus_by_stand(conn, season):
     Scores are normalized league-wide (same as compute_stuff_plus)."""
     raw = _raw_predictions(conn, season)
     if raw.empty or raw["pred"].std() == 0:
-        return pd.DataFrame(columns=["n_pitches", "stuff_plus"])
+        return _empty_table(["pitcher_id", "pitch_type", "stand"])
     k_by_type, fallback_k, type_means = _shrinkage_params(raw)
     g = _shrunk_group_means(raw, ["pitcher_id", "pitch_type", "stand"], k_by_type, fallback_k, type_means)
     norm_mean = float(raw["pred"].mean())
@@ -353,8 +345,7 @@ def compute_stuff_plus_by_stand(conn, season):
 def overall_stuff_plus(stuff_plus_table, pitcher_id):
     """Usage-weighted average Stuff+ across every pitch type this pitcher
     throws, from the table returned by compute_stuff_plus."""
-    if "pitcher_id" not in stuff_plus_table.index.names or \
-            pitcher_id not in stuff_plus_table.index.get_level_values("pitcher_id"):
-        return np.nan  # also the empty table of a season with no games yet
+    if pitcher_id not in stuff_plus_table.index.get_level_values("pitcher_id"):
+        return np.nan
     rows = stuff_plus_table.xs(pitcher_id, level="pitcher_id")
     return np.average(rows["stuff_plus"], weights=rows["n_pitches"])

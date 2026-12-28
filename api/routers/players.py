@@ -7,7 +7,6 @@ import json
 import random
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -17,9 +16,9 @@ from fastapi.responses import StreamingResponse
 from analytics.ages import ages_for
 from analytics.player_body import body_for
 from analytics.archetypes import ARCHETYPE_DESCRIPTIONS, classify_batter_archetype
-from analytics.boxscore import fetch_boxscore, pitcher_daily_stats, season_era
+from analytics.boxscore import fetch_boxscore, pitcher_daily_stats
 from analytics.metrics import classify_pitcher_roles
-from analytics.splits import IN_ZONE_CODES, STRIKE_DESCRIPTIONS, SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS
+from analytics.splits import AUTOMATIC_DESCRIPTIONS, IN_ZONE_CODES, STRIKE_DESCRIPTIONS, SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS
 from analytics.percentiles import (
     BATTER_POLARITY, PITCHER_POLARITY, batter_percentile_metrics,
     pitcher_percentile_metrics, player_percentiles, player_percentiles_allow_unqualified,
@@ -30,12 +29,13 @@ from analytics.player_page import (
     field_zone_pcts, format_innings, league_avg_xwoba, league_average_batter_row, league_average_swing_profile,
     movement_plot_data, pitch_usage_by_stand, pitcher_arm_angle,
     pitcher_approach_angle_percentile, pitcher_counting_stats, pitcher_league_avg_row, pitcher_pitch_table, pitcher_rubber_position,
-    outs_on_field, player_last_n_games, similar_arm_angle_movement, swing_profile, team_in_game,
+    PITCH_TYPE_MERGE, outs_on_field, player_last_n_games, similar_arm_angle_movement, swing_profile, team_in_game,
 )
+from analytics.score_parquet_cache import score_path
 from analytics.stuff_model import compute_stuff_plus, compute_stuff_plus_by_stand, overall_stuff_plus
 from analytics.wpa import find_walkoff_batter
 
-from api.cache import ttl_cache, ttl_cache_all_args
+from api.cache import ttl_cache
 from api.db import get_conn
 from config.model_policy import CURRENT_SEASON
 from config.qualifiers import is_qualified_batter_season, is_qualified_pitcher_season
@@ -347,14 +347,11 @@ def _field_zone_pcts(conn, season, player_id, split_filter):
     return field_zone_pcts(conn, season, player_id, split_filter)
 
 
-@ttl_cache_all_args()
-def _season_era(player_id, season):
-    try:
-        return season_era(player_id, season)
-    except Exception:
-        # Live external call - a network hiccup shouldn't 500 the whole
-        # player page, just fall back to "-" for the ERA card entry.
-        return None
+def _season_era(conn, player_id, season):
+    """Official season ERA (all his teams together) from the nightly refresh, as shown on the card."""
+    row = conn.execute("SELECT era FROM player_advanced_stats WHERE player_id = ? AND season = ?",
+                       (player_id, season)).fetchone()
+    return f"{row[0]:.2f}" if row and row[0] is not None else None
 
 
 def _leaderboard_for_date(day_str):
@@ -423,20 +420,12 @@ def _last_5_games(conn, season, player_id, role):
     return games
 
 
-@ttl_cache()
-def _deception_plus_badge(conn, player_id):
-    """Deception+ has no season selector yet (see deception_report.py's
-    module docstring) - always REPORT_SEASON (2025) regardless of the
-    player page's own season, so a pitcher with no 2025 innings (e.g. a
-    2026 rookie) genuinely has no score here. Fails soft to None (the
-    frontend renders that as N/A, same as the existing Stuff+ badge does
-    for a NaN) rather than erroring the whole player page. Cached (was not
-    before) - this runs a real SHAP explainer call per pitcher, not free,
-    and the underlying league table it reads from is already cached, so
-    there's no reason the per-pitcher breakdown wasn't too."""
+def _deception_plus_badge(season, player_id):
+    """This season's Deception+, read from the stored scores. None before 2021 (no arm angle data) and
+    under 300 pitches, which the page shows as N/A."""
     try:
-        result = _deception_bracket(player_id, "2025")
-        return result.get("deception_plus") if result else None
+        result = _deception_bracket(player_id, str(season))
+        return result["deception_plus"] if result else None
     except Exception:
         return None
 
@@ -478,7 +467,7 @@ def _location_plus_badge(conn, season, player_id):
 def _read_precomputed(name, season):
     """parquets/<name>_<season>.parquet, or None when the file is absent
     (the caller then computes live)."""
-    path = Path(__file__).resolve().parent.parent.parent / "parquets" / f"{name}_{season}.parquet"
+    path = score_path(f"{name}_{season}.parquet")
     if not path.exists():
         return None
     try:
@@ -726,7 +715,7 @@ def _build_player_steps(conn, player_id, role, split, season):
 
         stats = pitcher_counting_stats(conn, season, player_id, split_filter, games_started=gs)
         overall_stuff = overall_stuff_plus(stuff, player_id)
-        era = _season_era(player_id, season)
+        era = _season_era(conn, player_id, season)
 
         # Real xFIP (MLB Stats API sabermetrics, see pulls/daily/pull_season_stats.py)
         # has no opposing-batter-hand split, same reasoning as ERA above - use
@@ -753,13 +742,13 @@ def _build_player_steps(conn, player_id, role, split, season):
         }
         yield ("step", "Computing stats")
 
-        deception_plus = _deception_plus_badge(conn, player_id)
+        deception_plus = _deception_plus_badge(season, player_id)
         tunneling_plus = _tunneling_plus_badge(conn, season, player_id)
         location_plus = _location_plus_badge(conn, season, player_id)
         base["deception_badge"] = {
             "value": _clean(deception_plus),
             "value_str": format_value(deception_plus, "{:.0f}") if deception_plus is not None else "N/A",
-            "season": 2025,
+            "season": season,
         }
         base["tunneling_badge"] = {
             "value": _clean(tunneling_plus),
@@ -1167,7 +1156,7 @@ def get_pitcher_outings(
         SELECT g.game_id, g.game_date,
                COALESCE(ht.abbreviation, CAST(g.home_team AS TEXT)) AS home_abbr,
                COALESCE(at.abbreviation, CAST(g.away_team AS TEXT)) AS away_abbr,
-               COUNT(*) AS n_pitches
+               SUM(p.description NOT IN ('automatic_ball', 'automatic_strike')) AS n_pitches
         FROM pitches p
         JOIN games g ON p.game_id = g.game_id
         LEFT JOIN teams ht ON CAST(g.home_team AS INTEGER) = ht.team_id
@@ -1231,6 +1220,8 @@ def get_pitcher_outing(
 
     if pitches_df.empty:
         return {"game_id": game_id, "pitch_types": [], "pitches": []}
+    # Knuckle-curves count as curveballs, as on the player page (and in Stuff+, which has no KC grade).
+    pitches_df["pitch_type"] = pitches_df["pitch_type"].replace(PITCH_TYPE_MERGE)
 
     # ---- per-pitch-type stats ----
     d = pitches_df["description"]
@@ -1242,15 +1233,16 @@ def get_pitcher_outing(
 
     # Season averages + counts in one query (for delta arrows and yr_usage_pct)
     season_agg_df = pd.read_sql(
-        """SELECT pitch_type, COUNT(*) as n_pitches,
+        """SELECT CASE pitch_type WHEN 'KC' THEN 'CU' ELSE pitch_type END AS type, COUNT(*) as n_pitches,
                   AVG(release_speed) as avg_velo, AVG(pfx_x) as avg_hb,
                   AVG(pfx_z) as avg_ivb, AVG(release_spin_rate) as avg_spin
-           FROM pitches WHERE pitcher_id = ? AND season = ? GROUP BY pitch_type""",
+           FROM pitches WHERE pitcher_id = ? AND season = ?
+             AND description NOT IN ('automatic_ball', 'automatic_strike') GROUP BY type""",
         conn, params=(player_id, season),
     )
     season_total_all = int(season_agg_df["n_pitches"].sum())
-    season_type_counts = dict(zip(season_agg_df["pitch_type"], season_agg_df["n_pitches"].astype(int)))
-    season_avg = {row.pitch_type: row for _, row in season_agg_df.iterrows()}
+    season_type_counts = dict(zip(season_agg_df["type"], season_agg_df["n_pitches"].astype(int)))
+    season_avg = {row.type: row for _, row in season_agg_df.iterrows()}
 
     # Outing-level aggregates
     _ev_col = pitches_df.loc[pitches_df["bb_type"].notna(), "launch_speed"].dropna()  # balls in play, not fouls
@@ -1268,8 +1260,9 @@ def get_pitcher_outing(
     _sides = team_in_game(conn, game_id, "pitcher", pitches_df["inning_topbot"].iloc[0])
     player_team_id = _sides[0] if _sides else None
 
-    # Stat line for the outing
-    # Try to get official IP/R/ER/ERA from the MLB Stats API boxscore
+    # Stat line for the outing. The official box score wins where it has a number: when a pitcher is replaced
+    # during an at-bat, the walk or strikeout can count for either one.
+    _bx_stats = None
     _bx_ip, _bx_r, _bx_er, _bx_era = None, None, None, None
     try:
         _bx = fetch_boxscore(game_id)
@@ -1287,16 +1280,19 @@ def get_pitcher_outing(
     except Exception:
         pass
 
+    events = pitches_df["events"]
+    # Balls and strikes given by rule (pitch clock, intentional walk) were never thrown.
+    n_thrown = int((~d.isin(AUTOMATIC_DESCRIPTIONS)).sum())
     stat_line = {
         "ip": _bx_ip or format_innings(outs_on_field(conn, pitches_df).sum()),
-        "k": int(pitches_df["events"].isin(["strikeout","strikeout_double_play"]).sum()),
-        "bb": int(pitches_df["events"].isin(["walk","intent_walk"]).sum()),
+        "k": _bx_stats["k"] if _bx_stats else int(events.isin(["strikeout", "strikeout_double_play"]).sum()),
+        "bb": _bx_stats["bb"] if _bx_stats else int(events.isin(["walk", "intent_walk"]).sum()),
         "h": int(pitches_df["events"].isin(["single","double","triple","home_run"]).sum()),
         "hr": int(pitches_df["events"].isin(["home_run"]).sum()),
         "r": _bx_r,
         "er": _bx_er,
         "era": _bx_era,
-        "total_pitches": len(pitches_df),
+        "total_pitches": n_thrown,
         "total_whiffs": int(pitches_df["_whiff"].sum()),
         "zone_pct": _zone_pct(pitches_df),
         "first_pitch_strike_pct": round(
@@ -1311,7 +1307,7 @@ def get_pitcher_outing(
         pass
 
     summaries = []
-    total_pitches = len(pitches_df)
+    total_pitches = n_thrown
     for pt, grp in pitches_df.groupby("pitch_type"):
         n = len(grp)
         swings = int(grp["_swing"].sum())

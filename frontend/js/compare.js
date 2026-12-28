@@ -30,11 +30,8 @@ let playerSearchA, playerSearchB;
 function buildPlayerSearches() {
   if (playerSearchA) playerSearchA.destroy();
   if (playerSearchB) playerSearchB.destroy();
-  const placeholder = state.role === "pitcher" ? "Search A Player" : "Search A Player";
   const inputA = document.getElementById("player-search-input-a");
   const inputB = document.getElementById("player-search-input-b");
-  inputA.placeholder = placeholder;
-  inputB.placeholder = placeholder;
   inputA.value = "";
   inputB.value = "";
   playerSearchA = createPlayerSearch(
@@ -142,7 +139,9 @@ async function loadCompare() {
     data = await getJSON(`/api/compare?player_id_a=${playerA.player_id}&player_id_b=${playerB.player_id}&role=${state.role}&split=${state.split}&season=${state.season}`);
   } catch (err) {
     if (requestId !== loadCompareRequestId) return; // a newer call superseded this one - its own request/render will win, not an error to surface
-    throw err;
+    document.getElementById("panel-a").innerHTML = `<div class="card"><div class="empty-state">${LOAD_ERROR}</div></div>`;
+    document.getElementById("panel-b").innerHTML = "";
+    return;
   } finally {
     if (requestId === loadCompareRequestId) setPageLoading(false); // only the latest in-flight request controls the bar
   }
@@ -150,11 +149,6 @@ async function loadCompare() {
   document.getElementById("panel-a").innerHTML = playerPanelHtml(data.players[0], data.role);
   document.getElementById("panel-b").innerHTML = playerPanelHtml(data.players[1], data.role);
 }
-
-window.onDataRefresh = async () => {
-  await loadPlayerLists();
-  await loadCompare();
-};
 
 (async function init() {
   state.season = await seasonSelect.load();

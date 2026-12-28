@@ -23,7 +23,7 @@ function divisionTableHtml(division) {
       const rdColor = t.run_diff > 0 ? "#1a7f37" : t.run_diff < 0 ? "#c9302c" : "var(--text-muted)";
       return `
         <tr class="${t.is_best_in_league ? "best-record" : ""}">
-          <td><img class="team-logo" src="${logo}" onerror="this.style.display='none'" /></td>
+          <td><img class="team-logo" alt="" src="${logo}" onerror="this.style.display='none'" /></td>
           <td class="team-cell"><span class="team-card-link" data-teamcard-id="${t.team_id}">${t.name}</span>${crown}</td>
           <td>${t.wins}</td>
           <td>${t.losses}</td>
@@ -57,12 +57,12 @@ async function loadStandings() {
   try {
     const data = await getJSON(`/api/standings?league=${currentLeague}&season=${state.season}`);
     document.getElementById("divisions-mount").innerHTML = data.divisions.map(divisionTableHtml).join("");
+  } catch (err) {
+    document.getElementById("divisions-mount").innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
   } finally {
     setPageLoading(false);
   }
 }
-
-window.onDataRefresh = loadStandings;
 
 (async function init() {
   showWinterStandings(); // offseason tabs, js/winter-standings.js

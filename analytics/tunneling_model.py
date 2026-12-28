@@ -345,66 +345,6 @@ def composite_weight_fn(pairs):
     return pairs["pair_weight"] * is_anchor.map({True: ANCHOR_WEIGHT_BONUS, False: 1.0})
 
 
-def pitcher_tunneling_scores(conn, season, df=None, pairs=None):
-    """
-    League-wide, one row per qualifying pitcher (needs at least 2 pitch
-    types clearing MIN_PITCHES_PER_TYPE, i.e. at least one real pair to
-    score):
-      - tunneling_plus: composite-weighted average of each pair's own
-        tunneling_plus (the geometric mean of decision_similarity_plus and
-        plate_separation_plus - see module docstring), with FF/SI-involving
-        pairs counted double (see "Fastball-anchor weighting") - THE
-        headline number shown on the site. 100 = league average.
-      - release_consistency: usage-weighted RMS distance (inches) of each
-        pitch's release point from the pitcher's own overall weighted-mean
-        release point, across the WHOLE arsenal, not just pairs - lower
-        means "releases every pitch from about the same spot." A
-        different, simpler, whole-arsenal diagnostic from the pairwise
-        release_similarity_plus (computed and shown per-pair but not
-        scored - see module docstring), kept separate.
-      - n_pairs, n_pitch_types, total_pitches for context.
-
-    `df`/`pairs` are optional pre-computed inputs (pairs already run through
-    add_tunneling_plus) - a caller that also needs the raw pitches or pairs
-    for other checks (build_tunneling_report.py's split-half/sequential/
-    detail-export checks all need the same data) can compute them once and
-    pass both through here instead of this function repeating the same
-    full-season load and O(n^2) pairwise-distance pass on its own. Omit
-    either (or both) for the standalone, self-contained behavior.
-    """
-    if df is None:
-        df = load_pitcher_pitches(conn, season)
-    centroids = pitch_type_centroids(df)
-    if pairs is None:
-        pairs = pairwise_tunnel_scores(df, centroids)
-        if not pairs.empty:
-            pairs = add_tunneling_plus(pairs)
-
-    if pairs.empty:
-        return pd.DataFrame(columns=[
-            "tunneling_plus", "release_consistency", "n_pairs", "n_pitch_types", "total_pitches",
-        ])
-
-    pairs = pairs.copy()
-    pairs["composite_weight"] = composite_weight_fn(pairs)
-    pairs["weighted_plus"] = pairs["tunneling_plus"] * pairs["composite_weight"]
-    agg = pairs.groupby("pitcher_id").agg(
-        _weight_sum=("composite_weight", "sum"),
-        _weighted_plus_sum=("weighted_plus", "sum"),
-        n_pairs=("pitcher_id", "size"),
-    )
-    agg["tunneling_plus"] = agg["_weighted_plus_sum"] / agg["_weight_sum"]
-
-    qualifying = centroids[centroids["n_pitches"] >= MIN_PITCHES_PER_TYPE]
-    type_counts = qualifying.groupby("pitcher_id")["pitch_type"].nunique().rename("n_pitch_types")
-    total_pitches = qualifying.groupby("pitcher_id")["n_pitches"].sum().rename("total_pitches")
-
-    rc = _release_consistency(df, qualifying)
-
-    out = agg[["tunneling_plus", "n_pairs"]].join(type_counts).join(total_pitches).join(rc)
-    return out.dropna(subset=["tunneling_plus"])
-
-
 def _release_consistency(df, qualifying_centroids):
     """Usage-weighted RMS distance (inches) of each individual pitch's
     release point from its pitcher's own overall release centroid,

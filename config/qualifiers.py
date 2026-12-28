@@ -25,8 +25,8 @@ LOCATION_MIN_PITCHES_2020: int = 111  # 300 * 0.37
 TUNNELING_MIN_PITCHES_SCORING: int = 100
 TUNNELING_MIN_PITCHES_LEADERBOARD: int = 100
 
-# Deception+ v2b — no explicit minimum; returns empty if features are empty after dropna
-DECEPTION_MIN_PITCHES_SCORING = None
+# Deception+ v2b: tools/maintenance/rescore_models.py scores pitchers with this many usable pitches
+DECEPTION_MIN_PITCHES_SCORING = 300
 
 # ---------------------------------------------------------------------------
 # 2020 short-season scaling
@@ -133,17 +133,3 @@ def is_qualified_pitcher_season(n_pitches: int, season: int, min_pitches: int = 
 def is_qualified_batter_season(n_pa: int) -> bool:
     """True if a batter-season meets the minimum PA threshold."""
     return n_pa >= MIN_PA_LEADERBOARD
-
-
-def usage_filter(pitch_counts: dict, total_pitches: int) -> dict:
-    """
-    Return a filtered dict keeping only pitch types above MIN_PITCH_TYPE_USAGE_FRACTION.
-    pitch_counts: {pitch_type: count}
-    total_pitches: total pitches thrown (denominator)
-    """
-    if total_pitches <= 0:
-        return {}
-    return {
-        pt: ct for pt, ct in pitch_counts.items()
-        if ct / total_pitches >= MIN_PITCH_TYPE_USAGE_FRACTION
-    }

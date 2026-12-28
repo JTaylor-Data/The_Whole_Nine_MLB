@@ -102,8 +102,6 @@ async function loadAll() {
   }
 }
 
-window.onDataRefresh = loadAll;
-
 (async function init() {
   state.season = await seasonSelect.load();
   await loadAll();

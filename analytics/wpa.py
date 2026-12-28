@@ -133,22 +133,31 @@ def all_daily_participants(conn, date):
 
 
 def find_walkoff_batter(conn, game_id):
-    """The batter_id who ended this game with a walkoff (bottom 9th or
-    later, the literal last play of the game, home team winning), or None
-    if this game had no walkoff."""
+    """The batter_id who ended this game with a walkoff (the literal last
+    play of the game, in the bottom of the 9th or later, home team winning),
+    or None if this game had no walkoff. Doubleheader games were seven innings
+    in 2020 and 2021; there the last play counts from the 7th when the home
+    team was not already ahead (a rain-shortened game can end with it ahead)."""
     # order by at_bat_number/pitch_number (true in-game chronological order),
     # not our own pitch_id (insertion order - not guaranteed to match game
     # order once multiple games get bulk-inserted together)
     row = conn.execute("""
-        SELECT inning, inning_topbot, batter_id
+        SELECT inning, inning_topbot, batter_id, season, at_bat_number
         FROM pitches WHERE game_id = ?
         ORDER BY at_bat_number DESC, pitch_number DESC LIMIT 1
     """, (game_id,)).fetchone()
     if row is None:
         return None
-    inning, inning_topbot, last_batter_id = row
-    if inning_topbot != "Bot" or inning < 9:
+    inning, inning_topbot, last_batter_id, season, last_at_bat = row
+    if inning_topbot != "Bot" or inning < (7 if season in (2020, 2021) else 9):
         return None
+    if inning < 9:
+        home, away = conn.execute("""
+            SELECT post_home_score, post_away_score FROM pitches WHERE game_id = ? AND at_bat_number < ?
+            ORDER BY at_bat_number DESC, pitch_number DESC LIMIT 1
+        """, (game_id, last_at_bat)).fetchone()
+        if home > away:
+            return None
 
     final_score = conn.execute("SELECT final_score FROM games WHERE game_id = ?", (game_id,)).fetchone()
     if final_score is None or final_score[0] is None:

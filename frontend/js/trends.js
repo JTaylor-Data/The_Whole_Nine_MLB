@@ -478,7 +478,9 @@ function removeDisplay(key) {
 
 // ── main render ───────────────────────────────────────────────────────────
 
+let renderRequestId = 0; // a late answer for an earlier choice is dropped
 async function render() {
+  const requestId = ++renderRequestId;
   if (!state.playerId) return;
   beginLoad();
   const chartMount = document.getElementById("chart-mount");
@@ -492,6 +494,7 @@ async function render() {
       url += `&pitch_type=${encodeURIComponent(state.pitchType)}`;
     }
     const data = await getJSON(url);
+    if (requestId !== renderRequestId) return;
     state.data = data;
     window._trendsMetrics = data.metrics;
 
@@ -509,6 +512,7 @@ async function render() {
     }
 
     await fetchLgAvg();
+    if (requestId !== renderRequestId) return;
 
     // Gate batter Full Yr button: only show when player has 250+ PA this season
     const fullYrBtn = document.getElementById("batter-full-yr");
@@ -522,7 +526,8 @@ async function render() {
     buildMetricGrid();
     renderChart();
   } catch (err) {
-    chartMount.innerHTML = `<div class="trend-empty">Error: ${err.message}</div>`;
+    if (requestId !== renderRequestId) return;
+    chartMount.innerHTML = `<div class="trend-empty">${LOAD_ERROR}</div>`;
   }
 }
 
@@ -635,6 +640,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       state.role = btn.dataset.role;
       state.activeCat = "Physical";
       state.playerId = null; state.playerName = null; state.data = null;
+      renderRequestId++;
       state.activeDisplays = []; state.compatibleUnit = null;
       document.getElementById("player-input").value = "";
       document.getElementById("chart-mount").innerHTML = `<div class="trend-empty">Select a player and metric to view trends.</div>`;
@@ -653,7 +659,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Year select
   document.getElementById("year-select").addEventListener("change", async (e) => {
+    // "All" shows every season; picking one year again goes back to the usual horizon.
+    const wasAll = state.season === "all";
     state.season = e.target.value;
+    if (wasAll !== (state.season === "all")) syncHorizonGroup();
     state.activeDisplays = []; state.compatibleUnit = null;
     state.needsDefault = true;
     if (state.playerId) await render();
@@ -683,7 +692,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (pitcherGroup) pitcherGroup.style.display = isPitcher ? "" : "none";
     if (batterGroup)  batterGroup.style.display  = isPitcher ? "none" : "";
     // default horizon per role
-    state.horizon = isPitcher ? "days365" : "pa150";
+    state.horizon = state.season === "all" ? "career" : isPitcher ? "days365" : "pa150";
     document.querySelectorAll(".pill-btn[data-horizon]").forEach(b => {
       const inActiveGroup = !b.closest(".horizon-group") || b.closest(".horizon-group").style.display !== "none";
       b.setAttribute("aria-pressed", String(inActiveGroup && b.dataset.horizon === state.horizon));
@@ -696,9 +705,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (state.activeCat !== tab.dataset.cat) {
         state.activeCat = tab.dataset.cat;
         state.activeDisplays = []; state.compatibleUnit = null;
-        if (state.activeCat !== "Pitch Type") state.pitchType = null;
+        const wasFiltered = state.pitchType !== null;
+        state.pitchType = null; // the filter belongs to the Pitch Type tab
         document.querySelectorAll(".cat-tab").forEach(t =>
           t.classList.toggle("active", t === tab));
+        if (wasFiltered) { render(); return; } // the games on hand cover one pitch type only
         buildMetricGrid();
         renderChart();
       }

@@ -21,8 +21,17 @@ import sys
 import sqlite3
 from datetime import date, timedelta
 
+from types import SimpleNamespace
+
 import pandas as pd
+import requests
 from pybaseball import statcast
+from pybaseball.datasources import statcast as _source
+
+# pybaseball asks Savant with no time limit, so one stalled connection would hang the nightly refresh for good
+# and no later one could start. Its requests go through here to get one.
+SAVANT_TIMEOUT = (15, 180)  # seconds to connect, and between two pieces of the answer
+_source.requests = SimpleNamespace(get=lambda url, **kw: requests.get(url, **{**kw, "timeout": SAVANT_TIMEOUT}))
 
 # Default to the repo-relative path for local dev; override with DB_PATH env
 # var in hosted environments where the database lives on a persistent volume

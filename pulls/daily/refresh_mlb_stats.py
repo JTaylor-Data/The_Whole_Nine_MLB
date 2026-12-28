@@ -69,12 +69,12 @@ def refresh_news() -> None:
 
 def run(season: int = CURRENT_SEASON, skip_news: bool = False, postseason: bool = False) -> None:
     refresh_schedule(days_ahead=14, season=season)
-    refresh_rosters(season, postseason=postseason)
     if not skip_news:
         try:
             refresh_news()
         except Exception as e:
             print(f"  News fetch failed (non-fatal): {e}")
+    refresh_rosters(season, postseason=postseason)
 
 
 if __name__ == "__main__":

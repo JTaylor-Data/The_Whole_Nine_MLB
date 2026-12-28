@@ -7,7 +7,7 @@ Active model versions:
 - Stuff+: v4 (`analytics/stuff_model.py`)
 - Location+: v3 (`analytics/location_v3_model.py`)
 - Tunneling+: v2 (`analytics/tunneling_v2_model.py`) — router URLs still say /v3/
-- Deception+: v2b (`analytics/deception_model.py` for live scoring; pre-computed scores in `diagnostics/deception_v2/deception_v2b_scores.parquet`)
+- Deception+: v2b (scored by `tools/maintenance/rescore_models.py`; scores in `diagnostics/deception_v2/deception_v2b_scores.parquet`)
 
 ---
 
@@ -53,7 +53,7 @@ Note: `tunneling_v3_model.py` is now unused by any live route. Can be archived.
 | Consumer | File | Function | Version |
 |----------|------|----------|---------|
 | Deception report / leaderboard | `api/routers/deception_report.py` | `_load_scores("v2b")` | **v2b** (fixed) |
-| Player page plaque | `api/routers/players.py` | `deception_report._pitcher_breakdown_cached` | v2b via parquet |
+| Player page plaque | `api/routers/players.py` | `deception_report._bracket` | v2b via parquet |
 | Probable pitchers | `api/routers/probable_pitchers.py` | `deception_report._raw_predictions_table` | v2b (fixed) |
-| Career page | `api/routers/career.py` | `deception_report._pitcher_breakdown_cached` | v2b via parquet |
+| Career page | `api/routers/career.py` | `deception_report._bracket` | v2b via parquet |
 | Warmup | `api/warmup.py` | — | Check separately |

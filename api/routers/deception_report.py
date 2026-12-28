@@ -12,8 +12,9 @@ from pathlib import Path
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 
+from analytics.score_parquet_cache import score_path
 from api.cache import ttl_cache_all_args
-from config.model_policy import CURRENT_SEASON, DECEPTION_ACTIVE_VERSION, DECEPTION_PLUS
+from config.model_policy import CURRENT_SEASON, DECEPTION_ACTIVE_VERSION
 
 router = APIRouter(prefix="/api/deception")
 
@@ -37,6 +38,12 @@ def _load_scores(version: str) -> pd.DataFrame:
     if path is None or not path.exists():
         return pd.DataFrame()
     df = pd.read_parquet(path)
+    if version == "v2b":
+        # The Sunday rescore writes a season's scores to their own file, which replaces that season here.
+        for season in range(2021, CURRENT_SEASON + 1):
+            rescored = score_path(f"deception_plus_v2b_{season}.parquet")
+            if rescored.exists():
+                df = pd.concat([df[df["season"].astype(str) != str(season)], pd.read_parquet(rescored)], ignore_index=True)
     df["pitcher_id"] = df["pitcher_id"].astype(int)
     df["season"] = df["season"].astype(str)
 
@@ -168,11 +175,6 @@ def _raw_predictions_table(conn, season) -> pd.DataFrame:
     sub = df[df["season"] == str(season)].copy()
     sub = sub.rename(columns={score_col: "deception_plus"})
     return sub
-
-
-def _pitcher_breakdown_cached(conn, season, pitcher_id: int) -> dict | None:
-    """Return one pitcher's score dict for the given season, or None."""
-    return _bracket(pitcher_id, str(season))
 
 
 @router.get("/pitcher/{pitcher_id}")

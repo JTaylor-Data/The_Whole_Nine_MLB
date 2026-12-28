@@ -62,7 +62,7 @@ def _ensure_table(conn):
 
 def pull_season(season: int, conn: sqlite3.Connection):
     print(f"\n=== Season {season} ===")
-    rows = []
+    rows, failed = [], []
     for award_id, abbr in AWARD_IDS.items():
         try:
             resp = requests.get(
@@ -81,6 +81,7 @@ def pull_season(season: int, conn: sqlite3.Connection):
             print(f"  {award_id}: {len(recipients)}", end="  ")
         except Exception as e:
             print(f"  {award_id}: FAILED ({e})", end="  ")
+            failed.append(award_id)
         time.sleep(0.1)
 
     print()
@@ -91,14 +92,16 @@ def pull_season(season: int, conn: sqlite3.Connection):
         """, rows)
         conn.commit()
         print(f"  → {len(rows)} award records stored")
+    return failed
 
 
 def run(seasons):
     conn = sqlite3.connect(DB_PATH)
     _ensure_table(conn)
-    for season in seasons:
-        pull_season(season, conn)
+    failed = [f"{award} {season}" for season in seasons for award in pull_season(season, conn)]
     conn.close()
+    if failed:
+        raise RuntimeError(f"could not read: {', '.join(failed)}")
     print("\nDone.")
 
 

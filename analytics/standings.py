@@ -12,10 +12,10 @@ def _team_game_log(games_df):
     each team's perspective."""
     g = games_df.copy()
     if g.empty:
-        return pd.DataFrame(columns=["team_id", "game_date", "team_score", "opp_score", "won", "margin"])
+        return pd.DataFrame(columns=["team_id", "game_date", "team_score", "opp_score", "won", "lost", "margin"])
     split = g["final_score"].str.split("-", expand=True)
     if split.shape[1] < 2:
-        return pd.DataFrame(columns=["team_id", "game_date", "team_score", "opp_score", "won", "margin"])
+        return pd.DataFrame(columns=["team_id", "game_date", "team_score", "opp_score", "won", "lost", "margin"])
     g[["home_score", "away_score"]] = split.astype(int)
     g["home_team"] = g["home_team"].astype(int)
     g["away_team"] = g["away_team"].astype(int)
@@ -26,14 +26,13 @@ def _team_game_log(games_df):
                               "away_score": "team_score", "home_score": "opp_score"})
     log = pd.concat([home, away])[["team_id", "game_date", "team_score", "opp_score"]]
     log["won"] = log["team_score"] > log["opp_score"]
+    log["lost"] = log["team_score"] < log["opp_score"]  # neither in a tie (Cubs-Pirates, 2016-09-29)
     log["margin"] = log["team_score"] - log["opp_score"]
     return log.sort_values("game_date")
 
 
 def _record_str(sub):
-    w = int(sub["won"].sum())
-    l = len(sub) - w
-    return f"{w}-{l}"
+    return f'{int(sub["won"].sum())}-{int(sub["lost"].sum())}'
 
 
 def compute_standings(conn, season):
@@ -51,13 +50,13 @@ def compute_standings(conn, season):
     rows = []
     for team_id, team_log in log.groupby("team_id"):
         wins = int(team_log["won"].sum())
-        losses = len(team_log) - wins
+        losses = int(team_log["lost"].sum())
         one_run = team_log[team_log["margin"].abs() == 1]
         rows.append(dict(
             team_id=team_id,
             wins=wins,
             losses=losses,
-            win_pct=wins / len(team_log) if len(team_log) else 0.0,
+            win_pct=wins / (wins + losses) if wins + losses else 0.0,
             run_diff=int(team_log["team_score"].sum() - team_log["opp_score"].sum()),
             one_run_record=_record_str(one_run) if len(one_run) else "0-0",
             last_10=_record_str(team_log.tail(10)),
@@ -75,9 +74,3 @@ def compute_standings(conn, season):
     standings["games_back"] = ((leader["wins"] - standings["wins"]) + (standings["losses"] - leader["losses"])) / 2
     return standings
 
-
-def best_record_team_id(standings_df, league):
-    sub = standings_df[standings_df["league"] == league]
-    if sub.empty:
-        return None
-    return sub.sort_values(["win_pct", "run_diff"], ascending=False).iloc[0]["team_id"]

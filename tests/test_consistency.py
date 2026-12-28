@@ -406,3 +406,15 @@ def test_stuff_plus_parquet_and_db_agree_for_sample_pitchers():
         conn.close()
 
     assert checked >= 3, f"Only {checked} pitcher-seasons could be cross-checked (need >= 3)"
+
+
+def test_player_page_deception_uses_its_own_season():
+    """Tarik Skubal has a score in 2025 and 2026: each season's page must show that season's number."""
+    from api.routers.deception_report import _bracket
+    from api.routers.players import _deception_plus_badge
+
+    scores = {season: _bracket(669373, season)["deception_plus"] for season in ("2025", "2026")}
+    assert scores["2025"] != scores["2026"]
+    for season, score in scores.items():
+        assert _deception_plus_badge(int(season), 669373) == score
+    assert _deception_plus_badge(2016, 669373) is None

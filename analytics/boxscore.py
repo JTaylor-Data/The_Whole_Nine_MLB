@@ -26,6 +26,13 @@ PERSON_STATS_URL = "https://statsapi.mlb.com/api/v1/people/{player_id}/stats"
 # can overlap with games other players (or that same leaderboard) already
 # fetched this session.
 _boxscore_cache = {}
+MAX_CACHED = 400  # about a month of games
+
+_DAILY_FIELDS = {
+    "atBats", "baseOnBalls", "doubles", "earnedRuns", "hitBatsmen", "hitByPitch", "hits", "holds", "homeRuns",
+    "inningsPitched", "losses", "outs", "rbi", "runs", "saves", "stolenBases", "caughtStealing", "strikeOuts",
+    "triples", "wins", "blownSaves", "plateAppearances",
+}
 
 
 def fetch_boxscore(game_id):
@@ -33,9 +40,29 @@ def fetch_boxscore(game_id):
         return _boxscore_cache[game_id]
     resp = requests.get(BOXSCORE_URL.format(game_id=game_id), timeout=30)
     resp.raise_for_status()
-    data = resp.json()
+    data = _slim(resp.json())
+    if len(_boxscore_cache) >= MAX_CACHED:
+        _boxscore_cache.pop(next(iter(_boxscore_cache)), None)  # the oldest
     _boxscore_cache[game_id] = data
     return data
+
+
+def _slim(box):
+    """Only what the site reads. A full box score takes about half a megabyte of memory, and the
+    leaderboards keep more than a hundred of them on a 1 GB machine."""
+    out = {"teams": {}}
+    for side, team in box["teams"].items():
+        out["teams"][side] = {"team": {"id": team["team"]["id"]}, "players": {
+            key: {
+                "person": {"id": p["person"]["id"], "fullName": p["person"].get("fullName", "")},
+                "stats": {kind: {k: v for k, v in p["stats"].get(kind, {}).items() if k in _DAILY_FIELDS}
+                          for kind in ("batting", "pitching")},
+                "seasonStats": {kind: {field: p["seasonStats"][kind][field]}
+                                for kind, field in (("batting", "ops"), ("pitching", "era"))
+                                if field in p.get("seasonStats", {}).get(kind, {})},
+            }
+            for key, p in team["players"].items() if p["stats"].get("batting") or p["stats"].get("pitching")}}
+    return out
 
 
 def clear_cache():
@@ -119,7 +146,7 @@ def pitcher_daily_stats(boxscore, player_id):
     season = p.get("seasonStats", {}).get("pitching", {})
     return dict(
         ip=daily.get("inningsPitched", "0.0"), k=daily.get("strikeOuts", 0),
-        h=daily.get("hits", 0), hr=daily.get("homeRuns", 0),
+        bb=daily.get("baseOnBalls", 0), h=daily.get("hits", 0), hr=daily.get("homeRuns", 0),
         r=daily.get("runs", 0), er=daily.get("earnedRuns", 0),
         season_era=season.get("era", "-"),
     )

@@ -87,6 +87,6 @@ memory log watched.
 Built as planned: clock (`config/season_calendar.py`), page windows via `/api/meta`, spring training Games view
 (`api/routers/spring_games.py`, `js/spring-games.js`), special-day headers, pull table (`config/pull_schedule.py`),
 year-turn jobs (`api/transitions.py`), injury rule. Differences: the weekly calendar refresh is a pull step; the
-final rescore at winter start is **not** automated (it peaks over the 1 GB machine's memory), so the email only
+final rescore at winter start is **not** automated, so the email only
 reports the season final; the player-page crash is fixed (`overall_stuff_plus`); the bracket files are untouched, so
 the bracket still errors on an empty season, which the data-confirmed default season avoids.

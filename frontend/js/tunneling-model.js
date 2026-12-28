@@ -35,13 +35,13 @@ function renderPitcherDetail(detail, name, season) {
       <b>${name}</b> - Tunneling+ <b style="color:var(--forest-dark);">${detail.tunneling_plus.toFixed(0)}</b>
       (${detail.n_pairs} qualifying pair${detail.n_pairs === 1 ? "" : "s"} of ${(detail.total_pitches || 0).toLocaleString()} pitches, ${season})
     </div>
-    <table class="data-table tn-table" id="tn-pitcher-pairs-table">
+    <div style="overflow-x:auto;"><table class="data-table tn-table" id="tn-pitcher-pairs-table">
       <thead><tr>
         <th>Pair</th>
         <th>Commit dist.</th><th>Plate dist.</th><th>Divergence</th><th>Shape break</th><th>Tunneling+</th>
       </tr></thead>
       <tbody>${rows}</tbody>
-    </table>
+    </table></div>
     <div class="tn-note">
       <b>Commit</b>: how far apart the pair looked at the hitter's decision point (100 in brackets = league average; higher = closer, better tunnel).
       <b>Plate</b>: how far apart they land (100 in brackets = league average; higher = farther apart, better).
@@ -52,7 +52,9 @@ function renderPitcherDetail(detail, name, season) {
   `;
 }
 
+let detailRequestId = 0; // a late answer for an earlier choice is dropped
 async function loadPitcherDetail(playerId, name, season) {
+  const requestId = ++detailRequestId;
   const status = document.getElementById("tn-status");
   const loadingBar = document.getElementById("tn-loading");
   const mount = document.getElementById("tn-pitcher-mount");
@@ -61,16 +63,21 @@ async function loadPitcherDetail(playerId, name, season) {
   mount.innerHTML = "";
   try {
     const detail = await getJSON(`/api/tunneling/v3/pitcher/${playerId}?season=${season}`);
+    if (requestId !== detailRequestId) return;
     renderPitcherDetail(detail, name, season);
   } catch (err) {
+    if (requestId !== detailRequestId) return;
     status.textContent = "No Tunneling+ data for this pitcher/season (needs 2+ qualifying pitch types, 100+ pitches each, and a qualifying commit point).";
   } finally {
-    if (loadingBar) loadingBar.classList.remove("active");
+    if (loadingBar && requestId === detailRequestId) loadingBar.classList.remove("active");
   }
 }
 
+let reportRequestId = 0;
 async function loadReport(season) {
+  const requestId = ++reportRequestId;
   const report = await getJSON(`/api/tunneling/v3/report?season=${season}`);
+  if (requestId !== reportRequestId) return report;
   renderLeaderboard(report);
   return report;
 }
@@ -100,8 +107,14 @@ async function init() {
   const urlPitcherId = params.get("pitcher_id");
   const remembered = PlayerContext.getCurrent();
   if (urlPitcherId) {
-    selectedPlayer = { player_id: Number(urlPitcherId), name: "" };
-    loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, Number(params.get("season")) || seasonSelect.value);
+    selectedPlayer = search.find((p) => p.player_id === Number(urlPitcherId)) || { player_id: Number(urlPitcherId), name: "" };
+    if (selectedPlayer.name) search.setValue(selectedPlayer);
+    const linkedSeason = Number(params.get("season"));
+    if (linkedSeason && linkedSeason !== seasonSelect.value) {
+      seasonSelect.set(linkedSeason);
+      loadReport(linkedSeason);
+    }
+    loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, seasonSelect.value);
   } else if (remembered && remembered.role === "pitcher") {
     selectedPlayer = remembered;
     search.setValue(remembered);

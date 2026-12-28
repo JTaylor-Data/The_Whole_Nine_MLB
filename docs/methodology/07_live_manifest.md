@@ -103,8 +103,8 @@ Union of:
 - `models/tunneling_plus_v2_bip.txt`
 - `models/tunneling_plus_v2_meta.json`
 
-### Deception+ v2b (ACTIVE — scores currently empty)
-- `models/deception_plus_v2b_*.pkl` (or similar) — check deception_model.py for exact filenames
+### Deception+ v2b (ACTIVE)
+- `models/deception_plus_v2b_fold{0-4}_rep{0-2}.txt`
 
 ---
 
@@ -117,7 +117,7 @@ Union of:
 - `scores/location_plus_v3_{year}.parquet` for years 2015–2026
 
 ### Deception+ v2b
-- `scores/deception_plus_v2b_{year}.parquet` — currently appear empty/missing (ND-DEC-01)
+- `diagnostics/deception_v2/deception_v2b_scores.parquet`, one file for 2021–2026
 
 ### Tunneling+ v2
 - `scores/tunneling_plus_v2_{year}.parquet` for years 2015–2026

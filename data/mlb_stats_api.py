@@ -18,8 +18,7 @@ use by callers that don't want to hit the DB just to get what was just pulled.
 """
 import os
 import sqlite3
-from datetime import datetime, date
-from typing import Optional
+from datetime import datetime
 import requests
 
 BASE_URL = "https://statsapi.mlb.com/api/v1"
@@ -292,21 +291,15 @@ def pull_all_rosters(roster_type: str = "active", season: int = 2026,
     conn.close()
 
     total = 0
-    for tid in team_ids:
-        try:
-            rows = team_roster(tid, roster_type, season, db_path)
-            total += len(rows)
-        except Exception as e:
-            print(f"  Warning: roster pull failed for team {tid}: {e}")
+    failed = team_ids
+    for _ in range(2):  # a team that fails gets a second try
+        remaining, failed = failed, []
+        for tid in remaining:
+            try:
+                total += len(team_roster(tid, roster_type, season, db_path))
+            except Exception as e:
+                print(f"  Warning: roster pull failed for team {tid}: {e}")
+                failed.append(tid)
+    if failed:
+        raise RuntimeError(f"{roster_type} roster could not be read for team(s) {failed}")
     return total
-
-
-# ---------------------------------------------------------------------------
-# Convenience: pull today's (or a given date's) schedule
-# ---------------------------------------------------------------------------
-
-def pull_today(today: Optional[str] = None, db_path: str = DB_PATH) -> list[dict]:
-    """Pull schedule for a single date (defaults to today UTC)."""
-    if today is None:
-        today = date.today().isoformat()
-    return schedule(today, today, db_path=db_path)

@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON
 from api.db import DB_PATH
 from analytics.percentile_cache import (
-    _build_pool, _pool_version, _pool_path, load_pool, save_pool,
+    _build_pool, _pool_version, load_pool, save_pool,
 )
 
 SPLITS = [None, "L", "R"]

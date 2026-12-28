@@ -63,7 +63,7 @@ async function loadNews() {
 
     mount.innerHTML = heroHtml + `<div class="news-grid">${gridHtml}</div>`;
   } catch (err) {
-    mount.innerHTML = `<div class="empty-state">Failed to load news: ${escHtml(err.message)}</div>`;
+    mount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
   } finally {
     setPageLoading(false);
   }
@@ -78,12 +78,6 @@ function timeAgo(date) {
   if (hrs < 24) return `${hrs} hour${hrs === 1 ? "" : "s"} ago`;
   const days = Math.round(hrs / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
-}
-
-function escHtml(s) {
-  return String(s ?? "")
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 // RSS text can contain HTML entities; decode them once for display, then

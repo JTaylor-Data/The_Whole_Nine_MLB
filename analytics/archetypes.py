@@ -14,7 +14,6 @@ scouting grade.
 HIGH = 65
 VERY_HIGH = 80
 LOW = 35
-VERY_LOW = 20
 
 ARCHETYPE_DESCRIPTIONS = {
     "5-Tool": "Elite (65th+ percentile) in power, hit tool, speed, and defense all at once - the rare complete player.",

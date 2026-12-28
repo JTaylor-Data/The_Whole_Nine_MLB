@@ -22,7 +22,6 @@ Scale: 100 = league mean, 10 points = 1 SD. A pitcher at 110 has location
 one SD better than average. Same plus-scale convention as Stuff+ v4,
 Tunneling+ v2, Deception+ v1.
 """
-import hashlib
 import json
 import time
 from pathlib import Path
@@ -32,6 +31,7 @@ import numpy as np
 import pandas as pd
 
 from analytics.location_features import to_plus_scale
+from analytics.player_page import add_season_teams
 from analytics.stuff_features import merge_pitch_type, exclude_junk_pitch_types
 from config.qualifiers import MODEL_EXCLUDED
 
@@ -193,7 +193,7 @@ def _raw_predictions(conn, season):
 
     # Try the pre-scored parquet before falling back to live scoring below
     # - see analytics/score_parquet_cache.py's docstring.
-    from analytics.score_parquet_cache import try_load_parquet
+    from analytics.score_parquet_cache import pitcher_batches, try_load_parquet
     parquet_df = try_load_parquet(f"location_plus_v3_{season}.parquet")
     if parquet_df is not None:
         _cache[key] = (parquet_df, time.monotonic())
@@ -205,17 +205,6 @@ def _raw_predictions(conn, season):
     hbp_rate = meta.get("hbp_rate_no_swing", 0.00514) if meta else 0.00514
 
     from config.qualifiers import regular_season_filter
-    df = pd.read_sql(
-        f"SELECT {', '.join(_QUERY_COLS)} FROM pitches "
-        f"WHERE season = ? AND delta_run_exp IS NOT NULL {regular_season_filter()}",
-        conn, params=(season,),
-    )
-    if df.empty:
-        out = pd.DataFrame(columns=["pitcher_id", "xrv"])
-        _cache[key] = (out, time.monotonic())
-        return out
-
-    # Handle 2020: average predictions using season=2019 and season=2021
     cat_lv = _cat_levels(conn)
     rv_count, bip_classes, rv_arrays = _rv()
     if rv_arrays is None:
@@ -224,25 +213,24 @@ def _raw_predictions(conn, season):
     rv_hb = _cache.get("rv_hb", 0.36)
     bip_rv_matrix = _cache.get("bip_rv_matrix")
 
-    if season == 2020:
-        out_parts = []
-        for fake_season in ["2019", "2021"]:
-            df_s = df.copy()
-            df_s["season"] = fake_season
-            df_s_prep = _prep(df_s, cat_lv, feat_cols, meta.get("cat_cols") if meta else None)
-            xrv = _combine_xrv(df_s_prep, _models(), rv_count, rv_arrays, rv_hb,
-                                bip_classes, bip_rv_matrix, hbp_rate, feat_cols)
-            out_parts.append(xrv)
-        xrv_arr = (out_parts[0] + out_parts[1]) / 2
-        df_prep = _prep(df, cat_lv, feat_cols, meta.get("cat_cols") if meta else None)
-        out = df_prep[["pitcher_id"]].copy()
-        out["xrv"] = xrv_arr
-    else:
-        df_prep = _prep(df, cat_lv, feat_cols, meta.get("cat_cols") if meta else None)
-        xrv_arr = _combine_xrv(df_prep, _models(), rv_count, rv_arrays, rv_hb,
-                                bip_classes, bip_rv_matrix, hbp_rate, feat_cols)
-        out = df_prep[["pitcher_id"]].copy()
-        out["xrv"] = xrv_arr
+    cat_cols = meta.get("cat_cols") if meta else None
+    # 2020 was left out of training: its score is the average of scoring it as 2019 and as 2021.
+    score_as = [2019, 2021] if season == 2020 else [season]
+    parts = []
+    for ids in pitcher_batches(conn, season):
+        df = pd.read_sql(
+            f"SELECT {', '.join(_QUERY_COLS)} FROM pitches "
+            f"WHERE season = ? AND pitcher_id IN ({','.join('?' * len(ids))}) "
+            f"AND delta_run_exp IS NOT NULL {regular_season_filter()}",
+            conn, params=(season, *ids),
+        )
+        if df.empty:
+            continue
+        preps = [_prep(df.assign(season=s), cat_lv, feat_cols, cat_cols) for s in score_as]
+        xrv = sum(_combine_xrv(p, _models(), rv_count, rv_arrays, rv_hb,
+                               bip_classes, bip_rv_matrix, hbp_rate, feat_cols) for p in preps) / len(preps)
+        parts.append(preps[0][["pitcher_id"]].assign(xrv=xrv))
+    out = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["pitcher_id", "xrv"])
 
     _cache[key] = (out, time.monotonic())
     return out
@@ -290,9 +278,7 @@ def leaderboard(conn, season, min_pitches=None, top_n=15):
 
     ids = q["pitcher_id"].astype(int).tolist()
     names = pd.read_sql(
-        f"SELECT p.player_id AS pitcher_id, p.name, t.abbreviation AS team_abbrev "
-        f"FROM players p LEFT JOIN teams t ON p.team_id = t.team_id "
-        f"WHERE p.player_id IN ({','.join('?'*len(ids))})",
+        f"SELECT player_id AS pitcher_id, name FROM players WHERE player_id IN ({','.join('?'*len(ids))})",
         conn, params=ids,
     )
     merged = q.merge(names, on="pitcher_id", how="left")
@@ -301,7 +287,6 @@ def leaderboard(conn, season, min_pitches=None, top_n=15):
     def _rows(d):
         return [
             dict(pitcher_id=int(r.pitcher_id), name=r.name,
-                 team_abbrev=None if pd.isna(r.team_abbrev) else r.team_abbrev,
                  total_pitches=int(r.n_pitches),
                  score=round(float(r.score), 1),
                  season_flag=season_flag)
@@ -309,7 +294,9 @@ def leaderboard(conn, season, min_pitches=None, top_n=15):
         ]
     top = merged.sort_values("score", ascending=False).head(top_n)
     bottom = merged.sort_values("score", ascending=True).head(top_n)
-    return {"n_qualified": int(len(q)), "top": _rows(top), "bottom": _rows(bottom),
+    top, bottom = _rows(top), _rows(bottom)
+    add_season_teams(conn, season, top + bottom)
+    return {"n_qualified": int(len(q)), "top": top, "bottom": bottom,
             "model_version": LOCATION_ACTIVE_VERSION,
             "season": season, "min_pitches": int(min_pitches)}
 
@@ -355,7 +342,7 @@ def pitcher_breakdown(conn, season, pitcher_id, league_raw=None, min_pitches=Non
     lm = qualified["mean_xrv"].mean()
     ls = qualified["mean_xrv"].std()
     score = float(to_plus_scale(row["mean_xrv"].iloc[0], lm, ls))
-    percentile = float((qualified["mean_xrv"] < row["mean_xrv"].iloc[0]).mean() * 100)
+    percentile = float((qualified["mean_xrv"] > row["mean_xrv"].iloc[0]).mean() * 100)
 
     meta = _meta()
     return dict(

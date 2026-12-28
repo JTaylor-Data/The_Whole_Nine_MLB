@@ -8,6 +8,7 @@
  */
 function createSeasonSelect(selectEl, onChange) {
   let _allSeasons = [];
+  if (!selectEl.hasAttribute("aria-label")) selectEl.setAttribute("aria-label", "Season");
   selectEl.addEventListener("change", () => onChange(Number(selectEl.value)));
   return {
     async load() {

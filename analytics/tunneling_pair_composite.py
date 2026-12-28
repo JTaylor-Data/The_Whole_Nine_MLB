@@ -24,6 +24,7 @@ Sign decisions from Part 2 sign check (14,727 pairs, pooled 2021-2026):
 import numpy as np
 import pandas as pd
 
+from analytics.player_page import add_season_teams
 from analytics.tunneling_features import (
     load_pitches, build_commit_point_table,
     pairwise_distance_features, add_pair_features,
@@ -240,9 +241,7 @@ def composite_leaderboard(conn, season, top_n=15, all_pairs_df=None):
 
     ids = g["pitcher_id"].astype(int).tolist()
     names = pd.read_sql(
-        f"SELECT p.player_id AS pitcher_id, p.name, t.abbreviation AS team_abbrev "
-        f"FROM players p LEFT JOIN teams t ON p.team_id = t.team_id "
-        f"WHERE p.player_id IN ({','.join('?' * len(ids))})",
+        f"SELECT player_id AS pitcher_id, name FROM players WHERE player_id IN ({','.join('?' * len(ids))})",
         conn, params=ids,
     )
     merged = g.merge(names, on="pitcher_id", how="left")
@@ -250,14 +249,15 @@ def composite_leaderboard(conn, season, top_n=15, all_pairs_df=None):
     def _rows(d):
         return [
             dict(pitcher_id=int(r.pitcher_id), name=r.name,
-                 team_abbrev=None if pd.isna(r.team_abbrev) else r.team_abbrev,
                  total_pitches=int(r.total_pitches), n_pairs=int(r.n_pairs),
                  score=round(float(r.tunneling_plus), 1))
             for r in d.itertuples()
         ]
     top = merged.sort_values("tunneling_plus", ascending=False).head(top_n)
     bottom = merged.sort_values("tunneling_plus", ascending=True).head(top_n)
-    return {"n_qualified": int(len(g)), "top": _rows(top), "bottom": _rows(bottom)}
+    top, bottom = _rows(top), _rows(bottom)
+    add_season_teams(conn, season, top + bottom)
+    return {"n_qualified": int(len(g)), "top": top, "bottom": bottom}
 
 
 def pitcher_composite_detail(conn, season, pitcher_id, all_pairs_df=None):

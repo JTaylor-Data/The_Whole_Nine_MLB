@@ -27,7 +27,6 @@ import sqlite3
 import sys
 import threading
 import time as _time
-from pathlib import Path
 
 log = logging.getLogger("warmup")
 
@@ -87,6 +86,7 @@ def _trim_memory():
         except Exception:
             pass
 
+from analytics.score_parquet_cache import score_path
 from api import boot_watch  # boot watch: unplug here
 from api.db import DB_PATH
 
@@ -98,7 +98,6 @@ SPLITS = [None, "L", "R"]
 # are now served from disk-persisted percentile pools (see analytics/percentile_cache.py)
 # so their first-request cost is near zero once built.
 
-SCORES_DIR = Path(__file__).resolve().parent.parent / "parquets"
 # Parquet-injected raw predictions are given a long TTL so they stay warm
 # for the full day and aren't evicted before the API-layer TTL cache expires.
 _PARQUET_TTL = 14 * 3600  # 14 hours — longer than api/cache.py's 12h TTL
@@ -110,7 +109,7 @@ def _inject_stuff_parquet(season: int):
     try:
         import pandas as pd
         from analytics.stuff_model import STUFF_ACTIVE_VERSION, _raw_predictions_cache
-        path = SCORES_DIR / f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet"
+        path = score_path(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
         if not path.exists():
             return False
         df = pd.read_parquet(path)
@@ -127,7 +126,7 @@ def _inject_tunneling_parquet(season: int):
     try:
         import pandas as pd
         from analytics import tunneling_v2_model
-        path = SCORES_DIR / f"tunneling_plus_v3_{season}.parquet"
+        path = score_path(f"tunneling_plus_v3_{season}.parquet")
         if not path.exists():
             return False
         df = pd.read_parquet(path)
@@ -144,7 +143,7 @@ def _inject_location_parquet(season: int):
     try:
         import pandas as pd
         from analytics import location_v3_model
-        path = SCORES_DIR / f"location_plus_v3_{season}.parquet"
+        path = score_path(f"location_plus_v3_{season}.parquet")
         if not path.exists():
             return False
         df = pd.read_parquet(path)
@@ -378,81 +377,6 @@ def _warm(conn, full):
             except Exception as e:
                 log.warning("_leaderboard(%s) failed: %s", d, e)
     return failed
-
-
-def _score_new_pitcher(conn, pitcher_id: int, season: int, model: str) -> float | None:
-    """Score a single pitcher who didn't make it into the last weekly parquet
-    (e.g. a mid-week debutant or a call-up after Sunday's rescore).
-
-    Instead of recomputing the full-season distribution — which would require
-    running LightGBM on hundreds of thousands of pitches — this function scores
-    only the given pitcher's pitches and then normalizes using the stored
-    norm_mean / norm_std from score_meta.json (the values computed when the
-    parquet was last written).
-
-    Returns the plus-scale score (100 = league mean, 10 pts = 1 SD), or None
-    if the pitcher has no qualifying pitches or the meta is unavailable.
-
-    model: one of "stuff", "tunneling", "location"
-    """
-    import json as _json
-    meta_path = SCORES_DIR / "score_meta.json"
-    if not meta_path.exists():
-        return None
-
-    meta = _json.loads(meta_path.read_text())
-    season_str = str(season)
-
-    if model == "stuff":
-        from analytics.stuff_model import STUFF_ACTIVE_VERSION, _raw_predictions
-        model_key = f"stuff_{STUFF_ACTIVE_VERSION}"
-        season_meta = meta.get(model_key, {}).get(season_str)
-        if season_meta is None:
-            return None
-        raw_all = _raw_predictions(conn, season)
-        pitcher_rows = raw_all[raw_all["pitcher_id"] == pitcher_id]
-        if pitcher_rows.empty:
-            return None
-        from analytics.stuff_model import _shrinkage_params, _shrunk_group_means, _to_stuff_plus
-        k_by_type, fallback_k, type_means = _shrinkage_params(raw_all)
-        g = _shrunk_group_means(pitcher_rows, ["pitcher_id", "pitch_type"], k_by_type, fallback_k, type_means)
-        norm_mean = season_meta["norm_mean"]
-        norm_std = season_meta["norm_std"]
-        g["stuff_plus"] = _to_stuff_plus(g["shrunk_mean"], norm_mean, norm_std)
-        import numpy as np
-        return float(np.average(g["stuff_plus"], weights=g["n_pitches"]))
-
-    if model == "tunneling":
-        from analytics.tunneling_v2_model import _raw_predictions as tun_raw
-        model_key = "tunneling_v3"
-        season_meta = meta.get(model_key, {}).get(season_str)
-        if season_meta is None:
-            return None
-        raw_all = tun_raw(conn, season)
-        pitcher_rows = raw_all[raw_all["pitcher_id"] == pitcher_id]
-        if pitcher_rows.empty:
-            return None
-        mean_xrv = float(pitcher_rows["xrv"].mean())
-        norm_mean = season_meta["norm_mean"]
-        norm_std = season_meta["norm_std"]
-        return 100.0 - 10.0 * (mean_xrv - norm_mean) / norm_std if norm_std else None
-
-    if model == "location":
-        from analytics.location_v3_model import _raw_predictions as loc_raw, LOCATION_ACTIVE_VERSION
-        model_key = f"location_{LOCATION_ACTIVE_VERSION}"
-        season_meta = meta.get(model_key, {}).get(season_str)
-        if season_meta is None:
-            return None
-        raw_all = loc_raw(conn, season)
-        pitcher_rows = raw_all[raw_all["pitcher_id"] == pitcher_id]
-        if pitcher_rows.empty:
-            return None
-        mean_xrv = float(pitcher_rows["xrv"].mean())
-        norm_mean = season_meta["norm_mean"]
-        norm_std = season_meta["norm_std"]
-        return 100.0 - 10.0 * (mean_xrv - norm_mean) / norm_std if norm_std else None
-
-    raise ValueError(f"Unknown model: {model!r}. Expected 'stuff', 'tunneling', or 'location'.")
 
 
 def warm_cache_sync(full=True):

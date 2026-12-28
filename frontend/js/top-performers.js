@@ -106,6 +106,10 @@ async function loadTopPerformers() {
     walkoffMount.innerHTML = walkoffPanelHtml(data.walkoffs || []);
     lastPerformerData = data.entries || [];
     renderPerformers(lastPerformerData);
+  } catch (err) {
+    walkoffMount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
+    lastPerformerData = [];
+    renderPerformers(lastPerformerData);
   } finally {
     setPageLoading(false);
   }
@@ -128,9 +132,8 @@ document.addEventListener("click", (e) => {
 (async function init() {
   if (await showWinterPerformers()) return; // offseason view, js/winter-top-performers.js
   dateInput.addEventListener("change", loadTopPerformers);
-  window.onDataRefresh = loadTopPerformers;
   const meta = await getJSON("/api/meta");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayStr();
   const schedDate = meta.latest_schedule_date;
   const pitchDate = meta.latest_game_date;
   // Default to today during postseason; fall back to latest pitch date

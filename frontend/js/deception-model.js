@@ -28,7 +28,7 @@ function scoreColor(v) {
 
 function pctileLabel(p) {
   if (p == null) return "";
-  return `${Math.round(p)}th percentile`;
+  return `${ordinal(Math.round(p))} percentile`;
 }
 
 function fmtScore(v) {
@@ -120,11 +120,13 @@ function buildSeasonSelector(available, current, selId, onChange) {
     if (s === String(current)) opt.selected = true;
     sel.appendChild(opt);
   }
-  sel.addEventListener("change", () => onChange(sel.value));
+  sel.onchange = () => onChange(sel.value); // replaces the previous pitcher's
 }
 
 // ──────────────────────────────────────────────────────── pitcher lookup
+let _pitcherRequestId = 0; // a late answer for an earlier pitcher is dropped
 async function selectPitcher(pitcherId, season) {
+  const requestId = ++_pitcherRequestId;
   _currentPitcher = pitcherId;
   const mount = document.getElementById("dc-pitcher-mount");
   const status = document.getElementById("dc-pitcher-status");
@@ -139,11 +141,13 @@ async function selectPitcher(pitcherId, season) {
   try {
     data = await getJSON(url);
   } catch(e) {
+    if (requestId !== _pitcherRequestId) return;
     status.textContent = `No Deception+ data for this pitcher.`;
     if (loadingBar) loadingBar.classList.remove("active");
     return;
   }
 
+  if (requestId !== _pitcherRequestId) return;
   if (!data) {
     status.textContent = "No data found.";
     if (loadingBar) loadingBar.classList.remove("active");
@@ -187,7 +191,7 @@ function renderMechBars(data) {
   const mechKeys = Object.keys(MECH_LABELS);
   const hasMech = mechKeys.some(k => data[k] != null);
   if (!hasMech) {
-    el.innerHTML = `<div style="font-size:12.5px;color:var(--text-muted);">Mechanics breakdown not available in this version — see the report endpoint for feature importance.</div>`;
+    el.innerHTML = `<div style="font-size:12.5px;color:var(--text-muted);">Mechanics breakdown not available in this version.</div>`;
     return;
   }
   for (const [key, label] of Object.entries(MECH_LABELS)) {
@@ -208,6 +212,7 @@ function renderMechBars(data) {
 }
 
 async function renderCareerTable(pitcherId, currentSeason, availableSeasons) {
+  const requestId = _pitcherRequestId;
   const tbody = document.getElementById("dc-career-tbody");
   tbody.innerHTML = "";
   for (const s of [...availableSeasons].sort().reverse()) {
@@ -215,6 +220,7 @@ async function renderCareerTable(pitcherId, currentSeason, availableSeasons) {
     try {
       row_data = await getJSON(`api/deception/pitcher/${pitcherId}?season=${s}`);
     } catch(e) { continue; }
+    if (requestId !== _pitcherRequestId) return;
     if (!row_data) continue;
     const tr = document.createElement("tr");
     if (s === String(currentSeason)) tr.className = "dc-current-row";
@@ -223,7 +229,7 @@ async function renderCareerTable(pitcherId, currentSeason, availableSeasons) {
     tr.innerHTML = `
       <td>${s}</td>
       <td style="color:${scoreColor(score)};font-weight:800;">${fmtScore(score)}</td>
-      <td>${pct !== "—" ? pct + "th" : "—"}</td>
+      <td>${pct !== "—" ? ordinal(pct) : "—"}</td>
       <td>${row_data.n_pitches ?? "—"}</td>
     `;
     tbody.appendChild(tr);
@@ -238,24 +244,6 @@ async function loadVersionMeta() {
     const badge = document.getElementById("dc-version-badge");
     const v = meta.version || "2";
     badge.textContent = v.startsWith("v") ? v : "v" + v;
-  } catch(e) { /* non-fatal */ }
-}
-
-async function loadLabelBadge() {
-  try {
-    const gates = await getJSON("diagnostics/deception_v2/gate_results.json").catch(() => null);
-    if (!gates) return;
-    const label = gates.label;
-    const badge = document.getElementById("dc-label-badge");
-    if (label === "validated") {
-      badge.className = "dc-badge validated";
-      badge.textContent = "Validated";
-      badge.style.display = "";
-    } else if (label === "limited_evidence") {
-      badge.className = "dc-badge limited";
-      badge.textContent = "Limited evidence";
-      badge.style.display = "";
-    }
   } catch(e) { /* non-fatal */ }
 }
 
@@ -275,7 +263,6 @@ async function wirePlayerSearch() {
   const initSeason = Number(getParam("season")) || await getLatestSeason();
   await loadPlayerNames(initSeason);
   loadVersionMeta();
-  loadLabelBadge();
 
   // Load leaderboard
   let lb;
@@ -305,7 +292,7 @@ async function wirePlayerSearch() {
   // Deep-link support
   const search = await wirePlayerSearch();
   const pitcherParam = getParam("pitcher");
-  const remembered = window.PlayerContext && PlayerContext.getCurrent();
+  const remembered = PlayerContext.getCurrent();
   if (pitcherParam) {
     const sParam = getParam("season");
     const name = _playerNames[Number(pitcherParam)];

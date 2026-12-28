@@ -37,22 +37,8 @@ function setParam(k, v) {
 function getParam(k) { return params.get(k); }
 
 // ──────────────────────────────────────────────────────────── small helpers
-function verdictClass(v) {
-  if (!v) return "verdict-pending";
-  const lo = String(v).toLowerCase();
-  if (lo.includes("pass")) return "verdict-pass";
-  if (lo.includes("mixed") || lo.includes("pending") || lo.includes("in progress")) return "verdict-mixed";
-  if (lo.includes("fail")) return "verdict-fail";
-  return "verdict-pending";
-}
 function notYetRun(obj) {
   return !obj || obj.status === "not_yet_run" || obj.value === null;
-}
-function displayVal(obj) {
-  if (!obj) return "—";
-  if (notYetRun(obj)) return "Not yet run";
-  if (typeof obj.value === "number") return String(obj.value);
-  return obj.value ?? "—";
 }
 function kv(label, valStr, note) {
   return `<div><span class="kv-label">${label}: </span><span class="kv-val">${valStr}</span>${note ? ` <span class="kv-label" style="font-style:italic;">(${note})</span>` : ""}</div>`;
@@ -146,7 +132,6 @@ async function loadOverallLeaderboard(season, cfg, onRowClick) {
 // ──────────────────────────────────────────────────────────── pitcher lookup
 let _selectedPitcherId = null;
 let _selectedPitcherName = "";
-let _lookupSeason = null;   // set from the report config on load
 
 function renderPitcherSummary(summary, cfg) {
   const score = summary.stuff_plus;
@@ -155,7 +140,7 @@ function renderPitcherSummary(summary, cfg) {
     ? ` ${asteriskSpan(summary.season_note)}`
     : "";
   const pct    = summary.percentile != null
-    ? `<div class="sp-summary-pct">${summary.percentile.toFixed(0)}th percentile among ${summary.n_qualified_in_pool} qualified pitchers</div>`
+    ? `<div class="sp-summary-pct">${ordinal(Math.round(summary.percentile))} percentile among ${summary.n_qualified_in_pool} qualified pitchers</div>`
     : "";
   const unq    = !summary.qualified
     ? `<div class="sp-unqualified">${summary.qualification_note || "Below minimum pitch threshold: score shown but not qualified."}</div>`
@@ -228,7 +213,9 @@ function renderCareerTable(career, currentSeason) {
   <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;">Unqualified rows (unq.) are below 200-pitch minimum.</div>`;
 }
 
+let _lookupRequestId = 0; // a late answer for an earlier pitcher is dropped
 async function loadPitcherLookup(pitcherId, season, playerName, cfg) {
+  const requestId = ++_lookupRequestId;
   const statusEl = document.getElementById("sp-lookup-status");
   const loadingBar = document.getElementById("sp-loading");
   const panelEl  = document.getElementById("sp-lookup-panel");
@@ -241,12 +228,13 @@ async function loadPitcherLookup(pitcherId, season, playerName, cfg) {
       getJSON(`/api/stuff-model/pitcher/${pitcherId}/summary?season=${season}`),
       getJSON(`/api/stuff-model/pitcher/${pitcherId}?season=${season}`),
     ]);
+    if (requestId !== _lookupRequestId) return;
     if (loadingBar) loadingBar.classList.remove("active");
 
     panelEl.innerHTML = `
       ${renderPitcherSummary(summary, cfg)}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;margin-bottom:16px;">
-        <div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start;margin-bottom:16px;">
+        <div style="overflow-x:auto;">
           <h4 style="font-size:13px;font-weight:700;margin:0 0 8px;">Per-pitch-type breakdown</h4>
           ${renderPitchTypeTable(breakdown)}
         </div>
@@ -259,6 +247,7 @@ async function loadPitcherLookup(pitcherId, season, playerName, cfg) {
 
     // Load career and season selector async (non-blocking)
     getJSON(`/api/stuff-model/pitcher/${pitcherId}/career`).then(careerResp => {
+      if (requestId !== _lookupRequestId) return;
       const career = careerResp ? careerResp.seasons : null;
       const careerMount = document.getElementById("sp-career-mount");
       if (careerMount) careerMount.innerHTML = renderCareerTable(career, season);
@@ -281,6 +270,7 @@ async function loadPitcherLookup(pitcherId, season, playerName, cfg) {
     });
 
   } catch (err) {
+    if (requestId !== _lookupRequestId) return;
     if (loadingBar) loadingBar.classList.remove("active");
     statusEl.textContent = "No data for this pitcher/season.";
     panelEl.innerHTML = "";
@@ -398,8 +388,8 @@ async function init() {
       _selectedPitcherName = player.name;
       setParam("pitcher", player.player_id);
       // use player.latest_season (from players/all) as default; fall back to defaultSeason
-      const recentSeason = player.latest_season || defaultSeason;
-      const season = Number(getParam("season")) || recentSeason;
+      const season = player.latest_season || defaultSeason;
+      setParam("season", season);
       loadPitcherLookup(player.player_id, season, player.name, cfg);
     },
     { roleFilter: "pitcher" }
@@ -410,10 +400,12 @@ async function init() {
   const urlPitcherId = getParam("pitcher");
   if (urlPitcherId) {
     const season = Number(getParam("season")) || defaultSeason;
-    loadPitcherLookup(Number(urlPitcherId), season, "", cfg);
+    const linked = search.find((p) => p.player_id === Number(urlPitcherId));
+    if (linked) search.setValue(linked);
+    loadPitcherLookup(Number(urlPitcherId), season, linked ? linked.name : "", cfg);
   } else {
     // restore from PlayerContext
-    const remembered = window.PlayerContext && PlayerContext.getCurrent();
+    const remembered = PlayerContext.getCurrent();
     if (remembered && remembered.role === "pitcher") {
       search.setValue(remembered);
       _selectedPitcherId = remembered.player_id;

@@ -13,7 +13,7 @@ from analytics.metrics import classify_pitcher_roles
 from analytics.percentiles import competitive_swings
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
-    STRIKEOUT_EVENTS, WALK_EVENTS, HBP_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, UNFINISHED_PA_EVENTS,
+    STRIKEOUT_EVENTS, WALK_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, NOT_WOBA_EVENTS, UNFINISHED_PA_EVENTS,
     _pa_outcome_metrics, _pitch_rate_metrics, _barrel_rate, woba_weights,
 )
 from config.qualifiers import MODEL_EXCLUDED
@@ -91,10 +91,6 @@ def _add_arm_side_hb(df):
     return df
 
 
-LEAGUE_AVG_BATTER_ROW_COLUMNS = [
-    "description", "zone", "events", "launch_speed", "launch_angle",
-    "woba_denom", "estimated_woba_using_speedangle",
-]
 
 
 def league_average_batter_row(conn, season, throws_filter=None):
@@ -127,6 +123,7 @@ def league_average_batter_row(conn, season, throws_filter=None):
     sac_fly_list = ",".join("?" * len(SAC_FLY_EVENTS))
     not_ab_list = ",".join("?" * len(NOT_AB_EVENTS))
     strikeout_list = ",".join("?" * len(STRIKEOUT_EVENTS))
+    not_woba_list = ",".join("?" * len(NOT_WOBA_EVENTS))
     woba_cases = " ".join(f"WHEN '{event}' THEN {weight}" for event, weight in woba_weights(season).items())
     query = f"""
         SELECT
@@ -142,8 +139,9 @@ def league_average_batter_row(conn, season, throws_filter=None):
             SUM(CASE WHEN events IN ({not_ab_list}) THEN 1 ELSE 0 END) AS not_ab,
             SUM(CASE WHEN events IN ({strikeout_list}) THEN 1 ELSE 0 END) AS k,
             SUM(CASE WHEN events = 'home_run' THEN 1 ELSE 0 END) AS hr,
-            SUM(CASE WHEN woba_denom = 1 THEN 1 ELSE 0 END) AS woba_n,
-            SUM(CASE WHEN woba_denom = 1 THEN CASE events {woba_cases} ELSE 0 END ELSE 0 END) AS woba_sum,
+            SUM(CASE WHEN events IN ({not_woba_list}) THEN 1 ELSE 0 END) AS not_woba,
+            SUM(CASE events {woba_cases} ELSE 0 END) AS woba_sum,
+            SUM(CASE WHEN woba_denom = 1 THEN 1 ELSE 0 END) AS xwoba_n,
             SUM(CASE WHEN woba_denom = 1 THEN estimated_woba_using_speedangle ELSE 0 END) AS xwoba_sum,
             SUM(CASE WHEN events IS NOT NULL AND launch_speed IS NOT NULL THEN 1 ELSE 0 END) AS batted_n,
             SUM(CASE WHEN events IS NOT NULL AND launch_speed IS NOT NULL
@@ -154,18 +152,18 @@ def league_average_batter_row(conn, season, throws_filter=None):
         FROM pitches
         {where}
     """
-    # Placeholders must line up left-to-right with the query text: all six
+    # Placeholders must line up left-to-right with the query text: all seven
     # CASE-WHEN IN-lists come before the WHERE clause's own params (season
     # [, p_throws]), since {where} is substituted after them, right before
     # "FROM pitches".
     query_params = (
         tuple(SWING_DESCRIPTIONS) + tuple(WHIFF_DESCRIPTIONS)
         + tuple(WALK_EVENTS) + tuple(SAC_FLY_EVENTS) + tuple(NOT_AB_EVENTS) + tuple(STRIKEOUT_EVENTS)
-        + tuple(params)
+        + tuple(NOT_WOBA_EVENTS) + tuple(params)
     )
     r = conn.execute(query, query_params).fetchone()
     (swings, whiffs, n_pa, hits, tb, bb, hbp, sf, not_ab, k, hr,
-     woba_n, woba_sum, xwoba_sum, batted_n, barrels) = r
+     not_woba, woba_sum, xwoba_n, xwoba_sum, batted_n, barrels) = r
 
     if not n_pa:
         return dict(OPS=np.nan, wOBA=np.nan, xwOBA=np.nan, K_pct=np.nan, babip=np.nan,
@@ -180,8 +178,9 @@ def league_average_batter_row(conn, season, throws_filter=None):
     babip_den = ab - k - hr + sf
     babip = (hits - hr) / babip_den if babip_den > 0 else np.nan
 
+    woba_n = n_pa - not_woba
     woba = woba_sum / woba_n if woba_n else np.nan
-    xwoba = xwoba_sum / woba_n if woba_n else np.nan
+    xwoba = xwoba_sum / xwoba_n if xwoba_n else np.nan
 
     return dict(
         OPS=ops, wOBA=woba, xwOBA=xwoba, K_pct=k / n_pa, babip=babip,
@@ -727,6 +726,22 @@ def team_in_game(conn, game_id, role, inning_topbot):
     return (home, away, True) if is_home else (away, home, False)
 
 
+def add_season_teams(conn, season, rows):
+    """Set team_abbrev on leaderboard rows to the team each pitcher last pitched for that season (not the
+    team he is on now). Changes the rows in place."""
+    ids = {r["pitcher_id"] for r in rows}
+    found = {pid: abbr for pid, abbr, _ in conn.execute(f"""
+        SELECT x.pitcher_id, t.abbreviation, MAX(x.game_date)
+        FROM (SELECT p.pitcher_id, g.game_date,
+                     CASE p.inning_topbot WHEN 'Top' THEN g.home_team ELSE g.away_team END AS team
+              FROM pitches p JOIN games g ON g.game_id = p.game_id
+              WHERE p.season = ? AND p.pitcher_id IN ({",".join("?" * len(ids))})) x
+        JOIN teams t ON t.team_id = CAST(x.team AS INTEGER)
+        GROUP BY x.pitcher_id""", (season, *ids))}
+    for r in rows:
+        r["team_abbrev"] = found.get(r["pitcher_id"])
+
+
 def _game_opponent(conn, game_id, role, inning_topbot):
     sides = team_in_game(conn, game_id, role, inning_topbot)
     if sides is None:
@@ -875,11 +890,11 @@ def batter_rolling_xwoba(conn, season, batter_id):
     """
     df = pd.read_sql(
         """
-        SELECT game_date, at_bat_number, pitch_number,
+        SELECT game_date, game_id, at_bat_number, pitch_number,
                events, woba_denom, estimated_woba_using_speedangle
         FROM pitches
         WHERE season = ? AND batter_id = ?
-        ORDER BY game_date, at_bat_number, pitch_number
+        ORDER BY game_date, game_id, at_bat_number, pitch_number
         """,
         conn,
         params=(season, batter_id),
@@ -887,14 +902,8 @@ def batter_rolling_xwoba(conn, season, batter_id):
     if df.empty:
         return []
 
-    # One row per PA (last pitch of the AB)
-    pa = (
-        df[df["events"].notna()]
-        .groupby(["game_date", "at_bat_number"], sort=False)
-        .last()
-        .reset_index()
-    )
-    pa = pa.sort_values(["game_date", "at_bat_number"]).reset_index(drop=True)
+    # One row per PA (last pitch of the AB). By game, not by date: a doubleheader repeats at-bat numbers.
+    pa = df[df["events"].notna()].groupby(["game_id", "at_bat_number"], sort=False).last().reset_index()
 
     # Qualifying PAs for xwOBA (woba_denom == 1 excludes walks/HBPs/Ks
     # that lack a batted-ball xwOBA estimate)

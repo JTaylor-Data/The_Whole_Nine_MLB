@@ -17,7 +17,7 @@ from analytics.stuff_model import (
     STUFF_ACTIVE_VERSION, _MODEL_FILES,
     _raw_predictions, compute_stuff_plus, compute_stuff_plus_if_cached,
 )
-from analytics.player_page import pitcher_pitch_table
+from analytics.player_page import add_season_teams, pitcher_pitch_table
 
 from api.cache import ttl_cache
 from config.model_policy import CURRENT_SEASON
@@ -128,9 +128,7 @@ def _stuff_leaderboard_overall(conn, season, n=15):
     ids = overall["pitcher_id"].astype(int).tolist()
     placeholders = ",".join("?" * len(ids))
     names = pd.read_sql(f"""
-        SELECT p.player_id, p.name, p.team_id, t.abbreviation AS team_abbrev
-        FROM players p LEFT JOIN teams t ON p.team_id = t.team_id
-        WHERE p.player_id IN ({placeholders})
+        SELECT player_id, name FROM players WHERE player_id IN ({placeholders})
     """, conn, params=ids)
     overall = overall.merge(names, left_on="pitcher_id", right_on="player_id", how="left")
 
@@ -144,7 +142,6 @@ def _stuff_leaderboard_overall(conn, season, n=15):
                 rank=i + 1,
                 pitcher_id=int(r.pitcher_id),
                 name=getattr(r, "name", None),
-                team_abbrev=r.team_abbrev if pd.notna(r.team_abbrev) else None,
                 stuff_plus=round(float(r.stuff_plus), 1),
                 n_pitches=int(r.n_pitches),
             )
@@ -154,9 +151,11 @@ def _stuff_leaderboard_overall(conn, season, n=15):
             rows.append(row)
         return rows
 
+    top, bottom = _rows(overall, rank_ascending=False), _rows(overall, rank_ascending=True)
+    add_season_teams(conn, season, top + bottom)
     return {
-        "top": _rows(overall, rank_ascending=False),
-        "bottom": _rows(overall, rank_ascending=True),
+        "top": top,
+        "bottom": bottom,
         "season": season,
         "pitch_type": None,
         "min_pitches": LEADERBOARD_MIN_PITCHES,
@@ -179,9 +178,7 @@ def _stuff_leaderboard_by_type(conn, season, pitch_type, n=15):
     ids = g["pitcher_id"].astype(int).tolist()
     placeholders = ",".join("?" * len(ids))
     names = pd.read_sql(f"""
-        SELECT p.player_id, p.name, p.team_id, t.abbreviation AS team_abbrev
-        FROM players p LEFT JOIN teams t ON p.team_id = t.team_id
-        WHERE p.player_id IN ({placeholders})
+        SELECT player_id, name FROM players WHERE player_id IN ({placeholders})
     """, conn, params=ids)
     g = g.merge(names, left_on="pitcher_id", right_on="player_id", how="left")
 
@@ -195,7 +192,6 @@ def _stuff_leaderboard_by_type(conn, season, pitch_type, n=15):
                 rank=i + 1,
                 pitcher_id=int(r.pitcher_id),
                 name=getattr(r, "name", None),
-                team_abbrev=r.team_abbrev if pd.notna(r.team_abbrev) else None,
                 pitch_type=pitch_type,
                 stuff_plus=round(float(r.stuff_plus), 1),
                 n_pitches=int(r.n_pitches),
@@ -206,9 +202,11 @@ def _stuff_leaderboard_by_type(conn, season, pitch_type, n=15):
             rows.append(row)
         return rows
 
+    top, bottom = _rows(g, rank_ascending=False), _rows(g, rank_ascending=True)
+    add_season_teams(conn, season, top + bottom)
     return {
-        "top": _rows(g, rank_ascending=False),
-        "bottom": _rows(g, rank_ascending=True),
+        "top": top,
+        "bottom": bottom,
         "season": season,
         "pitch_type": pitch_type,
         "min_pitches": LEADERBOARD_MIN_PITCHES_PER_TYPE,

@@ -51,10 +51,8 @@ points of Stuff+, Location+, or Pitching+ is one standard deviation on the
 pitch level, and this build follows that same convention exactly.
 """
 import numpy as np
-import pandas as pd
 
 from analytics.stuff_features import exclude_junk_pitch_types, merge_pitch_type
-from config.qualifiers import MODEL_EXCLUDED
 
 NUMERIC_FEATURES = ["plate_x", "plate_z", "balls", "strikes"]
 CATEGORICAL_FEATURES = ["pitch_type", "stand", "season"]
@@ -108,40 +106,3 @@ DEFAULT_SHRINKAGE_K = 100.0  # fallback for pitch types too rare to estimate the
 
 def to_plus_scale(values, mean, std):
     return 100 - 10 * (values - mean) / std
-
-
-def shrinkage_params(raw):
-    """Empirical-Bayes shrinkage constants (K, in units of pitches),
-    estimated fresh from `raw`'s own predictions - identical method-of-
-    moments variance decomposition to stuff_model.py's _shrinkage_params,
-    just run on Location+'s own prediction distribution rather than
-    Stuff+'s. `raw` needs columns: pitcher_id, pitch_type, pred."""
-    k_by_type = {}
-    for pitch_type, group in raw.groupby("pitch_type", observed=True):
-        by_pitcher = group.groupby("pitcher_id")["pred"].agg(["mean", "var", "count"])
-        by_pitcher = by_pitcher[by_pitcher["count"] >= 2].dropna()
-        if len(by_pitcher) < 10:
-            continue
-        noise_var = np.average(by_pitcher["var"], weights=by_pitcher["count"])
-        weighted_mean = np.average(by_pitcher["mean"], weights=by_pitcher["count"])
-        observed_var = np.average((by_pitcher["mean"] - weighted_mean) ** 2, weights=by_pitcher["count"])
-        true_var = observed_var - noise_var / by_pitcher["count"].mean()
-        if true_var > 0:
-            k_by_type[pitch_type] = noise_var / true_var
-
-    fallback_k = float(np.median(list(k_by_type.values()))) if k_by_type else DEFAULT_SHRINKAGE_K
-    type_means = raw.groupby("pitch_type", observed=True)["pred"].mean()
-    return k_by_type, fallback_k, type_means
-
-
-def shrunk_group_means(raw, group_cols, k_by_type, fallback_k, type_means):
-    """Same shrink-toward-pitch-type-mean logic as stuff_model.py's
-    _shrunk_group_means. Returns group_cols + n_pitches + shrunk_mean
-    (still in raw delta_run_exp units)."""
-    g = raw.groupby(group_cols, observed=True)["pred"].agg(mean="mean", n_pitches="count").reset_index()
-    pitch_type_str = g["pitch_type"].astype(str)
-    g["type_mean"] = pitch_type_str.map(type_means.to_dict())
-    g["k"] = pitch_type_str.map(k_by_type).fillna(fallback_k)
-    reliability = g["n_pitches"] / (g["n_pitches"] + g["k"])
-    g["shrunk_mean"] = g["type_mean"] + reliability * (g["mean"] - g["type_mean"])
-    return g.drop(columns=["mean", "type_mean", "k"])
