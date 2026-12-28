@@ -295,8 +295,8 @@ def _audit_stale_numbers(current_only=False):
     if "Traceback" in result.stderr:
         raise RuntimeError(result.stderr.strip()[-1500:])
     AUDIT_REPORT_FILE.write_text(f"{datetime.now().isoformat(timespec='minutes')}\n{result.stdout}", encoding="utf-8")
-    return audit_known.unexpected(result.stdout)
     log.log(logging.WARNING if result.returncode else logging.INFO, "stale-number audit:\n%s", result.stdout.strip())
+    return audit_known.unexpected(result.stdout)
 
 
 # What a step that is not scheduled today hands back, where later code reads its result.
@@ -309,6 +309,10 @@ def _email_problems(pull_succeeded, failed, audit_problems):
     lines = ([] if pull_succeeded else ["The pitch data check failed."]) \
         + [f"Step failed and kept its previous data: {label}" for label in failed] \
         + [f"Audit: {line}" for line in audit_problems]
+    email_problem(lines)
+
+
+def email_problem(lines):
     if not lines or not visits.ENABLED:
         return
     try:
@@ -347,7 +351,10 @@ def _pull_steps(full_warmup, season):
         from pulls.daily import pull_statcast
         window = transitions.reread_days() or (pull_statcast.WEEKLY_WINDOW_DAYS if weekly or pull_schedule.in_season()
                                                else pull_statcast.RECENT_WINDOW_DAYS)
-        return pull_statcast.run(EARLIEST_SEASON_START.isoformat(), end.isoformat(), window)
+        result = pull_statcast.run(EARLIEST_SEASON_START.isoformat(), end.isoformat(), window)
+        if result["failures"]:  # what did arrive is saved; the dates that did not are tried again next time
+            raise RuntimeError(f"{result['failures']} date range(s) of pitch data could not be read")
+        return result
 
     def players_games():
         days = 14 if pull_schedule.in_season() else PLAYERS_GAMES_RECENT_WINDOW_DAYS

@@ -291,10 +291,15 @@ def pull_all_rosters(roster_type: str = "active", season: int = 2026,
     conn.close()
 
     total = 0
-    for tid in team_ids:
-        try:
-            rows = team_roster(tid, roster_type, season, db_path)
-            total += len(rows)
-        except Exception as e:
-            print(f"  Warning: roster pull failed for team {tid}: {e}")
+    failed = team_ids
+    for _ in range(2):  # a team that fails gets a second try
+        remaining, failed = failed, []
+        for tid in remaining:
+            try:
+                total += len(team_roster(tid, roster_type, season, db_path))
+            except Exception as e:
+                print(f"  Warning: roster pull failed for team {tid}: {e}")
+                failed.append(tid)
+    if failed:
+        raise RuntimeError(f"{roster_type} roster could not be read for team(s) {failed}")
     return total
