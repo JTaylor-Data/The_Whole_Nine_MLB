@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from fastapi import APIRouter, Depends, Query
 
-from analytics.metrics import compute_barrel, primary_fastball
+from analytics.metrics import GAME_NUMBER_SQL, compute_barrel, primary_fastball
 from analytics.player_page import _add_flags, _add_arm_side_hb
 from analytics.splits import (
     IN_ZONE_CODES, OUT_ZONE_CODES, STRIKEOUT_EVENTS, WALK_EVENTS,
@@ -30,7 +30,7 @@ _PITCHER_SELECT = """
            release_speed, release_spin_rate, release_extension,
            pfx_x, pfx_z, zone,
            description, events, bb_type
-    FROM pitches
+    FROM pitches p
     WHERE pitcher_id = ?
 """
 
@@ -39,7 +39,7 @@ _BATTER_SELECT = """
            launch_speed, launch_angle,
            estimated_woba_using_speedangle,
            description, zone, events, bb_type
-    FROM pitches
+    FROM pitches p
     WHERE batter_id = ?
 """
 
@@ -134,7 +134,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
     extra = f" AND pitch_type = ?" if pitch_type else ""
     params = [player_id] + list(seasons) + ([pitch_type] if pitch_type else [])
     df = pd.read_sql(
-        f"{_PITCHER_SELECT} AND season IN ({ph}){extra} ORDER BY game_date, game_id",
+        f"{_PITCHER_SELECT} AND season IN ({ph}){extra} ORDER BY game_date, {GAME_NUMBER_SQL}, game_id",
         conn, params=params,
     )
     if df.empty:
@@ -226,7 +226,7 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
     extra = f" AND pitch_type = ?" if pitch_type else ""
     params = [player_id] + list(seasons) + ([pitch_type] if pitch_type else [])
     df = pd.read_sql(
-        f"{_BATTER_SELECT} AND season IN ({ph}){extra} ORDER BY game_date, game_id",
+        f"{_BATTER_SELECT} AND season IN ({ph}){extra} ORDER BY game_date, {GAME_NUMBER_SQL}, game_id",
         conn, params=params,
     )
     if df.empty:

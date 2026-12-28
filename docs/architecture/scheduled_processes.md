@@ -10,7 +10,7 @@ one 1 GB shared-CPU machine, volume `/data`).
 ```
  MLB sources (pybaseball/Statcast, MLB Stats API, MLB.com RSS)
         |
-        v   daily 04:00 Toronto, and at boot if the last pull is >2h old
+        v   daily 04:00 Toronto (a boot pulls only if the last 04:00 run is missing)
    api/pull.py  ->  SQLite DB on the /data volume (mlb_data.db, ~4.4 GB)
         |                      + pull_state.json (when the last pull finished)
         v   only if new pitches arrived
@@ -41,10 +41,10 @@ Percentile pools built at runtime still land on the container disk and are rebui
 
 | When | What | Where it's defined |
 |---|---|---|
-| Every server start | Full data pull + warm-up, **unless** a pull finished <2h ago (then warm-up only) | `api/scheduler.py` `start()` |
+| Every server start (deploy, crash) | Warm-up only. A full data pull first **only if** none has finished since the last 04:00, so a missed or failed night is made up | `api/scheduler.py` `start()` |
 | Daily 04:00 America/Toronto | Full data pull + warm-up | `api/scheduler.py` `_daily_loop` |
 | Mondays, inside the scheduled pull (also any day the stored rankings are over 7 days old, so a missed Monday is made up) | Prospect rankings + scouting refresh (uses the server's date, which is Eastern: `TZ` in the `Dockerfile`) | `api/pull.py` `_run` |
-| Sundays, inside the scheduled 04:00 run, after the restart and before the warm-up (the site is closed) | Model rescore for the current season (Stuff+, Tunneling+, Location+, Deception+), a problem is emailed; **only in the regular season**. If that night's pull fails, it waits for the next Sunday | `api/pull.py` `rescore_due`, `_rescore` |
+| Sundays, inside the scheduled 04:00 run, after the restart and before the warm-up (the site is closed) | Model rescore for the current season (Stuff+, Location+, Deception+), a problem is emailed; **only in the regular season**, plus once the night after its last day. A missed Sunday (failed pull, deploy) is made up the next night | `api/pull.py` `rescore_due`, `_rescore` |
 | On demand | "Refresh data" button (`POST /api/admin/pull-data`, light warm-up) and `POST /api/admin/refresh-cache` (clear everything + warm); both need the admin token | `api/main.py` |
 
 ## 3. The daily pull, step by step (`api/pull.py` `_run`)
@@ -56,23 +56,26 @@ Percentile pools built at runtime still land on the container disk and are rebui
 | 3 | Team stats snapshot | MLB Stats API | `team_stats_snapshot` | Trailing window ends at the season's last game once it is over |
 | 4 | Upcoming schedule (14 days) | MLB Stats API | `schedule_games` | Includes probable pitchers. |
 | 5 | Remaining schedule | MLB Stats API (`gameType=R`) | `remaining_schedule` | Full replace each run. Powers strength of schedule. |
-| 6 | WAR and season stats; injured list; awards | MLB Stats API, Baseball Savant | `player_advanced_stats`, `il_status`, `player_awards` | Every run. Each season-stat column is replaced whole; an empty source changes nothing. |
+| 6 | WAR and season stats; injured list; awards | MLB Stats API, Baseball Savant | `player_advanced_stats`, `il_status`, `player_awards` | Every run. Each season-stat column is replaced whole; an answer with less than half of what is stored is reported and changes nothing. The injured list and the remaining schedule also keep what they have when MLB answers with an empty list during the season. |
 | 6 | Rosters, schedule, news | MLB Stats API, MLB.com RSS | `rosters`, `schedule_games`, `news_items` | News `fetched_at` is stamped only when a **new** story is inserted. Summaries come from the Anthropic API only if a key is set; otherwise the RSS blurb is used. |
 | 7 | Prospects (weekly: Mondays, or when over 7 days old) | mlb.com Pipeline ranking pages + Stats API stat lines | `prospects`, `prospect_scouting` | |
 | 7 | Stale-number audit (weekly, last step) | Same sources as above | `/data/audit_report.txt` | Read-only, in its own process. Logs a warning if anything is out of date. |
 | 8 | Record completion | - | `/data/pull_state.json` | Written whenever the pull succeeds, even with zero new pitches. This is what the nav's "Refreshed ..." label shows. |
-| 9 | If new pitches arrived: clear caches | - | memory | Now clears only entries involving the current season (or no season); finished seasons' entries are kept. |
-| 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `/data/parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). |
+| 9 | Clear caches (every full run, also after a failed pull) | - | memory | Clears only entries involving the current season (or no season); finished seasons' entries are kept. |
+| 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `/data/parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). A failure is emailed. |
 | 11 | Warm-up | - | memory | See section 4. |
 
 A failed step (including a source that could not be read) logs, is emailed, and the pull continues where it can; a failure before step 8
 leaves the "Refreshed" time unchanged.
 
+The night after Opening Day, step 1 stores the first pitches of the new season and the later steps switch to it,
+so the season opens with its team stats, season stats and prospects already there.
+
 ## 4. Warm-up (`api/warmup.py`) - current season only
 
 Builds, for `CURRENT_SEASON`, the things the first visitor would otherwise wait
 for: Stuff+ tables (overall and by batter stand), pitcher roles, league HR/FB, Deception+,
-Tunneling+ and Location+ raw predictions (injected from score parquets), qualified
+Location+ raw predictions (injected from score parquets), Tunneling+ per pitcher, qualified
 percentile pools (plus the unqualified pitcher pools) for ALL/L/R, league-average rows, the similar-players
 pools (which span all seasons but read each past season's pool from disk), the
 pitcher arsenal pool, season-wide pitcher-page tables (arm angles, peer movement,
@@ -87,14 +90,14 @@ and cached.
 
 | File(s) | Built by | Contents | Used for |
 |---|---|---|---|
-| `parquets/career_season_aggregates.json` | `tools/precompute_career_aggregates.py` | per-season HR/FB, sorted K and HR counts, per-pitcher Stuff+/Tunneling+/Location+, pitcher arsenals | Career page, similar-players arsenal pool |
+| `parquets/career_season_aggregates.json` | `tools/precompute_career_aggregates.py` | per-season HR/FB, sorted K and HR counts, per-pitcher Stuff+/Location+, pitcher arsenals | Career page, similar-players arsenal pool |
 | `parquets/past_season_pitcher_page.json` | `tools/precompute_past_season_pitcher_page.py` | arm angles, peer movement, approach-angle pools, league batter/pitcher rows, swing profile, wOBA/xwOBA, Trends league averages, per past season | pitcher page, player page, Trends |
 | `parquets/percentile_pools/<season>/*.parquet` | built lazily on first request, or `tools/build_percentile_pools.py` / `tools/build_unqualified_pools.py` | qualified percentile pools and unqualified pitcher pools (version hash includes the season's row count, so a changed season rebuilds itself) | every percentile on the player page |
-| `parquets/tunneling_pairs_*.parquet`, `tunneling_totals_*.parquet` | `tools/precompute_tunneling_pairs.py` (also run by the daily pull when new pitches arrive) | per-pitcher tunneling pair tables | player page tunneling card |
-| `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, tunneling raw predictions, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions + normalization params | skips live LightGBM scoring at boot |
+| `parquets/tunneling_pairs_*.parquet`, `tunneling_totals_*.parquet` | `tools/precompute_tunneling_pairs.py` (also run by the daily pull when new pitches arrive) | per-pitcher tunneling pair tables | Tunneling+ on every page |
+| `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions + normalization params | skips live LightGBM scoring at boot |
 | `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | Deception+: `rescore_models.py --model deception`; its weekly rescore writes `deception_plus_v2b_<season>.parquet`, which replaces that season. Location+: model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
 
-Every current-season number in the database is refreshed by the daily pull (4 AM, and at startup).
+Every current-season number in the database is refreshed by the daily pull (4 AM).
 `tests/test_everything_is_refreshed.py` fails if a stored table, stat column or daily script is not part of it, and
 `tools/audit_stale_numbers.py` compares the stored numbers with their official sources, any season.
 The scripts in `pulls/annual/` are one-time jobs: the past-season backfill and the team list.

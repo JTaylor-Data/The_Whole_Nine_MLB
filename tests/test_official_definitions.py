@@ -23,6 +23,7 @@ def test_automatic_balls_are_not_pitches_and_hard_hit_is_of_all_batted_balls():
                "launch_angle at_bat_number pitch_number estimated_woba_using_speedangle release_speed release_spin_rate "
                "pfx_x pfx_z release_extension stand p_throws").split()
     conn.execute(f"CREATE TABLE pitches ({', '.join(columns)})")
+    conn.execute("CREATE TABLE games (game_id, game_number)")
     rows = [dict(description="automatic_ball"),
             dict(description="hit_into_play", events="single", bb_type="line_drive", launch_speed=100, launch_angle=12, zone=5),
             dict(description="hit_into_play", events="field_out", bb_type="popup", zone=5)]  # no measured speed
@@ -36,11 +37,11 @@ def test_automatic_balls_are_not_pitches_and_hard_hit_is_of_all_batted_balls():
 
 def test_teams_with_the_same_record_are_ordered_by_their_games_against_each_other():
     conn = sqlite3.connect(":memory:")
-    conn.executescript("CREATE TABLE games (season, game_date, home_team, away_team, final_score);"
+    conn.executescript("CREATE TABLE games (season, game_date, home_team, away_team, final_score, game_number);"
                        "CREATE TABLE teams (team_id INTEGER, name, abbreviation, league, division);"
                        "INSERT INTO teams VALUES (1, 'A', 'A', 'NL', 'East'), (2, 'B', 'B', 'NL', 'East'), (9, 'X', 'X', 'AL', 'East');")
     # Both 2-2; A has the better run difference, B won their only game.
-    conn.executemany("INSERT INTO games VALUES (2022, '2022-05-01', ?, ?, ?)",
+    conn.executemany("INSERT INTO games VALUES (2022, '2022-05-01', ?, ?, ?, 1)",
                      [("1", "2", "1-2"), ("1", "9", "20-0"), ("1", "9", "20-0"), ("1", "9", "0-1"),
                       ("2", "9", "1-0"), ("2", "9", "0-9"), ("2", "9", "0-9")])
     result = standings.get_standings("NL", 2022, conn)

@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from analytics.boxscore import batter_daily_stats, fetch_boxscore, pitcher_daily_stats
-from analytics.metrics import classify_pitcher_roles
+from analytics.metrics import GAME_NUMBER_SQL, classify_pitcher_roles
 from analytics.percentiles import competitive_swings
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
@@ -233,7 +233,8 @@ def pitcher_pitch_table(conn, season, pitcher_id, stand_filter=None, stuff_plus_
     # - pitcher_counting_stats also calls _load() and real counting stats
     # (K/BB/HR/IP) must still include every real pitch, eephus included (an
     # eephus strikeout is still a real strikeout).
-    df = df[~df["pitch_type"].isin(MODEL_EXCLUDED)]
+    # Pitches MLB never labelled are left out too, so the shares add up to 100.
+    df = df[df["pitch_type"].notna() & ~df["pitch_type"].isin(MODEL_EXCLUDED)]
     if df.empty:
         return pd.DataFrame()
     df = _add_flags(df)
@@ -369,6 +370,7 @@ def pitch_usage_by_stand(conn, season, pitcher_id):
     is the whole point of this widget. Ordered by overall usage, matching
     the pitch table's own row order."""
     df = _load(conn, season, "pitcher_id", pitcher_id)
+    df = df[df["pitch_type"].notna()]
     if df.empty:
         return []
 
@@ -666,10 +668,9 @@ def field_zone_pcts(conn, season, batter_id, throws_filter=None):
     home run, and a single HAND-ADJUSTED pull/oppo angle (negative=pull,
     positive=oppo, for either batter hand - flips the raw field-absolute
     angle the same way `is_pulled` already does in percentiles.py, just kept
-    continuous instead of collapsed to a boolean). That angle is the one
-    number the Attack Direction gauge's dot/label AND this chart's own
-    highlighted wedge both read from now, so they can't visually disagree
-    with each other the way independently-computed metrics used to.
+    continuous instead of collapsed to a boolean). That angle picks this chart's
+    highlighted wedge. The Attack Direction gauge is a different number: the
+    bat's direction at contact, from Statcast (see swing_profile).
 
     `locations[i]` is `{x, y, is_hr}`: x/y are hc_x/hc_y converted to
     field-relative feet with home plate at the origin (same transform
@@ -772,26 +773,26 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
             roles = classify_pitcher_roles(conn, season)
         is_starter = player_id in roles.index and roles.loc[player_id, "role"] == "SP"
         if is_starter:
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT p.game_id, p.game_date, p.inning_topbot
                 FROM pitches p WHERE p.season = ? AND p.pitcher_id = ?
                 GROUP BY p.game_id
                 HAVING MIN(p.at_bat_number) = (
                     SELECT MIN(q.at_bat_number) FROM pitches q
                     WHERE q.game_id = p.game_id AND q.inning_topbot = p.inning_topbot)
-                ORDER BY p.game_date DESC LIMIT ?
+                ORDER BY p.game_date DESC, {GAME_NUMBER_SQL} DESC, p.game_id DESC LIMIT ?
             """, (season, player_id, n)).fetchall()
         else:
-            rows = conn.execute("""
-                SELECT game_id, game_date, MIN(inning_topbot) FROM pitches
+            rows = conn.execute(f"""
+                SELECT game_id, game_date, MIN(inning_topbot) FROM pitches p
                 WHERE season = ? AND pitcher_id = ? GROUP BY game_id
-                ORDER BY game_date DESC LIMIT ?
+                ORDER BY game_date DESC, {GAME_NUMBER_SQL} DESC, game_id DESC LIMIT ?
             """, (season, player_id, n)).fetchall()
     else:
-        rows = conn.execute("""
-            SELECT game_id, game_date, MIN(inning_topbot) FROM pitches
+        rows = conn.execute(f"""
+            SELECT game_id, game_date, MIN(inning_topbot) FROM pitches p
             WHERE season = ? AND batter_id = ? GROUP BY game_id
-            ORDER BY game_date DESC LIMIT ?
+            ORDER BY game_date DESC, {GAME_NUMBER_SQL} DESC, game_id DESC LIMIT ?
         """, (season, player_id, n)).fetchall()
 
     # fetch_boxscore is a blocking network call (no `conn` involved at all -
@@ -889,12 +890,12 @@ def batter_rolling_xwoba(conn, season, batter_id):
     filtering and smoothing so toggling between 50/100/250/YR is instant.
     """
     df = pd.read_sql(
-        """
+        f"""
         SELECT game_date, game_id, at_bat_number, pitch_number,
                events, woba_denom, estimated_woba_using_speedangle
-        FROM pitches
+        FROM pitches p
         WHERE season = ? AND batter_id = ?
-        ORDER BY game_date, game_id, at_bat_number, pitch_number
+        ORDER BY game_date, {GAME_NUMBER_SQL}, game_id, at_bat_number, pitch_number
         """,
         conn,
         params=(season, batter_id),

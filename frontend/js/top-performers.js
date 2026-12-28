@@ -35,7 +35,7 @@ function performerRowHtml(rank, entry) {
       <div>
         <a class="performer-name performer-name-link" href="index.html"
            data-player-id="${entry.player_id}" data-name="${entry.name}" data-role="${entry.role}">${entry.name}</a>
-        <div class="performer-sub">${roleTag} &nbsp;&#183;&nbsp; ${entry.opponent}${walkoff}${entry.role === "pitcher" && entry.game_id ? `&nbsp;<a class="outing-btn" href="outings.html?player_id=${entry.player_id}&game_id=${entry.game_id}&season=${(dateInput.value || "").slice(0, 4) || 2026}">outing ↗</a>` : ""}</div>
+        <div class="performer-sub">${roleTag} &nbsp;&#183;&nbsp; ${entry.opponent}${walkoff}${entry.role === "pitcher" && entry.game_id ? `&nbsp;<a class="outing-btn" href="outings.html?player_id=${entry.player_id}&game_id=${entry.game_id}&season=${performerSeason}">outing ↗</a>` : ""}</div>
       </div>
       ${statCells(entry)}
       <div class="wpa-cell">
@@ -69,6 +69,7 @@ function walkoffPanelHtml(walkoffs) {
 
 let activePerformerRole = "pitcher";
 let lastPerformerData = null;
+let performerSeason = null; // the season of the day on screen
 
 function renderPerformers(entries) {
   const mount = document.getElementById("performers-mount");
@@ -105,6 +106,7 @@ async function loadTopPerformers() {
     const data = (cached && cached !== "pending") ? cached : await getJSON(url);
     walkoffMount.innerHTML = walkoffPanelHtml(data.walkoffs || []);
     lastPerformerData = data.entries || [];
+    performerSeason = day.slice(0, 4);
     renderPerformers(lastPerformerData);
   } catch (err) {
     walkoffMount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
@@ -131,7 +133,7 @@ document.addEventListener("click", (e) => {
 
 (async function init() {
   if (await showWinterPerformers()) return; // offseason view, js/winter-top-performers.js
-  dateInput.addEventListener("change", loadTopPerformers);
+  dateInput.addEventListener("change", () => { if (dateInput.value) loadTopPerformers(); });
   const meta = await getJSON("/api/meta");
   const today = todayStr();
   const schedDate = meta.latest_schedule_date;

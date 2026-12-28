@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS games (
     season      INTEGER,               -- calendar year of game_date; regular-season dates never cross a year boundary
     home_team   TEXT,
     away_team   TEXT,
-    final_score TEXT
+    final_score TEXT,
+    game_number INTEGER                -- order within the day, see pulls/daily/pull_players_games.py
 );
 
 -- One row per pitch. Single source of truth for everything Statcast-derived:
@@ -186,6 +187,7 @@ CREATE TABLE IF NOT EXISTS player_advanced_stats (
     war_batting          REAL,   -- real batting WAR, MLB Stats API sabermetrics (hitting), season total
     war_pitching         REAL,   -- real pitching WAR, MLB Stats API sabermetrics (pitching), season total
     running_game_runs_prevented REAL,  -- real runs prevented via the running game (steals/pickoffs), Baseball Savant pitcher-running-game leaderboard's runs_prevented_on_running_attr - see pulls/daily/pull_season_stats.py
+    games_batting        REAL,   -- official games played (MLB's hitting line, all teams together), season total
     PRIMARY KEY (player_id, season),
     FOREIGN KEY (player_id) REFERENCES players(player_id)
 );

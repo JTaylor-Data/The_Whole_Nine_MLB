@@ -3,7 +3,8 @@ Populate players and games reference tables from the MLB Stats API, keyed off
 the distinct player_ids and game_ids already present in the pitches table.
 
 Usage:
-    python pulls/daily/pull_players_games.py
+    python pulls/daily/pull_players_games.py            # every player and game
+    python pulls/daily/pull_players_games.py 2019       # that season's stored games only, from MLB's schedule
 
 Both tables are upserted (INSERT ... ON CONFLICT DO UPDATE), so re-running is
 safe and just refreshes team/active-status/final-score info.
@@ -20,6 +21,7 @@ mode.
 """
 import os
 import sqlite3
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
@@ -177,8 +179,39 @@ def fetch_schedule_games(start_date, end_date):
                 "home_team": (home.get("team") or {}).get("id"),
                 "away_team": (away.get("team") or {}).get("id"),
                 "final_score": final_score,
+                # Order within the day: 1 or 2 in a doubleheader. A suspended game is listed under the day it
+                # was finished, always before that day's own games, so it gets 0.
+                "game_number": 0 if g.get("resumedFromDate") else g.get("gameNumber"),
             }
     return games
+
+
+def _save_games(conn, game_ids, schedule):
+    """Upserts the games found in `schedule`. Returns (number saved, ids the schedule did not have)."""
+    rows = [{"game_id": game_id, "season": int(schedule[game_id]["game_date"][:4]), **schedule[game_id]}
+            for game_id in sorted(game_ids) if game_id in schedule]
+    conn.executemany(
+        "INSERT INTO games (game_id, game_date, season, home_team, away_team, final_score, game_number) "
+        "VALUES (:game_id, :game_date, :season, :home_team, :away_team, :final_score, :game_number) "
+        "ON CONFLICT(game_id) DO UPDATE SET "
+        "game_date=excluded.game_date, season=excluded.season, home_team=excluded.home_team, "
+        "away_team=excluded.away_team, final_score=excluded.final_score, game_number=excluded.game_number",
+        rows,
+    )
+    conn.commit()
+    return len(rows), sorted(set(game_ids) - schedule.keys())
+
+
+def refresh_season(season):
+    """Re-reads one season's stored games from MLB's schedule (one request, no pitches read)."""
+    schedule = fetch_schedule_games(f"{season}-01-01", f"{season}-12-31")
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        stored = [r[0] for r in conn.execute("SELECT game_id FROM games WHERE season = ?", (season,))]
+        saved, missing = _save_games(conn, stored, schedule)
+    finally:
+        conn.close()
+    print(f"Games {season}: {saved} updated, {len(missing)} not in MLB's schedule")
 
 
 def run(since_date=None):
@@ -240,29 +273,8 @@ def run(since_date=None):
             print(f"  ERROR: schedule lookup failed for {year_start} to {year_end}: {e}")
             years_failed += 1
 
-    game_rows = []
-    missing_games = []
-    for game_id in sorted(distinct_game_ids):
-        info = schedule.get(game_id)
-        if info is None:
-            missing_games.append(game_id)
-            continue
-        game_rows.append((
-            game_id, info["game_date"], int(info["game_date"][:4]), info["home_team"],
-            info["away_team"], info["final_score"],
-        ))
-
-    conn.executemany(
-        "INSERT INTO games (game_id, game_date, season, home_team, away_team, final_score) "
-        "VALUES (?, ?, ?, ?, ?, ?) "
-        "ON CONFLICT(game_id) DO UPDATE SET "
-        "game_date=excluded.game_date, season=excluded.season, home_team=excluded.home_team, "
-        "away_team=excluded.away_team, final_score=excluded.final_score",
-        game_rows,
-    )
-    conn.commit()
-
-    print(f"Inserted/updated {len(game_rows)} games.")
+    games_saved, missing_games = _save_games(conn, distinct_game_ids, schedule)
+    print(f"Inserted/updated {games_saved} games.")
     if missing_games:
         preview = missing_games[:10]
         print(f"  WARNING: {len(missing_games)} game_id(s) from pitches had no schedule "
@@ -271,8 +283,8 @@ def run(since_date=None):
     conn.close()
     if failures or years_failed:  # everything that did arrive is saved
         raise RuntimeError(f"{len(failures)} player batch(es) and {years_failed} schedule year(s) could not be read")
-    return dict(players_updated=len(people), games_updated=len(game_rows))
+    return dict(players_updated=len(people), games_updated=games_saved)
 
 
 if __name__ == "__main__":
-    run()
+    refresh_season(int(sys.argv[1])) if len(sys.argv) > 1 else run()

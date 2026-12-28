@@ -8,7 +8,7 @@ All `.py` files in this folder are imported by live API routes. Active model sco
 
 - `stuff_model.py` — Stuff+ v4 (ACTIVE)
 - `location_v3_model.py` — Location+ v3 (ACTIVE)
-- `tunneling_v2_model.py` — Tunneling+ v3 scorer (ACTIVE; out of scope for audit)
+- `tunneling_pair_composite.py` — Tunneling+ scorer (ACTIVE)
 - `deception_model.py` — Deception+ v2b (ACTIVE)
 - `player_page.py` — Player page data assembly
 - `percentiles.py` / `percentile_cache.py` — Percentile computation

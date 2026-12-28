@@ -330,6 +330,13 @@ function initTeamCard() {
   });
 }
 
+// Rows and cards that act on a click without being real buttons carry tabindex="0": Enter and Space click them.
+document.addEventListener("keydown", (e) => {
+  if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches('[tabindex="0"]')) return;
+  e.preventDefault();
+  e.target.click();
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   initNav();
   initSubNav();

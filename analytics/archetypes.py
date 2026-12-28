@@ -17,10 +17,10 @@ LOW = 35
 
 ARCHETYPE_DESCRIPTIONS = {
     "5-Tool": "Elite (65th+ percentile) in power, hit tool, speed, and defense all at once - the rare complete player.",
-    "Glove Guy": "Defense (OAA) in the 80th+ percentile carrying a below-average bat (xwOBA under 40th percentile).",
+    "Glove Guy": "Defense (OAA) in the 80th+ percentile carrying a below-average bat (xwOBA in the 35th percentile or below).",
     "Three True Outcomes": "Strikes out a lot, walks a lot, and hits for real power - outcomes concentrated in K/BB/HR.",
     "Masher": "Power over everything - elite barrel rate and exit velo, nothing else required.",
-    "Burner": "Elite speed (85th+) carrying a light bat (power 40th percentile or below).",
+    "Burner": "Elite speed (80th+) carrying a light bat (power 40th percentile or below).",
     "Waiter": "Lives on the walk - patient, rarely strikes out, doesn't hit for much power.",
     "Pest": "No power, no strikeouts, high expected average - the profile that's annoying to face.",
     "Steady Eddie": "Doesn't clear any specific archetype's bar - a generally competent, unremarkable everyday profile.",

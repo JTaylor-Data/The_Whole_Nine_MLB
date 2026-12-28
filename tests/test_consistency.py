@@ -124,7 +124,7 @@ def test_deception_pitcher_score_cole_2026(session):
 
 
 # ---------------------------------------------------------------------------
-# Model-version consistency: career page uses v2 tunneling, v3 location
+# Model-version consistency: career and probable pitchers use v3 location
 # ---------------------------------------------------------------------------
 
 def test_career_page_imports_correct_models():
@@ -134,8 +134,6 @@ def test_career_page_imports_correct_models():
     src = inspect.getfile(car)
     with open(src) as f:
         text = f.read()
-    assert "tunneling_v2_model" in text, "career.py does not import tunneling_v2_model"
-    assert "tunneling_v3_model" not in text, "career.py still imports tunneling_v3_model (wrong)"
     assert "location_v3_model" in text, "career.py does not import location_v3_model"
     assert "from analytics.location_model import" not in text, "career.py still imports location_model (wrong v1)"
 
@@ -147,8 +145,6 @@ def test_probable_pitchers_imports_correct_models():
     src = inspect.getfile(pp)
     with open(src) as f:
         text = f.read()
-    assert "tunneling_v2_model" in text, "probable_pitchers.py does not import tunneling_v2_model"
-    assert "from analytics.tunneling_v3_model import" not in text, "probable_pitchers.py still imports tunneling_v3_model"
     assert "location_v3_model" in text, "probable_pitchers.py does not import location_v3_model"
     assert "from analytics.location_model import" not in text, "probable_pitchers.py still imports location_model (wrong v1)"
 

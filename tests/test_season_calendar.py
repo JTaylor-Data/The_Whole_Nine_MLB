@@ -12,7 +12,7 @@ from config import pull_schedule, season_calendar as cal
 @pytest.fixture(autouse=True)
 def fixed_calendar(monkeypatch):
     monkeypatch.delenv("FORCE_SEASON_PHASE", raising=False)
-    monkeypatch.setattr(cal, "_read_data_season", lambda: 2026)
+    monkeypatch.setattr(cal, "latest_season_on_record", lambda: 2026)
     cal._cache.clear()
     yield
     cal._cache.clear()
@@ -25,6 +25,11 @@ def fixed_calendar(monkeypatch):
 ])
 def test_phase(day, phase):
     assert cal.phase(day) == phase
+
+
+def test_days_off_before_the_first_round_are_postseason(monkeypatch):
+    monkeypatch.setitem(cal._FALLBACK, 2030, ("2030-02-20", "2030-03-28", "2030-07-16", "2030-09-29", "2030-10-02", "2030-10-31"))
+    assert cal.phase(date(2030, 9, 30)) == cal.POSTSEASON
 
 
 def test_override_for_tests(monkeypatch):

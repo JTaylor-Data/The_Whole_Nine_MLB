@@ -13,12 +13,12 @@ def _conn(monkeypatch):
     conn = sqlite3.connect(":memory:")
     conn.executescript(
         "CREATE TABLE pitches (season, game_id, game_date, at_bat_number, pitcher_id, batter_id, inning_topbot);"
-        "CREATE TABLE games (game_id, home_team, away_team);"
+        "CREATE TABLE games (game_id, home_team, away_team, game_number);"
         "CREATE TABLE teams (team_id, abbreviation);"
         "CREATE TABLE players (player_id, team_id);"
         "INSERT INTO teams VALUES (141, 'TOR'), (140, 'TEX');"
         "INSERT INTO players VALUES (1, 141), (2, 141), (3, 140), (9, 141);"
-        "INSERT INTO games VALUES (10, '141', '140'), (11, '140', '141'), (12, '141', '140');")
+        "INSERT INTO games VALUES (10, '141', '140', 1), (11, '140', '141', 1), (12, '141', '140', 1);")
     # The home pitcher works the Top half, the visitor the Bot half.
     conn.executemany("INSERT INTO pitches VALUES (2026, ?, ?, ?, ?, ?, ?)", [
         (10, "2026-09-01", 1, STARTER, 50, "Top"),    # home start
@@ -59,6 +59,14 @@ def test_team_in_game_for_both_roles(monkeypatch):
     assert player_page.team_in_game(conn, 10, "batter", "Top") == (AWAY, HOME, False)
     assert player_page.team_in_game(conn, 10, "batter", "Bot") == (HOME, AWAY, True)
     assert player_page.team_in_game(conn, 99, "batter", "Bot") is None
+
+
+def test_doubleheader_games_follow_the_game_number_not_the_id(monkeypatch):
+    conn = _conn(monkeypatch)
+    conn.execute("UPDATE pitches SET game_date = '2026-09-06' WHERE game_id = 10")
+    conn.execute("UPDATE games SET game_number = 2 WHERE game_id = 10")  # game 2 has the lower id
+    games = player_page.player_last_n_games(conn, 2026, 50, "batter")
+    assert [g["game_id"] for g in games] == [12, 10, 11]
 
 
 def test_reliever_gets_every_appearance(monkeypatch):

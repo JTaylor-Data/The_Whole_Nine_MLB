@@ -768,7 +768,7 @@ function buildFieldSprayChart(lfPct, cfPct, rfPct, locations, highlightSide, hig
 // for "a path traveled," not a
 // single instant).
 function fmtDeg(v) {
-  return v === null || v === undefined ? "-" : `${v.toFixed(0)}°`;
+  return v === null || v === undefined ? "-" : `${Math.round(v)}°`; // toFixed(0) would print "-0°"
 }
 // --- Archetypes: a small, fun, honest label per gauge based on how far this
 // player's value sits from the league average - not another data source,
@@ -851,9 +851,11 @@ function buildAttackAngleGauge(value, leagueAvg, pct) {
   `;
 }
 
+const ATTACK_DIRECTION_RANGE = 15; // degrees either way; nearly every batter's season average is inside it
+
 function buildAttackDirectionGauge(value, leagueAvg, pct) {
-  const v = Math.max(-45, Math.min(45, value ?? 0));
-  const frac = (v + 45) / 90; // 0=full pull, 1=full oppo
+  const v = Math.max(-ATTACK_DIRECTION_RANGE, Math.min(ATTACK_DIRECTION_RANGE, value ?? 0));
+  const frac = (v + ATTACK_DIRECTION_RANGE) / (2 * ATTACK_DIRECTION_RANGE); // 0=full pull, 1=full oppo
   const cx = 15 + frac * 110;
   return `
     <div class="gauge-card">
@@ -1090,11 +1092,9 @@ function renderRightPanel(data) {
     const sf = data.swing_field;
     const sw = data.swing_3d;
     const lg = sw.league_avg;
-    // Attack angle, swing length and swing tilt come from bat tracking, which
-    // the data only has from 2023; an empty gauge reading "Not qualified" in
-    // earlier seasons would mislead, so those are left out when there's no
-    // data. Attack direction is derived from batted-ball pull angle, so it
-    // exists in every season.
+    // All four gauges come from bat tracking, which the data only has from
+    // 2023; an empty gauge reading "Not qualified" in earlier seasons would
+    // mislead, so they are left out when there's no data.
     const gauges = [
       sw.attack_angle != null ? buildAttackAngleGauge(sw.attack_angle, lg.attack_angle, sw.attack_angle_pct) : "",
       sw.attack_direction != null ? buildAttackDirectionGauge(sw.attack_direction, lg.attack_direction, sw.attack_direction_pct) : "",
@@ -1108,7 +1108,7 @@ function renderRightPanel(data) {
         <div class="gauge-grid">
           ${gauges}
         </div>
-        ${noTracking ? `<div class="movement-plot-caption">Bat-tracking metrics (attack angle, swing length, swing tilt) were not measured this season &mdash; Statcast bat tracking starts in 2023.</div>` : ""}
+        ${noTracking ? `<div class="movement-plot-caption">Bat-tracking metrics (attack angle, attack direction, swing length, swing tilt) were not measured this season &mdash; Statcast bat tracking starts in 2023.</div>` : ""}
         <div id="similar-players-mount"></div>
       </div>
     `;
@@ -1151,7 +1151,7 @@ async function renderSimilarPlayers() {
         : "";
       const url = `index.html?player_id=${c.player_id}&season=${c.season}&role=${role}`;
       return `
-        <div class="sp-comp" role="button" tabindex="0" onclick="location.href='${url}'" onkeydown="if(event.key==='Enter'||event.key===' ')location.href='${url}'">
+        <div class="sp-comp" role="button" tabindex="0" onclick="location.href='${url}'">
           ${headshot}
           ${teamLogo}
           <a class="sp-comp-name" href="${url}" onclick="event.stopPropagation()">${c.name || "Unknown"}</a>

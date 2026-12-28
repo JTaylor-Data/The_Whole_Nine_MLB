@@ -26,6 +26,20 @@ def _ensure_wal():
 
 _ensure_wal()
 
+
+def add_missing_columns():
+    """Adds the columns newer than the stored database, empty, so the pages can read them before the next pull."""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        for table, column, kind in (("games", "game_number", "INTEGER"),
+                                    ("player_advanced_stats", "games_batting", "REAL")):
+            existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+            if existing and column not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+    finally:
+        conn.close()
+
+
 _PER_CONN_PRAGMAS = """
 PRAGMA busy_timeout=5000;
 PRAGMA cache_size=-32000;

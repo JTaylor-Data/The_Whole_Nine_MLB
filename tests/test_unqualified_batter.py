@@ -10,6 +10,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from analytics.percentiles import batter_percentile_metrics  # noqa: E402
+from analytics.player_page import swing_profile  # noqa: E402
 
 COLUMNS = {
     "season": "INT", "batter_id": "INT", "p_throws": "TEXT", "description": "TEXT", "zone": "INT", "events": "TEXT",
@@ -55,3 +56,10 @@ def test_single_batter_equals_row_in_full_pool(conn, split):
 
 def test_batter_without_pitches_is_empty(conn):
     assert batter_percentile_metrics(conn, 2026, player_id=99).empty
+
+
+def test_attack_direction_is_the_same_number_on_the_gauge_and_in_the_pool(conn):
+    """Both are Statcast's own reading averaged over competitive swings, not where the hits landed."""
+    pool = batter_percentile_metrics(conn, 2026, min_pa=0)
+    for batter in (1, 2, 3):
+        assert pool.loc[batter, "attack_direction"] == pytest.approx(swing_profile(conn, 2026, batter)["attack_direction"])

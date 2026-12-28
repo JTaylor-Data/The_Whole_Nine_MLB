@@ -98,13 +98,11 @@ function renderLbList(mountId, entries, onRowClick) {
   }).join("");
 
   el.querySelectorAll(".sp-lb-row").forEach(row => {
-    const handler = () => {
+    row.addEventListener("click", () => {
       const pid  = Number(row.dataset.pitcherId);
       const name = row.dataset.name;
       if (onRowClick) onRowClick(pid, name);
-    };
-    row.addEventListener("click", handler);
-    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") handler(); });
+    });
   });
 }
 
@@ -354,8 +352,8 @@ async function init() {
 
   // ---- Leaderboard season selector
   const lbSeasonEl = document.getElementById("sp-lb-season");
-  const seasons = cfg.available_seasons || [];
-  const defaultSeason = Number(getParam("season")) || cfg.default_season || (seasons.length ? seasons[seasons.length - 1] : undefined);
+  const seasons = (meta && meta.scored_seasons) || [];
+  const defaultSeason = Number(getParam("season")) || seasons[seasons.length - 1];
   lbSeasonEl.innerHTML = seasons.slice().reverse().map(s =>
     `<option value="${s}"${s===defaultSeason?" selected":""}>${s}</option>`
   ).join("");

@@ -4,8 +4,8 @@ reportedly still didn't work reliably for the user, and was slow on top of
 that). Two ways this gets triggered, both funnel through the exact same
 `_run()`:
 
-- Automatically, at server startup and every day at 6 AM (api/scheduler.py)
-  - the primary mechanism now. The user shouldn't need to click anything
+- Automatically, every day at 4 AM (api/scheduler.py; a start of the app
+  makes up a missed night) - the primary mechanism now. The user shouldn't need to click anything
   for the site to stay current.
 - The nav's "Refresh data" button (POST /api/admin/pull-data) - a manual
   "check right now" for when someone doesn't want to wait for the schedule.
@@ -60,6 +60,7 @@ from api.db import DB_PATH
 from api.warmup import warm_cache_sync
 from config.model_policy import CURRENT_SEASON
 from api import transitions, visits
+from analytics.score_parquet_cache import LIVE_DIR
 from tools import audit_known
 from config import pull_schedule, season_calendar
 
@@ -81,15 +82,13 @@ PLAYERS_GAMES_RECENT_WINDOW_DAYS = 3
 _status = {"state": "idle", "detail": "", "started_at": None, "finished_at": None}
 _lock = threading.Lock()
 
-# Persisted (survives a restart, unlike _status above) so a crash-loop -
-# the process gets OOM-killed mid-warmup, restarts, and would otherwise
-# immediately re-trigger the exact same pull+clear+rebuild every time -
-# can be detected and the startup pull skipped. Lives next to the DB (same
+# Persisted (survives a restart, unlike _status above) so a start of the app
+# knows the night's pull is done and does not repeat it (see scheduler.start).
+# Lives next to the DB (same
 # persistent volume), not in the DB itself, so it doesn't need a
 # schema migration or risk corrupting real data.
 ROOT = Path(__file__).resolve().parent.parent
 _PULL_STATE_FILE = Path(DB_PATH).resolve().parent / "pull_state.json"
-RESTART_PULL_SKIP_WINDOW_SECONDS = 2 * 3600  # 2 hours
 
 # The scheduled 4 AM run does not rebuild the caches in the process that has served traffic all day:
 # freed memory stays with that process (see warmup._trim_memory), so the rebuild stacked on top of it
@@ -98,6 +97,7 @@ RESTART_PULL_SKIP_WINDOW_SECONDS = 2 * 3600  # 2 hours
 _REBUILD_PENDING_FILE = Path(DB_PATH).resolve().parent / "rebuild_pending.json"
 # Leaves room for the pull and the warm-up inside the longest closure (refresh_window.MAX_WINDOW_SECONDS).
 RESCORE_TIMEOUT_SECONDS = 90 * 60
+RESCORED_WEEKLY = ("stuff_plus_v4", "location_plus_v3")
 # Non-zero so Fly restarts the machine under either restart policy ("always" or "on-failure").
 RESTART_EXIT_CODE = 3
 
@@ -141,9 +141,27 @@ def clear_rebuild_pending():
         log.warning("could not remove rebuild_pending.json: %s", e)
 
 
+RESCORE_EVERY_DAYS = 7
+
+
+def _last_rescore(season):
+    """The day the season's oldest score file was written, or None if a model has none yet."""
+    try:
+        return min(date.fromtimestamp((LIVE_DIR / f"{name}_{season}.parquet").stat().st_mtime)
+                   for name in RESCORED_WEEKLY)
+    except OSError:
+        return None
+
+
 def rescore_due():
-    """The models are rescored on Sundays in the regular season. Past seasons never change."""
-    return date.today().weekday() == 6 and season_calendar.phase() == season_calendar.REGULAR_SEASON
+    """The models are rescored on Sundays in the regular season, and once more when it ends, for its last
+    games. A Sunday that was missed (failed pull, deploy) is made up the next night. Past seasons never change."""
+    if not pull_schedule.in_season():
+        return False
+    today, last = date.today(), _last_rescore(season_calendar.data_season())
+    if season_calendar.phase() == season_calendar.POSTSEASON:
+        return last is None or last <= season_calendar.calendar(today.year)["regular_end"]
+    return today.weekday() == 6 or last is None or (today - last).days > RESCORE_EVERY_DAYS
 
 
 def _rescore(season):
@@ -228,7 +246,7 @@ def get_status():
 def _precompute_tunneling_pairs(season):
     """Regenerate the season's tunneling parquets so the player page reads
     fresh precomputed data. Runs in a subprocess (its memory is released when
-    it exits) and has its own failure boundary: an error is logged and never
+    it exits) and has its own failure boundary: an error is emailed and never
     blocks warm-up."""
     script = Path(__file__).resolve().parent.parent / "tools" / "precompute_tunneling_pairs.py"
     started = time.monotonic()
@@ -242,12 +260,12 @@ def _precompute_tunneling_pairs(season):
         if result.returncode == 0:
             summary = result.stdout.strip().splitlines()[-1] if result.stdout.strip() else ""
             log.info("tunneling precompute ok: season=%s elapsed=%.1fs %s", season, elapsed, summary)
-        else:
-            log.error("tunneling precompute failed: season=%s exit=%s elapsed=%.1fs %s",
-                      season, result.returncode, elapsed, result.stderr[-1000:])
+            return
+        problem = f"exit {result.returncode}: {result.stderr.strip()[-600:]}"
     except Exception as e:
-        log.error("tunneling precompute failed: season=%s elapsed=%.1fs %s: %s",
-                  season, time.monotonic() - started, type(e).__name__, e)
+        problem = f"{type(e).__name__}: {e}"
+    log.error("tunneling precompute failed: season=%s elapsed=%.1fs %s", season, time.monotonic() - started, problem)
+    email_problem([f"Tunneling+ pairs were not updated: {problem}"])
 
 
 # Caches of pages built from tables the daily pull refreshes with or without new pitches.
@@ -313,17 +331,19 @@ def _refresh_prospects(season):
 AUDIT_REPORT_FILE = Path(DB_PATH).resolve().parent / "audit_report.txt"
 
 
-def _audit_stale_numbers(current_only=False):
+def _audit_stale_numbers(season=None):
     """Compares the stored numbers with their official sources (tools/audit_stale_numbers.py) and keeps
-    the report in AUDIT_REPORT_FILE. Runs as its own process, like the prospect scripts. Read-only."""
+    the report in AUDIT_REPORT_FILE. One season, or all of them. Runs as its own process, like the prospect
+    scripts. Read-only."""
     script = Path(__file__).resolve().parent.parent / "tools" / "audit_stale_numbers.py"
     result = subprocess.run(
-        [sys.executable, str(script), "--weekly", *([str(CURRENT_SEASON)] if current_only else [])], capture_output=True, text=True, encoding="utf-8",
+        [sys.executable, str(script), "--weekly", *([str(season)] if season else [])], capture_output=True, text=True, encoding="utf-8",
         errors="replace", timeout=AUDIT_TIMEOUT_SECONDS,
         env={**os.environ, "DB_PATH": str(DB_PATH), "PYTHONIOENCODING": "utf-8"},
     )
-    if "Traceback" in result.stderr:
-        raise RuntimeError(result.stderr.strip()[-1500:])
+    # Its last line is always the verdict; without it the audit crashed or was stopped part-way.
+    if not result.stdout.rstrip().endswith(("out of date.", "matches its source.")):
+        raise RuntimeError(f"audit stopped early (exit {result.returncode}): {result.stderr.strip()[-1500:]}")
     AUDIT_REPORT_FILE.write_text(f"{datetime.now().isoformat(timespec='minutes')}\n{result.stdout}", encoding="utf-8")
     log.log(logging.WARNING if result.returncode else logging.INFO, "stale-number audit:\n%s", result.stdout.strip())
     return audit_known.unexpected(result.stdout)
@@ -351,13 +371,12 @@ def email_problem(lines):
         log.exception("could not send the problem email")
 
 
-def _step(label, fn, failed):
+def _step(label, fn, failed, due=False):
     """Runs one refresh step. A step that raises is logged and recorded, and the rest still run: each
     step refreshes its own tables from its own source, so one source being down costs only that
-    step, which keeps the data it already had. Returns the step's result, or None if it failed."""
-    # The final re-check of a finished season must read the pitches even on a day they are not scheduled.
-    due_anyway = label == "checking for new pitch data" and transitions.reread_days()
-    if not (pull_schedule.runs(label) or due_anyway):
+    step, which keeps the data it already had. Returns the step's result, or None if it failed.
+    `due` runs it even on a day it is not scheduled."""
+    if not (due or pull_schedule.runs(label)):
         log.info("%s: not scheduled today in this part of the year", label)
         return _SKIPPED.get(label)
     log.info("%s...", label)
@@ -419,11 +438,18 @@ def _pull_steps(full_warmup, season):
             conn.close()
 
     _step("refreshing the season calendar", season_dates, failed)
-    pitches_result = _step("checking for new pitch data", pitches, failed)
+    # The final re-check of a finished season must read the pitches even on a day they are not scheduled.
+    pitches_result = _step("checking for new pitch data", pitches, failed, due=bool(transitions.reread_days()))
     # The pitch check is what makes this a successful pull: it decides whether the caches are rebuilt
     # and whether the next boot may skip pulling. The other steps only refresh their own tables.
     pull_succeeded = pitches_result is not None
     new_pitches = pitches_result["rows_inserted"] if pull_succeeded else 0
+    # The night after Opening Day: the first pitches make this the new season, so the steps below fill it now
+    # and not a day later, when the restarted app would show it empty.
+    latest = season_calendar.latest_season_on_record()
+    if latest > season:
+        season = latest
+        weekly = full_warmup and _prospects_due(season)
     games_result = (_step("updating players/games reference data", players_games, failed)
                     or {"games_updated": 0, "players_updated": 0})
     _step("updating the player search list", search_list, failed)
@@ -435,13 +461,14 @@ def _pull_steps(full_warmup, season):
     _step("updating awards", lambda: pull_awards.run([season]), failed)
     _step("updating rosters + schedule via MLB Stats API", rosters, failed)
     if weekly:
-        _step("updating prospect rankings + scouting", lambda: _refresh_prospects(season), failed)
+        _step("updating prospect rankings + scouting", lambda: _refresh_prospects(season), failed, due=True)
     _step("updating birth dates", lambda: pull_birth_dates.run(str(DB_PATH)), failed)
     _step("updating heights and weights", lambda: pull_player_body.run(str(DB_PATH), refresh=weekly), failed)
     _step("updating team moves", lambda: pull_team_moves.run(str(DB_PATH)), failed)
     audit_problems = []
     if weekly or (full_warmup and in_season):
-        audit_problems = _step("auditing for stale numbers", lambda: _audit_stale_numbers(current_only=in_season), failed) or []
+        audit_problems = _step("auditing for stale numbers", lambda: _audit_stale_numbers(season if in_season else None),
+                               failed, due=True) or []
 
     transitions.run_due(pull_succeeded)
     if full_warmup:  # the nightly and boot runs, not a manual refresh click
@@ -479,11 +506,9 @@ def _run(full_warmup, restart_after=False):
         pull_succeeded, new_pitches, summary = False, 0, f"Refresh failed: {e}"
 
     # The scheduled run: everything is saved, so hand the rebuild to a fresh process (see
-    # _REBUILD_PENDING_FILE). A failed pull rebuilds nothing, so it stays here and just warms.
-    # Every night in every phase: cached entries last a day, so a night without a rebuild would leave
-    # the player pages cold until the next restart.
-    rebuild = pull_succeeded
-    if restart_after and rebuild:
+    # _REBUILD_PENDING_FILE). Every night in every phase, also when the pull failed: cached entries last a
+    # day, so a night without a rebuild would leave the player pages cold until the next restart.
+    if restart_after:
         _restart_for_rebuild(new_pitches)
 
     # Warm-up runs in its OWN try/except, regardless of whether the pull
@@ -496,12 +521,12 @@ def _run(full_warmup, restart_after=False):
     try:
         log.info("refreshing computed stats...")
         _status["detail"] = "Refreshing computed stats..."
-        # Every full refresh whose pull succeeded (the daily 4 AM run, and a boot that pulls) empties
+        # Every full refresh (the daily 4 AM run, and a boot that pulls) empties
         # the CURRENT season's caches - with or without new pitches, in every season phase - and the
         # warm-up below rebuilds them, so the player pages are rebuilt from the data every single day.
         # Finished seasons are untouched (unchanged, and slow to rebuild on the small machine), as are
-        # the percentile pools persisted on disk. A failed pull leaves the existing caches alone.
-        if full_warmup and rebuild:
+        # the percentile pools persisted on disk.
+        if full_warmup:
             from analytics import stuff_model
 
             cache.clear_current_season(CURRENT_SEASON)
@@ -521,7 +546,7 @@ def _run(full_warmup, restart_after=False):
             boxscore.clear_cache()
             _leaderboard.clear()
             _standings.clear()
-        # else: manual refresh with nothing new, or the pull failed - skip clearing, just warm what is cold.
+        # else: manual refresh with nothing new - skip clearing, just warm what is cold.
         # Only when this pull injected new pitches: the precompute loads a
         # full season of pitches, which is memory-heavy, and the readers use
         # the committed parquet whenever it exists.

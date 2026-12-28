@@ -431,22 +431,21 @@ def _deception_plus_badge(season, player_id):
 
 
 @ttl_cache()
+def _tunneling_plus_season(conn, season):
+    """{pitcher_id: Tunneling+} for the season: the pair composite (analytics/tunneling_pair_composite.py) behind
+    the pair table lower on the player page, averaged over each pitcher's pairs. A pitcher needs one pair: two
+    pitch types thrown 100+ times each. Not rounded, so every page rounds the same number."""
+    pairs = _tunneling_pair_season(conn, season)
+    if pairs is None or pairs.empty:
+        return {}
+    scores = pitcher_composite_scores(conn, season, all_pairs_df=pairs, total_pitches=_tunneling_totals_season(conn, season))
+    return {int(pid): float(v) for pid, v in zip(scores["pitcher_id"], scores["tunneling_plus"])}
+
+
 def _tunneling_plus_badge(conn, season, player_id):
-    """Tunneling+ badge - the same hand-built pair composite
-    (analytics/tunneling_pair_composite.py) that feeds the pair comparison
-    table lower on this same player page, aggregated to one pitcher-level
-    number, same try/except-wrapped pattern as _deception_plus_badge above.
-    Reuses the already-cached season pair table (_tunneling_pair_season
-    below) rather than recomputing it."""
+    """One pitcher's Tunneling+ for a season, as shown on the player page, Career and Probable Pitchers."""
     try:
-        all_pairs = _tunneling_pair_season(conn, season)
-        if all_pairs is None or all_pairs.empty:
-            return None
-        g = pitcher_composite_scores(conn, season, all_pairs_df=all_pairs, total_pitches=_tunneling_totals_season(conn, season))
-        row = g[g["pitcher_id"] == player_id]
-        if row.empty:
-            return None
-        return float(row["tunneling_plus"].iloc[0])
+        return _tunneling_plus_season(conn, season).get(player_id)
     except Exception:
         return None
 
@@ -920,16 +919,10 @@ def _build_player_steps(conn, player_id, role, split, season):
         bat_speed_pct = archetype_pct.get("bat_speed", (None, None))[1]
         swing_length_pct = archetype_pct.get("swing_length", (None, None))[1]
         attack_angle_pct = archetype_pct.get("attack_angle", (None, None))[1]
-        # Attack Direction's raw value+percentile both come from the same
-        # pool now (real hit-outcome landing angle, hits-only, hand-adjusted
-        # - identical formula to field_zone_pcts' own pull_angle, just
-        # computed unsplit here) instead of a separate zones-based lookup.
-        attack_direction_value, attack_direction_pct = archetype_pct.get("attack_direction", (None, None))
+        attack_direction_pct = archetype_pct.get("attack_direction", (None, None))[1]
         swing_tilt_value, swing_tilt_pct = archetype_pct.get("swing_path_tilt", (None, None))
-        # League averages for these two also come from the same unsplit
-        # all_pool (a plain column mean across every qualifying batter),
-        # not a separate helper - all_pool already has both columns now.
-        league_attack_direction = all_pool["attack_direction"].mean() if "attack_direction" in all_pool else None
+        # The league average for this one comes from the same unsplit all_pool
+        # (a plain column mean across every qualifying batter).
         league_swing_tilt = all_pool["swing_path_tilt"].mean() if "swing_path_tilt" in all_pool else None
         base["swing_3d"] = {
             "bats": bats,
@@ -937,7 +930,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             "bat_speed_pct": _clean(bat_speed_pct),
             "attack_angle": _clean(profile.get("attack_angle")),
             "attack_angle_pct": _clean(attack_angle_pct),
-            "attack_direction": _clean(attack_direction_value),
+            "attack_direction": _clean(profile.get("attack_direction")),
             "attack_direction_pct": _clean(attack_direction_pct),
             "swing_length": _clean(profile.get("swing_length")),
             "swing_length_pct": _clean(swing_length_pct),
@@ -946,7 +939,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             "league_avg": {
                 "bat_speed": _clean(league_swing.get("bat_speed")),
                 "attack_angle": _clean(league_swing.get("attack_angle")),
-                "attack_direction": _clean(league_attack_direction),
+                "attack_direction": _clean(league_swing.get("attack_direction")),
                 "swing_length": _clean(league_swing.get("swing_length")),
                 "swing_path_tilt": _clean(league_swing_tilt),
             },
@@ -1163,7 +1156,7 @@ def get_pitcher_outings(
         LEFT JOIN teams at ON CAST(g.away_team AS INTEGER) = at.team_id
         WHERE p.pitcher_id = ? AND p.season = ?
         GROUP BY g.game_id
-        ORDER BY g.game_date DESC
+        ORDER BY g.game_date DESC, g.game_number DESC, g.game_id DESC
         """,
         (player_id, season),
     ).fetchall()
@@ -1236,7 +1229,7 @@ def get_pitcher_outing(
         """SELECT CASE pitch_type WHEN 'KC' THEN 'CU' ELSE pitch_type END AS type, COUNT(*) as n_pitches,
                   AVG(release_speed) as avg_velo, AVG(pfx_x) as avg_hb,
                   AVG(pfx_z) as avg_ivb, AVG(release_spin_rate) as avg_spin
-           FROM pitches WHERE pitcher_id = ? AND season = ?
+           FROM pitches WHERE pitcher_id = ? AND season = ? AND pitch_type IS NOT NULL
              AND description NOT IN ('automatic_ball', 'automatic_strike') GROUP BY type""",
         conn, params=(player_id, season),
     )

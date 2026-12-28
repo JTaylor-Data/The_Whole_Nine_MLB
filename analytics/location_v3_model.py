@@ -26,7 +26,6 @@ import json
 import time
 from pathlib import Path
 
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
@@ -107,6 +106,7 @@ def _build_rv_arrays(rv_count, bip_classes):
 
 def _models():
     if "m" not in _cache:
+        import lightgbm as lgb  # here, not at the top: it takes about 60 MB, and the site only reads saved scores
         _cache["m"] = {
             n: lgb.Booster(model_file=str(MODELS_DIR / f"location_plus_v3_{n}.txt"))
             for n in ("xswing", "xcs", "xwhiff", "xfoul", "bip")

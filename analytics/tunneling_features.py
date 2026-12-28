@@ -1,5 +1,6 @@
 """
-Tunneling+ v2 - feature engineering. A genuine methodology revision of v1
+Distance features for the live Tunneling+ (analytics/tunneling_pair_composite.py).
+A genuine methodology revision of v1
 (analytics/tunneling_model.py, UNTOUCHED by this file - v1's live artifacts
 and scoring stay exactly as they are until a separate promotion decision).
 
@@ -24,14 +25,6 @@ and scoring stay exactly as they are until a separate promotion decision).
    "pops apart early, tracks back late" (or the reverse) relative to a
    straight-line interpolation between release and the commit point - see
    add_pair_features() below.
-4. **New pitcher-season features**: release_consistency_score (identical
-   construction to v1's own _release_consistency, tested for composite
-   inclusion here rather than only displayed), arm_angle_consistency_score
-   (same construction as Deception+'s arm_angle_std - std of arm_angle
-   across the pitcher-season's own pitches, computed separately here, not
-   imported, so Tunneling+ doesn't take a runtime dependency on
-   Deception+'s internals for its own scoring), and arsenal_entropy
-   (Shannon entropy over post-exclusion pitch-type usage shares).
 
 ## Reused from v1 unchanged
 
@@ -69,34 +62,21 @@ DISTANCE_FLOOR = 1.8  # inches - identical to v1's DISTANCE_FLOOR, same
 ANCHOR_TYPES = {"FF", "SI"}  # unchanged from v1.
 
 RAW_QUERY_COLUMNS = [
-    "pitcher_id", "pitch_type", "stand", "p_throws", "season", "at_bat_number",
-    "pitch_number", "game_id", "release_pos_x", "release_pos_z", "vx0", "vy0", "vz0",
-    "ax", "ay", "az", "plate_x", "plate_z", "description", "events",
-    "effective_speed", "arm_angle", "delta_run_exp",
-]  # delta_run_exp only needed by Part E's trained-model target - NOT
-   # filtered to non-null here (unlike Stuff+'s convention) because Parts
-   # A-D need every real pitch's trajectory regardless of whether it has a
-   # scored run-value outcome; Part E's own training-data prep does its
-   # own dropna on this column instead, keeping load_pitches() correct for
-   # every caller.
+    "pitcher_id", "pitch_type", "season", "release_pos_x", "release_pos_z", "vx0", "vy0", "vz0",
+    "ax", "ay", "az", "plate_x", "plate_z", "effective_speed",
+]
 
 
-def load_pitches(conn, season, pitcher_id=None, pitcher_ids=None, game_ids=None):
+def load_pitches(conn, season, pitcher_id=None):
     """Same shape as v1's load_pitcher_pitches, plus effective_speed (for
-    fastest-fastball classification) and arm_angle (for
-    arm_angle_consistency_score) - and the PO/UN/EP exclusion applied here,
-    at load time, so every downstream v2 function only ever sees eligible
-    pitch types (Part A.1)."""
+    fastest-fastball classification) - and the PO/UN/EP exclusion applied here,
+    at load time, so every downstream function only ever sees eligible
+    pitch types."""
     where = "WHERE season = ?"
     params = [season]
     if pitcher_id is not None:
         where += " AND pitcher_id = ?"
         params.append(pitcher_id)
-    for column, values in (("pitcher_id", pitcher_ids), ("game_id", game_ids)):
-        if values is not None:
-            # "+season" keeps SQLite on the game / pitcher index instead of reading the whole season.
-            where = where.replace("WHERE season", "WHERE +season") + f" AND {column} IN ({','.join('?' * len(values))})"
-            params.extend(values)
     chunks = list(pd.read_sql(f"""
         SELECT {', '.join(RAW_QUERY_COLUMNS)}
         FROM pitches
@@ -305,154 +285,3 @@ def add_pair_features(pairs, avg_release=None, avg_commit=None, avg_plate=None):
     pairs["actual_mid_distance"] = pairs["mid_distance"]
     pairs["shape_break_plus"] = pairs["actual_mid_distance"] - pairs["expected_mid_distance"]
     return pairs
-
-
-# --------------------------------------------------------------------- #
-# Part E - two grains for the trained model
-# --------------------------------------------------------------------- #
-
-def sequential_pair_features(df, commit_table):
-    """Part E, sequential/real-pair grain: for each pitch with a real,
-    DIFFERENT-type pitch immediately preceding it in the SAME at-bat, the
-    actual distance (inches) between THAT SPECIFIC pair of individual
-    pitches (not an aggregate over every pitch of each type) at release,
-    the geometric midpoint, this pitcher-season's own commit point, and
-    the plate - plus a per-pitch shape_break value. Pitches with no
-    qualifying preceding pitch (the first pitch of a PA, or a repeated
-    same-type pitch immediately before) are simply absent from the
-    output - excluded, not imputed, per direct instruction. Raw distances
-    are returned (not +-scaled) - meant as trained-model INPUT features,
-    where the model finds its own functional form rather than being hand-
-    fed a pre-imposed linear "+" transform."""
-    commit_lookup = commit_table.set_index(["pitcher_id", "season"])["commit_point_distance"].to_dict()
-    df = df.copy()
-    idx = df.set_index(["pitcher_id", "season"]).index
-    df["commit_point_distance"] = [commit_lookup.get(k) for k in idx]
-    df = df.dropna(subset=["commit_point_distance"])
-    commit_y = PLATE_Y + df["commit_point_distance"]
-    mid_y = (Y0 + commit_y) / 2
-
-    df["mid_x"], df["mid_z"] = position_at_y(
-        df["release_pos_x"], df["release_pos_z"], df["vx0"], df["vy0"], df["vz0"],
-        df["ax"], df["ay"], df["az"], mid_y,
-    )
-    df["commit_x"], df["commit_z"] = position_at_y(
-        df["release_pos_x"], df["release_pos_z"], df["vx0"], df["vy0"], df["vz0"],
-        df["ax"], df["ay"], df["az"], commit_y,
-    )
-
-    df_sorted = df.sort_values(["game_id", "at_bat_number", "pitch_number"]).reset_index(drop=True)
-    group_cols = ["game_id", "at_bat_number"]
-    shift_cols = ["pitch_type", "release_pos_x", "release_pos_z", "mid_x", "mid_z", "commit_x", "commit_z", "plate_x", "plate_z"]
-    prev = df_sorted.groupby(group_cols)[shift_cols].shift(1).add_prefix("prev_")
-    combined = pd.concat([df_sorted, prev], axis=1)
-    combined = combined.dropna(subset=["prev_pitch_type"])
-    combined = combined[combined["pitch_type"] != combined["prev_pitch_type"]].copy()
-
-    def _dist(x1, z1, x2, z2):
-        return np.hypot((x1 - x2) * 12, (z1 - z2) * 12)  # feet -> inches
-
-    combined["seq_release_distance"] = _dist(combined["release_pos_x"], combined["release_pos_z"], combined["prev_release_pos_x"], combined["prev_release_pos_z"])
-    combined["seq_mid_distance"] = _dist(combined["mid_x"], combined["mid_z"], combined["prev_mid_x"], combined["prev_mid_z"])
-    combined["seq_commit_distance"] = _dist(combined["commit_x"], combined["commit_z"], combined["prev_commit_x"], combined["prev_commit_z"])
-    combined["seq_plate_distance"] = _dist(combined["plate_x"], combined["plate_z"], combined["prev_plate_x"], combined["prev_plate_z"])
-    combined["seq_expected_mid_distance"] = (combined["seq_release_distance"] + combined["seq_commit_distance"]) / 2
-    combined["seq_shape_break"] = combined["seq_mid_distance"] - combined["seq_expected_mid_distance"]
-    return combined
-
-
-# --------------------------------------------------------------------- #
-# Part A/B (v3) - real within-at-bat pairing, fixed lag slots
-# --------------------------------------------------------------------- #
-# Supersedes sequential_pair_features() above (v2's sequential grain,
-# lag_1-only, same-type-prior-pitch excluded) - kept in place unmodified
-# as v2's own artifact-generating code, not reused by v3. v3 is a genuine
-# redesign of the pairing logic, not a refinement of it: every pitch from
-# the 2nd-onward in its at-bat pairs against EVERY real prior pitch up to
-# MAX_LAG back (not just the immediately-preceding one), and - unlike v2 -
-# a same-type prior pitch is NOT excluded (a pitcher's 2nd straight
-# fastball at lag_2 is real information the model should see, not a
-# case to throw out).
-
-MAX_LAG = 6
-LAG_POSITION_COLS = ["release_pos_x", "release_pos_z", "mid_x", "mid_z", "commit_x", "commit_z", "plate_x", "plate_z", "pitch_type"]
-
-
-def sequential_lag_features(df, commit_table, max_lag=MAX_LAG):
-    """One row per real pitch from the 2nd-onward in its at-bat (the 1st
-    pitch of every at-bat has no lag_1 and is excluded entirely - not
-    imputed). For each lag N in 1..max_lag, adds lagN_commit_distance,
-    lagN_plate_distance, lagN_shape_break (all real inches, computed
-    against that SPECIFIC prior pitch's own trajectory - not an aggregate,
-    not filtered by whether it's the same or a different pitch type), and
-    lagN_pitch_type (categorical - what type was thrown N pitches back).
-    A lag slot beyond how many real prior pitches exist in that at-bat
-    (e.g. lag_4 for the 2nd pitch of an at-bat) is true NaN across all 4
-    of that slot's columns - not zero-filled, not duplicated from another
-    slot. 6 slots x 4 columns = 24 lag-derived columns.
-
-    mid_x/z and commit_x/z are computed ONCE per pitch (not once per lag
-    pair) using this PITCHER-SEASON's own commit_point_distance from
-    `commit_table` - safe to do before the lag shift since every pitch in
-    a real at-bat shares the same pitcher, so a single pitcher-season's
-    commit point never varies mid-at-bat."""
-    commit_lookup = commit_table.set_index(["pitcher_id", "season"])["commit_point_distance"].to_dict()
-    df = df.copy()
-    idx = df.set_index(["pitcher_id", "season"]).index
-    df["commit_point_distance"] = [commit_lookup.get(k) for k in idx]
-    df = df.dropna(subset=["commit_point_distance"])
-    commit_y = PLATE_Y + df["commit_point_distance"]
-    mid_y = (Y0 + commit_y) / 2
-
-    df["mid_x"], df["mid_z"] = position_at_y(
-        df["release_pos_x"], df["release_pos_z"], df["vx0"], df["vy0"], df["vz0"],
-        df["ax"], df["ay"], df["az"], mid_y,
-    )
-    df["commit_x"], df["commit_z"] = position_at_y(
-        df["release_pos_x"], df["release_pos_z"], df["vx0"], df["vy0"], df["vz0"],
-        df["ax"], df["ay"], df["az"], commit_y,
-    )
-
-    df_sorted = df.sort_values(["game_id", "at_bat_number", "pitch_number"]).reset_index(drop=True)
-    g = df_sorted.groupby(["game_id", "at_bat_number"])
-
-    lag_blocks = []
-    for lag in range(1, max_lag + 1):
-        lag_blocks.append(g[LAG_POSITION_COLS].shift(lag).add_prefix(f"lag{lag}_"))
-    combined = pd.concat([df_sorted] + lag_blocks, axis=1)
-
-    # 1st pitch of every at-bat has no lag_1 at all - excluded entirely,
-    # not imputed. Every other row (2nd-onward) is kept regardless of
-    # whether deeper lag slots exist for it.
-    combined = combined.dropna(subset=["lag1_pitch_type"]).copy()
-
-    def _dist(x1, z1, x2, z2):
-        return np.hypot((x1 - x2) * 12, (z1 - z2) * 12)  # feet -> inches
-
-    internal_cols = []
-    for lag in range(1, max_lag + 1):
-        p = f"lag{lag}_"
-        release_d = _dist(combined["release_pos_x"], combined["release_pos_z"], combined[p + "release_pos_x"], combined[p + "release_pos_z"])
-        commit_d = _dist(combined["commit_x"], combined["commit_z"], combined[p + "commit_x"], combined[p + "commit_z"])
-        mid_d = _dist(combined["mid_x"], combined["mid_z"], combined[p + "mid_x"], combined[p + "mid_z"])
-        plate_d = _dist(combined["plate_x"], combined["plate_z"], combined[p + "plate_x"], combined[p + "plate_z"])
-        expected_mid = (release_d + commit_d) / 2
-        combined[f"{p}commit_distance"] = commit_d
-        combined[f"{p}plate_distance"] = plate_d
-        combined[f"{p}shape_break"] = mid_d - expected_mid
-        # lagN_pitch_type already exists (from the shift) under this exact name.
-        internal_cols += [p + "release_pos_x", p + "release_pos_z", p + "mid_x", p + "mid_z", p + "commit_x", p + "commit_z", p + "plate_x", p + "plate_z"]
-
-    combined = combined.drop(columns=internal_cols)
-    return combined
-
-
-def lag_feature_columns(max_lag=MAX_LAG):
-    """The 24 (at max_lag=6) lag-derived column names, in slot order -
-    same list Part D's training script uses as its feature set, kept
-    here as the single source of truth so the dataset-build script and
-    the training script can't drift on naming."""
-    cols = []
-    for lag in range(1, max_lag + 1):
-        cols += [f"lag{lag}_commit_distance", f"lag{lag}_plate_distance", f"lag{lag}_shape_break", f"lag{lag}_pitch_type"]
-    return cols

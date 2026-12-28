@@ -2,7 +2,7 @@
 
 The Career page needs, for every season a player played, the league HR/FB rate,
 the sorted per-pitcher strikeout and per-batter home-run counts, and each
-pitcher's Stuff+/Tunneling+/Location+. It also stores each pitcher's arsenal
+pitcher's Stuff+/Location+. It also stores each pitcher's arsenal
 (pitch types thrown at least ARSENAL_MIN_USAGE of the time) per season, which
 the similar-players endpoint otherwise builds with a scan of every pitch. The first three are full-season scans of
 the pitches table and the scores need full-season score parquets read and

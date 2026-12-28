@@ -7,11 +7,11 @@ from analytics.standings import compute_standings
 def _conn(records):
     """records: {team_id: (division, wins, losses)}. Each result is a game against a filler team."""
     conn = sqlite3.connect(":memory:")
-    conn.executescript("CREATE TABLE games (season, game_date, home_team, away_team, final_score);"
+    conn.executescript("CREATE TABLE games (season, game_date, home_team, away_team, final_score, game_number);"
                        "CREATE TABLE teams (team_id INTEGER, name, abbreviation, league, division);")
     for team, (division, wins, losses) in records.items():
         conn.execute("INSERT INTO teams VALUES (?, ?, ?, 'AL', ?)", (team, f"T{team}", f"T{team}", division))
-        conn.executemany("INSERT INTO games VALUES (2026, '2026-05-01', ?, '99', ?)",
+        conn.executemany("INSERT INTO games VALUES (2026, '2026-05-01', ?, '99', ?, 1)",
                          [(str(team), "5-1")] * wins + [(str(team), "1-5")] * losses)
     return conn
 
@@ -29,7 +29,16 @@ def test_empty_season_has_the_column():
 
 def test_a_tie_is_neither_a_win_nor_a_loss():
     conn = _conn({1: ("Central", 3, 1), 2: ("Central", 2, 2)})
-    conn.execute("INSERT INTO games VALUES (2026, '2026-05-02', '1', '2', '1-1')")
+    conn.execute("INSERT INTO games VALUES (2026, '2026-05-02', '1', '2', '1-1', 1)")
     table = compute_standings(conn, 2026).set_index("team_id")
     assert table.loc[1, ["wins", "losses", "win_pct", "last_10"]].tolist() == [3, 1, 0.75, "3-1"]
     assert table.loc[2, ["wins", "losses", "games_back"]].tolist() == [2, 2, 1.0]
+
+
+def test_last_10_reads_a_doubleheader_in_playing_order():
+    conn = _conn({1: ("Central", 0, 0)})
+    # Game 2 is stored first. Only game 2 (a win) belongs in the last 10, not game 1 (a loss).
+    conn.execute("INSERT INTO games VALUES (2026, '2026-05-01', '1', '99', '5-1', 2)")
+    conn.execute("INSERT INTO games VALUES (2026, '2026-05-01', '1', '99', '1-5', 1)")
+    conn.executemany("INSERT INTO games VALUES (2026, ?, '1', '99', '5-1', 1)", [(f"2026-05-{d:02d}",) for d in range(2, 11)])
+    assert compute_standings(conn, 2026).set_index("team_id").loc[1, "last_10"] == "10-0"

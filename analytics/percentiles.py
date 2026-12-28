@@ -198,7 +198,7 @@ def _rate_metrics_pool(df, id_col):
     replaced it - a real, measured ~23-25x speedup (the old loop was ~4-5s
     for a full pool; this is ~0.2s), which mattered because this was the
     single biggest remaining per-request cost in the percentile/warmup path
-    after the attack_direction vectorization fix."""
+    at the time."""
     d = df[[id_col, "is_swing", "is_whiff", "in_zone", "out_zone", "is_strike",
             "events", "is_batted_ball", "launch_speed", "launch_angle",
             "bb_type", "is_pulled", "is_air"]].copy()
@@ -473,16 +473,12 @@ def pitcher_percentile_metrics(conn, season, min_bf=None, stand_filter=None):
     return pool
 
 
-_HIT_EVENTS = {"single", "double", "triple", "home_run"}
-
-
 def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     """One batch of ~_POOL_BATCH_SIZE batters: same per-batter computation
     batter_percentile_metrics used to do over the whole season at once, just
     restricted to this batch's own pitches. Every metric here is a
-    per-batter mean/sum/quantile (attack_direction and the bat-speed-q10
-    threshold are both grouped by batter_id) - unlike the pitcher side,
-    there's no league-wide regression to pull out separately here."""
+    per-batter mean/sum/quantile - unlike the pitcher side, there's no
+    league-wide regression to pull out separately here."""
     placeholders = ",".join("?" * len(batch_ids))
     batch_where = f"{where} AND batter_id IN ({placeholders})"
     batch_params = params + tuple(batch_ids)
@@ -490,7 +486,7 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     df = pd.read_sql(f"""
         SELECT batter_id, description, zone, events, stand,
                launch_speed, launch_angle, bb_type, hc_x, hc_y, bat_speed, swing_length, attack_angle,
-               swing_path_tilt, woba_denom, estimated_woba_using_speedangle, estimated_slg_using_speedangle,
+               attack_direction, swing_path_tilt, woba_denom, estimated_woba_using_speedangle, estimated_slg_using_speedangle,
                estimated_ba_using_speedangle
         FROM pitches {batch_where}
     """, conn, params=batch_params)
@@ -499,19 +495,6 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     df[empty] = df[empty].astype("float64")
     df = _downcast_pitch_pool(df)
     df = _add_shared_flags(df)
-
-    # Same hits-only, hand-adjusted landing-angle formula field_zone_pcts()
-    # uses (negative=pull, positive=oppo for either batter hand) - computed
-    # here too so it has a real percentile within the pool, not just a
-    # standalone per-player number. Duplicated rather than imported since
-    # player_page.py already imports FROM this module; keeping the direction
-    # one-way avoids a circular import. Grouped by batter_id, so correct per
-    # batch (every one of a given batter's rows lands in the same batch).
-    hits_mask = df["events"].isin(_HIT_EVENTS) & df["hc_x"].notna() & df["hc_y"].notna()
-    hits_df = df[hits_mask]
-    hit_angle = compute_spray_angle(hits_df["hc_x"], hits_df["hc_y"])
-    hit_hand_adj = np.where(hits_df["stand"] == "R", hit_angle, -hit_angle)
-    attack_direction_by_batter = pd.Series(hit_hand_adj, index=hits_df.index).groupby(hits_df["batter_id"]).mean()
 
     rate_pool = _rate_metrics_pool(df, "batter_id")
 
@@ -524,10 +507,10 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     # competitive_swings' per-batter 10th-percentile threshold, computed
     # once via groupby.transform (pandas' own optimized per-group reduction)
     # instead of calling the function fresh per batter. Per-batter, so
-    # correct within a batch same as attack_direction above.
+    # correct within a batch.
     d["_bs_q10"] = d.groupby("batter_id")["bat_speed"].transform(lambda s: s.quantile(0.10))
     bs_keep = ((d["bat_speed"] >= d["_bs_q10"]) | ((d["bat_speed"] >= 60) & (d["launch_speed"] >= 90))) & d["bat_speed"].notna()
-    for column in ("bat_speed", "swing_length", "attack_angle", "swing_path_tilt"):
+    for column in ("bat_speed", "swing_length", "attack_angle", "attack_direction", "swing_path_tilt"):
         d[f"_{column}_kept"] = d[column].where(bs_keep)
 
     g = d.groupby("batter_id")
@@ -540,7 +523,7 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     extra["swing_length"] = g["_swing_length_kept"].mean()
     extra["attack_angle"] = g["_attack_angle_kept"].mean()
     extra["swing_path_tilt"] = g["_swing_path_tilt_kept"].mean()
-    extra["attack_direction"] = attack_direction_by_batter.reindex(extra.index)
+    extra["attack_direction"] = g["_attack_direction_kept"].mean()  # negative = pull, for either batter hand
     extra["sprint_speed"] = advanced["sprint_speed"].reindex(extra.index)
     extra["oaa"] = advanced["oaa"].reindex(extra.index)
     extra["arm_strength"] = advanced["arm_strength"].reindex(extra.index)

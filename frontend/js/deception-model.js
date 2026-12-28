@@ -77,6 +77,8 @@ async function loadLeaderboard(season) {
 function buildLeaderboardRow(p, rank) {
   const row = document.createElement("div");
   row.className = "dc-lb-row";
+  row.tabIndex = 0;
+  row.setAttribute("role", "button");
   row.dataset.pitcherId = p.pitcher_id;
   const col = scoreColor(p.deception_plus);
   row.innerHTML = `

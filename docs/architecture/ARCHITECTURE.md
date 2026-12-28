@@ -21,7 +21,7 @@ mlb_dashboard/
 ├── analytics/              # Business logic — model scoring, features, stats
 │   ├── stuff_model.py      # Stuff+ v4 scorer (ACTIVE)
 │   ├── location_v3_model.py # Location+ v3 scorer (ACTIVE)
-│   ├── tunneling_v2_model.py # Tunneling+ live scorer — OUT OF SCOPE for audit
+│   ├── tunneling_pair_composite.py # Tunneling+ live scorer
 │   ├── deception_model.py  # Deception+ v2b scorer (ACTIVE, scores currently empty)
 │   ├── percentile_cache.py # In-memory percentile lookup (populated at startup)
 │   ├── percentiles.py      # Percentile calculation helpers
@@ -84,7 +84,7 @@ mlb_dashboard/
 |-------|---------|---------------|--------------|-------------|
 | Stuff+ | v4 | `analytics/stuff_model.py` | `parquets/stuff_plus_v4_<season>.parquet` | 200 (leaderboard) |
 | Location+ | v3 | `analytics/location_v3_model.py` | `parquets/location_plus_v3_<season>.parquet` | 300 (scoring) |
-| Tunneling+ | v2 (live as v3 in routes) | `analytics/tunneling_v2_model.py` | `parquets/tunneling_plus_v3_<season>.parquet` | 100 |
+| Tunneling+ | pair composite (routes say v3) | `analytics/tunneling_pair_composite.py` | `parquets/tunneling_pairs_<season>.parquet` | 100 per pitch type |
 | Deception+ | v2b | `analytics/deception_model.py` | `diagnostics/deception_v2/deception_v2b_scores.parquet` | 300 |
 
 Active versions are governed by `config/model_policy.py` (DECEPTION_ACTIVE_VERSION, CURRENT_SEASON, etc.).

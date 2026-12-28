@@ -29,6 +29,7 @@ Run the full set before deploying a change to any number, formula or data pull.
 | `test_consistency.py`: 6 `test_splits_*` | Splits page: pitch-type and handedness splits answer, bad input gives 422 not a crash, no "UN" pitch type, no pitch type under 1% usage |
 | `test_consistency.py`: `test_deception_pitcher_score_cole_2026`, `test_deception_v2b_score_consistency` | Deception+ is present and matches its saved file |
 | `test_consistency.py`: `test_career_page_imports_correct_models`, `test_probable_pitchers_imports_correct_models` | Those pages use the live model versions, not old ones |
+| `test_tunneling_one_number.py`: 8 tests | A pitcher's Tunneling+ is the same on the player page, Career, Probable Pitchers and the Tunneling+ page |
 | `test_consistency.py`: `test_stuff_plus_parquet_version_is_v4`, `test_location_plus_parquet_version_is_v3`, `test_stuff_plus_parquet_and_db_agree_for_sample_pitchers` | The active score files are the right model version and agree with what pages show |
 | `test_cache_keys.py`: 4 tests | The cache keeps seasons and batter sides apart, so a 2025 request never gets 2026 data |
 | `test_cache_keys.py`: `test_cache_stats_endpoint` | The cache-stats page refuses anyone without the admin token |
@@ -54,6 +55,7 @@ Run the full set before deploying a change to any number, formula or data pull.
 |---|---|
 | `test_imports.py` (one per app file) | Every tracked app file imports, so a rename or typo is caught early |
 | `test_no_archive_refs.py` | Live code never points into the Archive folder |
+| `test_no_shap.py`: `test_importing_the_app_leaves_the_scoring_libraries_out` | The server doesn't load LightGBM, scipy or scikit-learn (about 70 MB) just to read saved scores |
 | `test_no_shap.py`: `test_route_has_no_shap_fields`, `test_deception_shap_endpoint_is_gone` | The removed SHAP feature stays gone |
 | `test_winter_leagues.py`: 8 tests | Winter league date windows, standings, leaders, round robin and the Caribbean Series logic |
 | `test_visits.py`: 5 tests | What counts as a visit, bots and your devices are skipped, the morning email is sent then cleared |

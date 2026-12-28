@@ -35,6 +35,14 @@ def test_every_table_is_written_by_the_refresh():
     assert tables - written - set(NOT_REFRESHED) == set()
 
 
+def test_every_game_column_is_written_by_the_refresh():
+    schema = (ROOT / "schema.sql").read_text(encoding="utf-8")
+    body = schema.split("CREATE TABLE IF NOT EXISTS games (")[1].split(");")[0]
+    columns = set(re.findall(r"^\s+(\w+)\s+(?:INTEGER|TEXT)", body, re.M))
+    pull = _daily_sources()["pull_players_games.py"]
+    assert "game_number" in columns and {c for c in columns if f":{c}" not in pull} == set()
+
+
 def test_every_season_stat_is_written_by_the_refresh():
     schema = (ROOT / "schema.sql").read_text(encoding="utf-8")
     body = schema.split("CREATE TABLE IF NOT EXISTS player_advanced_stats (")[1].split("PRIMARY KEY")[0]

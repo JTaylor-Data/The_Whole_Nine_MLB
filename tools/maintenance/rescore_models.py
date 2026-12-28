@@ -1,6 +1,6 @@
 """
 Offline rescore script — writes per-season raw-prediction parquets for Stuff+
-v4, Tunneling+ v2 (v3 UI), Location+ v3 and Deception+ v2b.  The server warmup reads these
+v4, Location+ v3 and Deception+ v2b.  The server warmup reads these
 instead of running LightGBM live, cutting cold-start time from ~90s to <5s.
 
 Usage
@@ -8,7 +8,7 @@ Usage
     python tools/maintenance/rescore_models.py                  # all models, all seasons
     python tools/maintenance/rescore_models.py --season 2026    # current season only
     python tools/maintenance/rescore_models.py --model stuff    # one model, all seasons
-    python tools/maintenance/rescore_models.py --season 2026 --model tunneling
+    python tools/maintenance/rescore_models.py --season 2026 --model location
 
 Past seasons are skipped when a parquet already exists for them (they're
 static; no new pitches ever land in a closed season).  The current season is
@@ -135,47 +135,6 @@ def rescore_stuff(conn, season: int, force: bool = False):
 
 
 # ---------------------------------------------------------------------------
-# Tunneling+ v2 (served as v3 in the UI)
-# ---------------------------------------------------------------------------
-
-def _tunneling_parquet_path(season: int) -> Path:
-    return LIVE_DIR / f"tunneling_plus_v3_{season}.parquet"
-
-
-def rescore_tunneling(conn, season: int, force: bool = False):
-    from analytics.tunneling_v2_model import _raw_predictions
-
-    path = _tunneling_parquet_path(season)
-    meta = _load_meta()
-    model_key = "tunneling_v3"
-
-    if not force and season < CURRENT_SEASON and path.exists() and _is_scored(meta, model_key, season):
-        print(f"  [tunneling v3] {season}: already scored, skipping")
-        return
-
-    print(f"  [tunneling v3] {season}: scoring...", end="", flush=True)
-    t0 = time.monotonic()
-    raw = _raw_predictions(conn, season)
-    elapsed = time.monotonic() - t0
-    print(f" {elapsed:.1f}s ({len(raw):,} rows)")
-
-    if raw.empty:
-        print(f"  [tunneling v3] {season}: no data, skipping")
-        return
-
-    _atomic_write_parquet(raw, path)
-
-    g = raw.groupby("pitcher_id")["xrv"].mean()
-    norm_mean = float(g.mean())
-    norm_std = float(g.std()) if g.std() > 0 else 1.0
-    pitcher_count = len(g)
-    _record_meta(meta, model_key, season, "v3", pitcher_count, norm_mean, norm_std)
-    _save_meta(meta)
-    print(f"  [tunneling v3] {season}: saved {path.name} ({pitcher_count} pitchers, "
-          f"mean={norm_mean:.5f}, std={norm_std:.5f})")
-
-
-# ---------------------------------------------------------------------------
 # Location+ v3
 # ---------------------------------------------------------------------------
 
@@ -278,14 +237,13 @@ def rescore_deception(conn, season: int, force: bool = False):
 
 RESCORE_FNS = {
     "stuff": rescore_stuff,
-    "tunneling": rescore_tunneling,
     "location": rescore_location,
     "deception": rescore_deception,
 }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Rescore Stuff+/Tunneling+/Location+/Deception+ and write parquet caches.")
+    parser = argparse.ArgumentParser(description="Rescore Stuff+/Location+/Deception+ and write parquet caches.")
     parser.add_argument("--season", type=int, default=None,
                         help="Single season to score (default: all 2015-current).")
     parser.add_argument("--model", choices=[*RESCORE_FNS, "all"], default="all",

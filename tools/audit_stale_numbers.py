@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 from config import pull_schedule  # noqa: E402
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
 from analytics.percentile_cache import _pool_path, _pool_version  # noqa: E402
+from analytics.score_parquet_cache import score_path  # noqa: E402
 from pulls.daily import pull_awards, pull_player_body, pull_season_stats  # noqa: E402
 from pulls.daily.pull_players_games import PEOPLE_BATCH_SIZE, chunked  # noqa: E402
 
@@ -159,7 +160,7 @@ def audit_pitches(conn, season):
                          conn, params=(season,)).set_index("pitcher_id")["n"]
     scored = {}
     for name, stem in MODEL_FILES.items():
-        path = ROOT / "parquets" / f"{stem}_{season}.parquet"
+        path = score_path(f"{stem}_{season}.parquet")
         if path.exists():
             scored[name] = pd.read_parquet(path, columns=["pitcher_id"]).groupby("pitcher_id").size()
     deception = pd.read_parquet(ROOT / "diagnostics" / "deception_v2" / "deception_v2b_scores.parquet")

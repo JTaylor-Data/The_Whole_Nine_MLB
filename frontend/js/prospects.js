@@ -70,7 +70,7 @@ function prospectRowHtml(rank, p) {
   if (p.top100_rank != null) classes.push("top100");
   if (p.mlb_id === state.selectedMlbId) classes.push("selected");
   return `
-    <div class="${classes.join(" ")}" data-mlb-id="${p.mlb_id}">
+    <div class="${classes.join(" ")}" tabindex="0" role="button" data-mlb-id="${p.mlb_id}">
       <div class="prospect-rank">${rank}</div>
       <img class="prospect-headshot" src="${p.headshot_url}" onerror="this.style.visibility='hidden'" />
       <div class="prospect-name-block">
@@ -141,7 +141,7 @@ async function loadFarmRankings() {
         .map((p) => `<span class="farm-chip">#${p.rank} ${p.name}</span>`)
         .join("");
       return `
-        <tr class="farm-row ${t.farm_rank === 1 ? "farm-best" : ""}" data-team-id="${t.team_id}">
+        <tr class="farm-row ${t.farm_rank === 1 ? "farm-best" : ""}" tabindex="0" data-team-id="${t.team_id}">
           <td class="center-col"><span class="farm-rank-badge">${t.farm_rank}</span></td>
           <td><img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /></td>
           <td class="farm-team-cell"><span class="team-card-link" data-teamcard-id="${t.team_id}">${t.team_name}</span></td>
@@ -191,7 +191,7 @@ function prospectPerformerRowHtml(rank, entry) {
     ? (entry.season_era != null ? entry.season_era.toFixed(2) : "-")
     : formatOPS(entry.season_ops);
   return `
-    <div class="performer-row prospect-row" data-mlb-id="${entry.mlb_id}" style="background:${bg}; cursor:pointer;">
+    <div class="performer-row prospect-row" tabindex="0" role="button" data-mlb-id="${entry.mlb_id}" style="background:${bg}; cursor:pointer;">
       <div class="performer-rank">${rank}</div>
       <img class="prospect-headshot" style="width:42px; height:42px;" src="${entry.headshot_url}" onerror="this.style.visibility='hidden'" />
       <div>
@@ -211,6 +211,7 @@ function prospectPerformerRowHtml(rank, entry) {
 }
 
 async function loadProspectTopPerformers() {
+  if (!dateInput.value) dateInput.value = dateInput.defaultValue; // emptied before this tab was opened again
   const day = dateInput.value;
   const data = await getJSON(`/api/prospects/top-performers?date=${day}`);
   // Populated (was always []) so selectProspect()'s own state.prospects
@@ -435,11 +436,11 @@ positionFilter.addEventListener("change", () => {
   renderList(state.allProspects, state.rankKey);
 });
 
-dateInput.addEventListener("change", loadProspects);
+dateInput.addEventListener("change", () => { if (dateInput.value) loadProspects(); });
 
 (async function init() {
   await loadTeamOptions();
   const meta = await getJSON("/api/meta");
-  if (meta.latest_game_date) dateInput.value = meta.latest_game_date;
+  dateInput.defaultValue = meta.latest_game_date || todayStr();
   await loadProspects();
 })();

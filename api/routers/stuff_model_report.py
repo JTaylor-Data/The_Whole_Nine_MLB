@@ -49,7 +49,7 @@ def get_model_meta():
         "display_name": f"Stuff+ {STUFF_ACTIVE_VERSION} (hash {model_hash[:8]})",
         "trained_at": meta.get("trained_at"),
         "seasons_trained_on": meta.get("seasons_trained_on", []),
-        "scored_seasons": list(range(2016, 2027)),
+        "scored_seasons": list(range(2016, CURRENT_SEASON + 1)),
         "features": meta.get("all_features", []),
         "n_training_rows": meta.get("n_training_rows"),
         "candidate_changes_applied": meta.get("candidate_changes_applied"),
@@ -222,7 +222,7 @@ def get_stuff_leaderboard(
     conn=Depends(get_conn),
 ):
     """Top/bottom Stuff+ leaderboard. Overall (usage-weighted) or per pitch type.
-    Season range 2016–2026. 2020 entries carry asterisk note.
+    Seasons from 2016 on. 2020 entries carry asterisk note.
     Overall: >= 200 pitches. Per-type: >= 100 pitches of that type."""
     if pitch_type:
         result = _stuff_leaderboard_by_type(conn, season, pitch_type.upper(), n)
@@ -278,13 +278,12 @@ def get_pitch_types(
 @ttl_cache()
 def _stuff_pitcher_career_cached(conn, pitcher_id):
     """Career seasons for one pitcher: all years with >= 1 pitch, with qualified flag."""
-    seasons = list(range(2016, 2027))
     rows = []
-    for season in seasons:
+    for season in range(2016, CURRENT_SEASON + 1):
         try:
             # Use cached-only path first; fall back to full compute only for
             # seasons already cached from leaderboard/other calls. Computing
-            # all 11 seasons cold is expensive; new seasons load on demand.
+            # every season cold is expensive; new seasons load on demand.
             table = compute_stuff_plus_if_cached(season)
             if table is None:
                 table = compute_stuff_plus(conn, season)
