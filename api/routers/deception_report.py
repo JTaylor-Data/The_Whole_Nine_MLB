@@ -170,11 +170,6 @@ def _raw_predictions_table(conn, season) -> pd.DataFrame:
     return sub
 
 
-def _pitcher_breakdown_cached(conn, season, pitcher_id: int) -> dict | None:
-    """Return one pitcher's score dict for the given season, or None."""
-    return _bracket(pitcher_id, str(season))
-
-
 @router.get("/pitcher/{pitcher_id}")
 def get_pitcher_breakdown(pitcher_id: int, season: str = None):
     """One pitcher's Deception+ score for a given season (defaults to latest available)."""

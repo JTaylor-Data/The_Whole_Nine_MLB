@@ -423,20 +423,12 @@ def _last_5_games(conn, season, player_id, role):
     return games
 
 
-@ttl_cache()
-def _deception_plus_badge(conn, player_id):
-    """Deception+ has no season selector yet (see deception_report.py's
-    module docstring) - always REPORT_SEASON (2025) regardless of the
-    player page's own season, so a pitcher with no 2025 innings (e.g. a
-    2026 rookie) genuinely has no score here. Fails soft to None (the
-    frontend renders that as N/A, same as the existing Stuff+ badge does
-    for a NaN) rather than erroring the whole player page. Cached (was not
-    before) - this runs a real SHAP explainer call per pitcher, not free,
-    and the underlying league table it reads from is already cached, so
-    there's no reason the per-pitcher breakdown wasn't too."""
+def _deception_plus_badge(season, player_id):
+    """This season's Deception+, read from the stored scores. None before 2021 (no arm angle data) and
+    under 300 pitches, which the page shows as N/A."""
     try:
-        result = _deception_bracket(player_id, "2025")
-        return result.get("deception_plus") if result else None
+        result = _deception_bracket(player_id, str(season))
+        return result["deception_plus"] if result else None
     except Exception:
         return None
 
@@ -753,13 +745,13 @@ def _build_player_steps(conn, player_id, role, split, season):
         }
         yield ("step", "Computing stats")
 
-        deception_plus = _deception_plus_badge(conn, player_id)
+        deception_plus = _deception_plus_badge(season, player_id)
         tunneling_plus = _tunneling_plus_badge(conn, season, player_id)
         location_plus = _location_plus_badge(conn, season, player_id)
         base["deception_badge"] = {
             "value": _clean(deception_plus),
             "value_str": format_value(deception_plus, "{:.0f}") if deception_plus is not None else "N/A",
-            "season": 2025,
+            "season": season,
         }
         base["tunneling_badge"] = {
             "value": _clean(tunneling_plus),

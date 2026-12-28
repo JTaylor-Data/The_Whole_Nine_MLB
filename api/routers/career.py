@@ -30,10 +30,7 @@ from analytics.stuff_model import compute_stuff_plus_if_cached, overall_stuff_pl
 from analytics.tunneling_v2_model import raw_predictions_if_cached as _tun_raw_if_cached
 from analytics.location_v3_model import raw_predictions_if_cached as _loc_raw_if_cached
 from analytics.location_features import to_plus_scale
-from api.routers.deception_report import (
-    REPORT_SEASON as DEC_SEASON,
-    _pitcher_breakdown_cached as _dec_breakdown_cached,
-)
+from api.routers.deception_report import _bracket as _deception_bracket
 
 router = APIRouter(prefix="/api")
 log = logging.getLogger("career")
@@ -484,14 +481,8 @@ def _pitcher_career(conn, player_id):
             or {"stuff_plus": None, "tunneling_plus": None, "location_plus": None}
         )
 
-        # Deception+ for current season only
-        dec_plus = None
-        if int(season) == DEC_SEASON:
-            try:
-                bd = _dec_breakdown_cached(conn, DEC_SEASON, player_id)
-                dec_plus = _cf(bd.get("deception_plus"), 1) if bd else None
-            except Exception:
-                pass
+        dec = _deception_bracket(player_id, str(season))  # None before 2021 and under 300 pitches
+        dec_plus = _cf(dec["deception_plus"], 1) if dec else None
 
         # Pitchers are always "P"
         primary_pos = "P"
