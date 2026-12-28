@@ -40,6 +40,7 @@ STATSAPI_BASE = "https://statsapi.mlb.com/api/v1"
 import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent.parent))
+from config import season_calendar  # noqa: E402
 from config.model_policy import CURRENT_SEASON as DEFAULT_SEASON  # noqa: E402  (bump CURRENT_SEASON, not this)
 
 # Minimum stint length per IL type - a real MLB roster rule, not a guess.
@@ -50,9 +51,10 @@ IL_TRANSACTION_RE = re.compile(
 )
 
 
-def _fetch_il_players(team_id, season):
+def _fetch_il_players(team_id):
     url = f"{STATSAPI_BASE}/teams/{team_id}/roster"
-    resp = requests.get(url, params={"rosterType": "40Man", "season": season}, timeout=20)
+    # Today's year: from January, last season's year returns last season's roster.
+    resp = requests.get(url, params={"rosterType": "40Man", "season": date.today().year}, timeout=20)
     resp.raise_for_status()
     roster = resp.json().get("roster", [])
     return [
@@ -88,7 +90,7 @@ def _fetch_il_detail(player_id, season):
 
 def fetch_one_team(team_id, season):
     rows = []
-    for entry in _fetch_il_players(team_id, season):
+    for entry in _fetch_il_players(team_id):
         start_date, injury = _fetch_il_detail(entry["player_id"], season)
         min_return = None
         if start_date:
@@ -117,6 +119,9 @@ def run(season: int):
             if i % 10 == 0:
                 print(f"  ...{i}/{len(team_ids)} teams")
 
+    if not rows and season_calendar.phase() == season_calendar.REGULAR_SEASON:
+        conn.close()
+        raise RuntimeError("MLB listed nobody on any injured list; kept the stored list")
     now = datetime.now().isoformat()
     conn.execute("DELETE FROM il_status")
     conn.executemany(

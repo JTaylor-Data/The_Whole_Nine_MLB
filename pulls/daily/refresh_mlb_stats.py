@@ -34,11 +34,12 @@ from config.model_policy import CURRENT_SEASON  # noqa: E402
 
 def refresh_rosters(season: int = CURRENT_SEASON, postseason: bool = False) -> None:
     from data.mlb_stats_api import pull_all_rosters
+    year = date.today().year  # today's rosters: from January, last season's year returns last season's roster
     print("Pulling active rosters...")
-    n = pull_all_rosters("active", season, DB_PATH)
+    n = pull_all_rosters("active", year, DB_PATH)
     print(f"  active rosters: {n} rows upserted")
     print("Pulling 40-man rosters...")
-    n = pull_all_rosters("40Man", season, DB_PATH)
+    n = pull_all_rosters("40Man", year, DB_PATH)
     print(f"  40Man rosters: {n} rows upserted")
     if postseason:
         for round_key in ("postseason_WC", "postseason_DS", "postseason_LCS", "postseason_WS"):
@@ -69,12 +70,11 @@ def refresh_news() -> None:
 
 def run(season: int = CURRENT_SEASON, skip_news: bool = False, postseason: bool = False) -> None:
     refresh_schedule(days_ahead=14, season=season)
-    if not skip_news:
-        try:
+    try:
+        if not skip_news:
             refresh_news()
-        except Exception as e:
-            print(f"  News fetch failed (non-fatal): {e}")
-    refresh_rosters(season, postseason=postseason)
+    finally:  # a news failure is reported, but does not cost the rosters
+        refresh_rosters(season, postseason=postseason)
 
 
 if __name__ == "__main__":

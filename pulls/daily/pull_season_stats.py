@@ -132,7 +132,12 @@ def save(season, columns, db_path=DB_PATH):
         existing = {row[1] for row in conn.execute("PRAGMA table_info(player_advanced_stats)")}
         for column in columns.keys() - existing:
             conn.execute(f"ALTER TABLE player_advanced_stats ADD COLUMN {column} REAL")
+        short = []
         for column, values in columns.items():
+            stored = conn.execute(f"SELECT COUNT({column}) FROM player_advanced_stats WHERE season = ?", (season,)).fetchone()[0]
+            if len(values) < stored / 2:  # a season only gains players, so the source answered with part of it
+                short.append(f"{column} ({len(values)} players, {stored} stored)")
+                continue
             if not values:
                 continue
             conn.execute(f"UPDATE player_advanced_stats SET {column} = NULL WHERE season = ?", (season,))
@@ -144,6 +149,8 @@ def save(season, columns, db_path=DB_PATH):
     finally:
         conn.close()
     print(f"Season stats {season}: " + ", ".join(f"{c} {len(v)}" for c, v in columns.items()))
+    if short:
+        raise RuntimeError("incomplete answers, stored values kept: " + ", ".join(short))
 
 
 if __name__ == "__main__":

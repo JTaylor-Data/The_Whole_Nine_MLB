@@ -60,9 +60,9 @@ def _daily_loop():
         # restart_after: once the pull is saved the app restarts and rebuilds in a fresh process
         # (see pull._REBUILD_PENDING_FILE), so this loop normally ends here and starts again at boot.
         kind = refresh_window.WEEKLY if pull.rescore_due() else refresh_window.NIGHTLY
-        refresh_window.begin(kind)  # visitors see the "refreshing" screen until the rebuild finishes
-        if not pull.start_pull(full_warmup=True, restart_after=True):
-            refresh_window.clear()
+        # Not started when a pull is already running: that one has its own "refreshing" screen, left alone here.
+        if pull.start_pull(full_warmup=True, restart_after=True):
+            refresh_window.begin(kind)  # visitors see the "refreshing" screen until the rebuild finishes
         _wait_for_pull_to_finish()
 
 
@@ -86,20 +86,19 @@ def start():
         return
     last_finished = pull.last_pull_finished_at()
     pending = pull.rebuild_pending()
-    if last_finished is not None and (time.time() - last_finished) < pull.RESTART_PULL_SKIP_WINDOW_SECONDS:
+    if pending is not None and time.time() - pending["written_at"] < pull.RESTART_PULL_SKIP_WINDOW_SECONDS:
+        # The scheduled run finished its pull and restarted the app to rebuild here, in a fresh process.
+        pull.start_rebuild_after_restart(pending)
+    elif last_finished is not None and (time.time() - last_finished) < pull.RESTART_PULL_SKIP_WINDOW_SECONDS:
         age = time.time() - last_finished
         log.info(
             "last pull finished %.0fs ago (< %.0fs) - treating this as a restart, "
             "skipping the pull and warming from existing data only",
             age, pull.RESTART_PULL_SKIP_WINDOW_SECONDS,
         )
-        if pending is not None:
-            # The scheduled run saved its pull and restarted the app to rebuild here, in a fresh process.
-            pull.start_rebuild_after_restart(pending)
-        else:
-            refresh_window.begin_restart(pulls=False)
-            from api.warmup import warm_cache_background
-            warm_cache_background(then=refresh_window.end)
+        refresh_window.begin_restart(pulls=False)
+        from api.warmup import warm_cache_background
+        warm_cache_background(then=refresh_window.end)
     else:
         refresh_window.begin_restart(pulls=True)  # pull._run closes it
         # A note older than the window is stale: this boot pulls and rebuilds everything anyway.

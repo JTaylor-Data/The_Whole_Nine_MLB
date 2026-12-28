@@ -44,7 +44,7 @@ Percentile pools built at runtime still land on the container disk and are rebui
 | Every server start | Full data pull + warm-up, **unless** a pull finished <2h ago (then warm-up only) | `api/scheduler.py` `start()` |
 | Daily 04:00 America/Toronto | Full data pull + warm-up | `api/scheduler.py` `_daily_loop` |
 | Mondays, inside the scheduled pull (also any day the stored rankings are over 7 days old, so a missed Monday is made up) | Prospect rankings + scouting refresh (uses the server's date, which is Eastern: `TZ` in the `Dockerfile`) | `api/pull.py` `_run` |
-| Sundays, inside the scheduled 04:00 run, after the restart and before the warm-up (the site is closed) | Model rescore for the current season (Stuff+, Location+, Deception+), a problem is emailed; **only in the regular season**. If that night's pull fails, it waits for the next Sunday | `api/pull.py` `rescore_due`, `_rescore` |
+| Sundays, inside the scheduled 04:00 run, after the restart and before the warm-up (the site is closed) | Model rescore for the current season (Stuff+, Location+, Deception+), a problem is emailed; **only in the regular season**, plus once the night after its last day. A missed Sunday (failed pull, deploy) is made up the next night | `api/pull.py` `rescore_due`, `_rescore` |
 | On demand | "Refresh data" button (`POST /api/admin/pull-data`, light warm-up) and `POST /api/admin/refresh-cache` (clear everything + warm); both need the admin token | `api/main.py` |
 
 ## 3. The daily pull, step by step (`api/pull.py` `_run`)
@@ -56,17 +56,20 @@ Percentile pools built at runtime still land on the container disk and are rebui
 | 3 | Team stats snapshot | MLB Stats API | `team_stats_snapshot` | Trailing window ends at the season's last game once it is over |
 | 4 | Upcoming schedule (14 days) | MLB Stats API | `schedule_games` | Includes probable pitchers. |
 | 5 | Remaining schedule | MLB Stats API (`gameType=R`) | `remaining_schedule` | Full replace each run. Powers strength of schedule. |
-| 6 | WAR and season stats; injured list; awards | MLB Stats API, Baseball Savant | `player_advanced_stats`, `il_status`, `player_awards` | Every run. Each season-stat column is replaced whole; an empty source changes nothing. |
+| 6 | WAR and season stats; injured list; awards | MLB Stats API, Baseball Savant | `player_advanced_stats`, `il_status`, `player_awards` | Every run. Each season-stat column is replaced whole; an answer with less than half of what is stored is reported and changes nothing. The injured list and the remaining schedule also keep what they have when MLB answers with an empty list during the season. |
 | 6 | Rosters, schedule, news | MLB Stats API, MLB.com RSS | `rosters`, `schedule_games`, `news_items` | News `fetched_at` is stamped only when a **new** story is inserted. Summaries come from the Anthropic API only if a key is set; otherwise the RSS blurb is used. |
 | 7 | Prospects (weekly: Mondays, or when over 7 days old) | mlb.com Pipeline ranking pages + Stats API stat lines | `prospects`, `prospect_scouting` | |
 | 7 | Stale-number audit (weekly, last step) | Same sources as above | `/data/audit_report.txt` | Read-only, in its own process. Logs a warning if anything is out of date. |
 | 8 | Record completion | - | `/data/pull_state.json` | Written whenever the pull succeeds, even with zero new pitches. This is what the nav's "Refreshed ..." label shows. |
-| 9 | If new pitches arrived: clear caches | - | memory | Now clears only entries involving the current season (or no season); finished seasons' entries are kept. |
-| 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `/data/parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). |
+| 9 | Clear caches (every full run, also after a failed pull) | - | memory | Clears only entries involving the current season (or no season); finished seasons' entries are kept. |
+| 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `/data/parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). A failure is emailed. |
 | 11 | Warm-up | - | memory | See section 4. |
 
 A failed step (including a source that could not be read) logs, is emailed, and the pull continues where it can; a failure before step 8
 leaves the "Refreshed" time unchanged.
+
+The night after Opening Day, step 1 stores the first pitches of the new season and the later steps switch to it,
+so the season opens with its team stats, season stats and prospects already there.
 
 ## 4. Warm-up (`api/warmup.py`) - current season only
 

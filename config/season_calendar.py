@@ -87,7 +87,7 @@ def phase(today=None):
     cal = calendar(today.year)
     if cal["opening_day"] <= today <= cal["regular_end"]:
         return REGULAR_SEASON
-    if cal["post_start"] <= today <= cal["post_end"]:
+    if cal["regular_end"] < today <= cal["post_end"]:  # any days off before the first round belong to it
         return POSTSEASON
     if cal["spring_start"] <= today < cal["opening_day"]:
         return SPRING
@@ -96,10 +96,11 @@ def phase(today=None):
 
 def data_season():
     """The season pages default to: the latest one with pitches on record."""
-    return _cached("data_season", _read_data_season)
+    return _cached("data_season", latest_season_on_record)
 
 
-def _read_data_season():
+def latest_season_on_record():
+    """data_season() read from the database now, not remembered."""
     try:
         conn = _connect()
         try:

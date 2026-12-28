@@ -24,6 +24,7 @@ STATSAPI_BASE = "https://statsapi.mlb.com/api/v1"
 import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent.parent))
+from config.season_calendar import calendar  # noqa: E402
 from config.model_policy import CURRENT_SEASON as DEFAULT_SEASON  # noqa: E402  (bump CURRENT_SEASON, not this)
 
 
@@ -62,6 +63,9 @@ def run(season: int):
                 home_team_id=g["teams"]["home"]["team"]["id"], away_team_id=g["teams"]["away"]["team"]["id"],
             ))
 
+    if not rows and date.today() < calendar(season)["regular_end"]:
+        conn.close()
+        raise RuntimeError("MLB listed no remaining games before the season's last day; kept the stored schedule")
     conn.execute("DELETE FROM remaining_schedule WHERE season = ?", (season,))
     conn.executemany(
         "INSERT OR REPLACE INTO remaining_schedule (game_id, season, game_date, home_team_id, away_team_id) "

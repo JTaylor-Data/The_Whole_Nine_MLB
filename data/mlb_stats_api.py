@@ -19,6 +19,8 @@ use by callers that don't want to hit the DB just to get what was just pulled.
 import os
 import sqlite3
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import requests
 
 BASE_URL = "https://statsapi.mlb.com/api/v1"
@@ -177,12 +179,8 @@ def schedule(start_date: str, end_date: str, sport_id: int = 1,
             game_time_et = ""
             if game_datetime:
                 try:
-                    from datetime import timezone, timedelta as _td
                     dt_utc = datetime.fromisoformat(game_datetime.replace("Z", "+00:00"))
-                    # MLB season is roughly EDT (UTC-4) Mar-Nov, EST (UTC-5) otherwise
-                    mo = dt_utc.month
-                    offset_h = -4 if 3 <= mo <= 11 else -5
-                    dt_et = dt_utc.astimezone(timezone(_td(hours=offset_h)))
+                    dt_et = dt_utc.astimezone(ZoneInfo("America/Toronto"))
                     h = dt_et.hour % 12 or 12
                     ampm = "AM" if dt_et.hour < 12 else "PM"
                     game_time_et = f"{h}:{dt_et.strftime('%M')} {ampm} ET"
@@ -233,6 +231,7 @@ def schedule(start_date: str, end_date: str, sport_id: int = 1,
                    :home_probable_pitcher_id, :away_probable_pitcher_id,
                    :venue_id, :venue_name, :game_status, :pulled_at)
            ON CONFLICT(game_pk) DO UPDATE SET
+             game_date=excluded.game_date,
              home_team_name=excluded.home_team_name,
              away_team_name=excluded.away_team_name,
              home_probable_pitcher_id=excluded.home_probable_pitcher_id,

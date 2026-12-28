@@ -70,7 +70,7 @@ def _boot(monkeypatch, finished_ago, pending=None):
 
 def test_restart_inside_the_nightly_run_keeps_the_nightly_screen(monkeypatch):
     _started(60)
-    _boot(monkeypatch, 60, pending={"precompute_tunneling": False})
+    _boot(monkeypatch, 60, pending={"written_at": time.time(), "precompute_tunneling": False})
     assert rw.active()[0] == rw.NIGHTLY
 
 
