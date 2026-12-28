@@ -354,7 +354,7 @@ def pitcher_breakdown(conn, season, pitcher_id, league_raw=None, min_pitches=Non
     lm = qualified["mean_xrv"].mean()
     ls = qualified["mean_xrv"].std()
     score = float(to_plus_scale(row["mean_xrv"].iloc[0], lm, ls))
-    percentile = float((qualified["mean_xrv"] < row["mean_xrv"].iloc[0]).mean() * 100)
+    percentile = float((qualified["mean_xrv"] > row["mean_xrv"].iloc[0]).mean() * 100)
 
     meta = _meta()
     return dict(
