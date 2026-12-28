@@ -40,9 +40,6 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 MODELS_DIR = ROOT / "models"
 DIAG_V3 = ROOT / "diagnostics" / "location_v3"
 
-MIN_PITCHES_QUALIFY = 300   # v3 qualification threshold
-
-
 @ttl_cache()
 def _raw_predictions_table(conn, season):
     """League-wide raw predictions for one season — cached because scoring
@@ -57,8 +54,7 @@ def _pitcher_breakdown_cached(conn, season, pitcher_id):
     league = _raw_predictions_table(conn, season)
     if league.empty:
         return None
-    return pitcher_breakdown(conn, season, pitcher_id, league,
-                             min_pitches=MIN_PITCHES_QUALIFY)
+    return pitcher_breakdown(conn, season, pitcher_id, league)
 
 
 @router.get("/meta")
@@ -94,7 +90,7 @@ def get_report(season: int, conn=Depends(get_conn)):
         if validation_path.exists() else {}
     )
 
-    lb = location_leaderboard(conn, season, min_pitches=MIN_PITCHES_QUALIFY)
+    lb = location_leaderboard(conn, season)
 
     return {
         "season": season,
@@ -110,8 +106,7 @@ def get_report(season: int, conn=Depends(get_conn)):
 def get_leaderboard(season: int, n: int = 10, conn=Depends(get_conn)):
     """Season leaderboard — top/bottom by Location+ score.
     Qualification: 300 pitches (111 for 2020)."""
-    min_p = 111 if season == 2020 else MIN_PITCHES_QUALIFY
-    return location_leaderboard(conn, season, min_pitches=min_p, top_n=n)
+    return location_leaderboard(conn, season, top_n=n)
 
 
 @router.get("/pitcher/{pitcher_id}")
@@ -122,7 +117,7 @@ def get_pitcher_breakdown(pitcher_id: int, season: int, conn=Depends(get_conn)):
         raise HTTPException(
             404,
             f"No Location+ data for pitcher {pitcher_id} in {season} "
-            f"(needs {MIN_PITCHES_QUALIFY}+ pitches that season; "
+            "(needs 300+ pitches that season; "
             "2020 minimum is 111)",
         )
     return breakdown

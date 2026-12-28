@@ -1235,7 +1235,7 @@ def get_pitcher_outing(
         """SELECT CASE pitch_type WHEN 'KC' THEN 'CU' ELSE pitch_type END AS type, COUNT(*) as n_pitches,
                   AVG(release_speed) as avg_velo, AVG(pfx_x) as avg_hb,
                   AVG(pfx_z) as avg_ivb, AVG(release_spin_rate) as avg_spin
-           FROM pitches WHERE pitcher_id = ? AND season = ?
+           FROM pitches WHERE pitcher_id = ? AND season = ? AND pitch_type IS NOT NULL
              AND description NOT IN ('automatic_ball', 'automatic_strike') GROUP BY type""",
         conn, params=(player_id, season),
     )

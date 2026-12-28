@@ -233,7 +233,8 @@ def pitcher_pitch_table(conn, season, pitcher_id, stand_filter=None, stuff_plus_
     # - pitcher_counting_stats also calls _load() and real counting stats
     # (K/BB/HR/IP) must still include every real pitch, eephus included (an
     # eephus strikeout is still a real strikeout).
-    df = df[~df["pitch_type"].isin(MODEL_EXCLUDED)]
+    # Pitches MLB never labelled are left out too, so the shares add up to 100.
+    df = df[df["pitch_type"].notna() & ~df["pitch_type"].isin(MODEL_EXCLUDED)]
     if df.empty:
         return pd.DataFrame()
     df = _add_flags(df)
@@ -369,6 +370,7 @@ def pitch_usage_by_stand(conn, season, pitcher_id):
     is the whole point of this widget. Ordered by overall usage, matching
     the pitch table's own row order."""
     df = _load(conn, season, "pitcher_id", pitcher_id)
+    df = df[df["pitch_type"].notna()]
     if df.empty:
         return []
 
