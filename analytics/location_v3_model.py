@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from analytics.location_features import to_plus_scale
+from analytics.player_page import add_season_teams
 from analytics.stuff_features import merge_pitch_type, exclude_junk_pitch_types
 from config.qualifiers import MODEL_EXCLUDED
 
@@ -290,9 +291,7 @@ def leaderboard(conn, season, min_pitches=None, top_n=15):
 
     ids = q["pitcher_id"].astype(int).tolist()
     names = pd.read_sql(
-        f"SELECT p.player_id AS pitcher_id, p.name, t.abbreviation AS team_abbrev "
-        f"FROM players p LEFT JOIN teams t ON p.team_id = t.team_id "
-        f"WHERE p.player_id IN ({','.join('?'*len(ids))})",
+        f"SELECT player_id AS pitcher_id, name FROM players WHERE player_id IN ({','.join('?'*len(ids))})",
         conn, params=ids,
     )
     merged = q.merge(names, on="pitcher_id", how="left")
@@ -301,7 +300,6 @@ def leaderboard(conn, season, min_pitches=None, top_n=15):
     def _rows(d):
         return [
             dict(pitcher_id=int(r.pitcher_id), name=r.name,
-                 team_abbrev=None if pd.isna(r.team_abbrev) else r.team_abbrev,
                  total_pitches=int(r.n_pitches),
                  score=round(float(r.score), 1),
                  season_flag=season_flag)
@@ -309,7 +307,9 @@ def leaderboard(conn, season, min_pitches=None, top_n=15):
         ]
     top = merged.sort_values("score", ascending=False).head(top_n)
     bottom = merged.sort_values("score", ascending=True).head(top_n)
-    return {"n_qualified": int(len(q)), "top": _rows(top), "bottom": _rows(bottom),
+    top, bottom = _rows(top), _rows(bottom)
+    add_season_teams(conn, season, top + bottom)
+    return {"n_qualified": int(len(q)), "top": top, "bottom": bottom,
             "model_version": LOCATION_ACTIVE_VERSION,
             "season": season, "min_pitches": int(min_pitches)}
 

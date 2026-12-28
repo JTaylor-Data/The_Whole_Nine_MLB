@@ -727,6 +727,22 @@ def team_in_game(conn, game_id, role, inning_topbot):
     return (home, away, True) if is_home else (away, home, False)
 
 
+def add_season_teams(conn, season, rows):
+    """Set team_abbrev on leaderboard rows to the team each pitcher last pitched for that season (not the
+    team he is on now). Changes the rows in place."""
+    ids = {r["pitcher_id"] for r in rows}
+    found = {pid: abbr for pid, abbr, _ in conn.execute(f"""
+        SELECT x.pitcher_id, t.abbreviation, MAX(x.game_date)
+        FROM (SELECT p.pitcher_id, g.game_date,
+                     CASE p.inning_topbot WHEN 'Top' THEN g.home_team ELSE g.away_team END AS team
+              FROM pitches p JOIN games g ON g.game_id = p.game_id
+              WHERE p.season = ? AND p.pitcher_id IN ({",".join("?" * len(ids))})) x
+        JOIN teams t ON t.team_id = CAST(x.team AS INTEGER)
+        GROUP BY x.pitcher_id""", (season, *ids))}
+    for r in rows:
+        r["team_abbrev"] = found.get(r["pitcher_id"])
+
+
 def _game_opponent(conn, game_id, role, inning_topbot):
     sides = team_in_game(conn, game_id, role, inning_topbot)
     if sides is None:
