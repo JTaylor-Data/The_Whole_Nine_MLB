@@ -70,7 +70,7 @@ function renderPitcherDetail(detail, name, season) {
   const mount = document.getElementById("lc-pitcher-mount");
   if (!mount) return;
   const pct = detail.percentile !== undefined
-    ? ` — ${detail.percentile.toFixed(0)}th percentile` : "";
+    ? ` — ${ordinal(Math.round(detail.percentile))} percentile` : "";
   const flag = detail.season_flag ? ` <span class="lc-note">(${detail.season_flag})</span>` : "";
   mount.innerHTML = `
     <div class="lc-arsenal-head">
@@ -80,7 +80,9 @@ function renderPitcherDetail(detail, name, season) {
   `;
 }
 
+let detailRequestId = 0; // a late answer for an earlier choice is dropped
 async function loadPitcherDetail(playerId, name, season) {
+  const requestId = ++detailRequestId;
   const status = document.getElementById("lc-status");
   const loadingBar = document.getElementById("lc-loading");
   const mount = document.getElementById("lc-pitcher-mount");
@@ -89,11 +91,13 @@ async function loadPitcherDetail(playerId, name, season) {
   if (mount) mount.innerHTML = "";
   try {
     const detail = await getJSON(`/api/location/pitcher/${playerId}?season=${season}`);
+    if (requestId !== detailRequestId) return;
     renderPitcherDetail(detail, name, season);
   } catch (err) {
+    if (requestId !== detailRequestId) return;
     if (status) status.textContent = "No Location+ data for this pitcher/season (needs 300+ pitches; 111 for 2020).";
   } finally {
-    if (loadingBar) loadingBar.classList.remove("active");
+    if (loadingBar && requestId === detailRequestId) loadingBar.classList.remove("active");
   }
 }
 
@@ -118,7 +122,7 @@ async function init() {
 
   // ---- Leaderboard (own season selector, independent of pitcher lookup)
   function onLbRowClick(pitcherId, name) {
-    selectedPlayer = { player_id: pitcherId, name };
+    selectedPlayer = search.find((p) => p.player_id === pitcherId) || { player_id: pitcherId, name };
     search.setValue(selectedPlayer);
     seasonSelect.set(Number(lbSeasonSelect.value));
     loadPitcherDetail(pitcherId, name, Number(lbSeasonSelect.value));
@@ -134,8 +138,10 @@ async function init() {
   const urlPitcherId = params.get("pitcher_id");
   const remembered = PlayerContext.getCurrent();
   if (urlPitcherId) {
-    selectedPlayer = { player_id: Number(urlPitcherId), name: "" };
-    loadPitcherDetail(selectedPlayer.player_id, "", Number(params.get("season")) || defaultSeason);
+    selectedPlayer = search.find((p) => p.player_id === Number(urlPitcherId)) || { player_id: Number(urlPitcherId), name: "" };
+    if (selectedPlayer.name) search.setValue(selectedPlayer);
+    if (Number(params.get("season"))) seasonSelect.set(Number(params.get("season")));
+    loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, seasonSelect.value);
   } else if (remembered && remembered.role === "pitcher") {
     selectedPlayer = remembered;
     search.setValue(remembered);
