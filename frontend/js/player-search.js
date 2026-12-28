@@ -116,7 +116,9 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
       updateActive();
     } else if (e.key === "Enter") {
       e.preventDefault();
+      // Nothing highlighted: a typed query takes its first match; an empty box (recent searches) does nothing.
       if (activeIndex >= 0) userSelect(matches[activeIndex]);
+      else if (inputEl.value.trim()) userSelect(matches[0]);
     } else if (e.key === "Escape") {
       dropdownEl.style.display = "none";
     }
