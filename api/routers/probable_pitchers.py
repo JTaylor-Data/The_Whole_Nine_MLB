@@ -177,7 +177,7 @@ def _fetch_schedule(day):
 
 @router.get("/probable-pitchers")
 def get_probable_pitchers(
-    date: str = Query(None, description="YYYY-MM-DD, defaults to today"),
+    date: str = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="YYYY-MM-DD, defaults to today"),
     season: int = Query(CURRENT_SEASON, ge=2015, le=2030),
     conn=Depends(get_conn),
 ):
