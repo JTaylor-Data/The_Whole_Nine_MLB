@@ -4,8 +4,8 @@ reportedly still didn't work reliably for the user, and was slow on top of
 that). Two ways this gets triggered, both funnel through the exact same
 `_run()`:
 
-- Automatically, at server startup and every day at 6 AM (api/scheduler.py)
-  - the primary mechanism now. The user shouldn't need to click anything
+- Automatically, every day at 4 AM (api/scheduler.py; a start of the app
+  makes up a missed night) - the primary mechanism now. The user shouldn't need to click anything
   for the site to stay current.
 - The nav's "Refresh data" button (POST /api/admin/pull-data) - a manual
   "check right now" for when someone doesn't want to wait for the schedule.
@@ -82,15 +82,13 @@ PLAYERS_GAMES_RECENT_WINDOW_DAYS = 3
 _status = {"state": "idle", "detail": "", "started_at": None, "finished_at": None}
 _lock = threading.Lock()
 
-# Persisted (survives a restart, unlike _status above) so a crash-loop -
-# the process gets OOM-killed mid-warmup, restarts, and would otherwise
-# immediately re-trigger the exact same pull+clear+rebuild every time -
-# can be detected and the startup pull skipped. Lives next to the DB (same
+# Persisted (survives a restart, unlike _status above) so a start of the app
+# knows the night's pull is done and does not repeat it (see scheduler.start).
+# Lives next to the DB (same
 # persistent volume), not in the DB itself, so it doesn't need a
 # schema migration or risk corrupting real data.
 ROOT = Path(__file__).resolve().parent.parent
 _PULL_STATE_FILE = Path(DB_PATH).resolve().parent / "pull_state.json"
-RESTART_PULL_SKIP_WINDOW_SECONDS = 2 * 3600  # 2 hours
 
 # The scheduled 4 AM run does not rebuild the caches in the process that has served traffic all day:
 # freed memory stays with that process (see warmup._trim_memory), so the rebuild stacked on top of it

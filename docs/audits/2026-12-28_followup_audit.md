@@ -167,13 +167,15 @@ overnight, so raising that limit to 20 hours would make nearly every deploy a 4-
 
 1. **Merge and deploy** this branch, with the one-time load on the live server (24 requests to MLB, about 40 seconds,
    then a restart so the pages pick it up).
-2. **Attack Direction** on batter pages is not Savant's number. It shows where a batter's hits landed. The real one is in
+2. **Attack Direction** (done: the page now uses Savant's, and shows it from 2023 on, like the other three gauges) on batter
+   pages was not Savant's number. It showed where a batter's hits landed. The real one is in
    the database from 2023.
    - 914 of 1,006 batter seasons differ by more than a degree. In 2025, Juan Soto shows -7.4 (pull); Savant's method
      gives +3.8.
    - Switching would change the label ("Pull-Side Pop", "Spray Hitter", "Gets It Deep") for about 4 in 10 batters.
      The other way out is to keep the number and rename the gauge.
-3. **The 20-hour limit** for deploys (section 5).
+3. **The 20-hour limit** for deploys (section 5). Done differently: a start of the app pulls only when the last 4 AM run
+   is missing.
 
 Smaller things I left alone:
 - First-pitch strike % is not exactly Savant's: the largest gap is 2 points in 2016 and 1.2 since 2017. We leave

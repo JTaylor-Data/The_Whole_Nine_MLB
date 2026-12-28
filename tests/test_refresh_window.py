@@ -1,6 +1,7 @@
 """The "back by ..." screens (api/refresh_window.py): they open, close and can never stick."""
 import json
 import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -58,6 +59,7 @@ def _boot(monkeypatch, finished_ago, pending=None):
     """Runs scheduler.start(); returns what it would call once the warm-up is done."""
     done = []
     monkeypatch.delenv("SKIP_WARMUP", raising=False)
+    monkeypatch.setattr(scheduler, "_last_daily_run", lambda: datetime.now(timezone.utc) - timedelta(hours=12))
     monkeypatch.setattr(pull, "last_pull_finished_at", lambda: time.time() - finished_ago)
     monkeypatch.setattr(pull, "rebuild_pending", lambda: pending)
     monkeypatch.setattr(pull, "start_pull", lambda **kw: True)
@@ -74,7 +76,7 @@ def test_restart_inside_the_nightly_run_keeps_the_nightly_screen(monkeypatch):
     assert rw.active()[0] == rw.NIGHTLY
 
 
-@pytest.mark.parametrize("finished_ago, kind", [(60, rw.RESTART), (3 * 3600, rw.RESTART_PULL)])
+@pytest.mark.parametrize("finished_ago, kind", [(60, rw.RESTART), (25 * 3600, rw.RESTART_PULL)])
 def test_deploy_shows_the_maintenance_screen(monkeypatch, finished_ago, kind):
     done = _boot(monkeypatch, finished_ago)
     assert rw.active()[0] == kind

@@ -107,8 +107,11 @@ def test_boot_and_manual_pulls_never_restart(state, monkeypatch):
     assert pull.rebuild_pending() is None
 
 
-def _boot(monkeypatch):
+def _boot(monkeypatch, now=None):
+    """Starts the scheduler (at `now`, Toronto time) and returns what it set off."""
     started = []
+    if now is not None:
+        monkeypatch.setattr(scheduler, "datetime", type("Clock", (datetime.datetime,), {"now": classmethod(lambda cls, tz: now)}))
     monkeypatch.delenv("SKIP_WARMUP", raising=False)
     monkeypatch.setattr(scheduler.threading, "Thread", lambda *a, **kw: type("T", (), {"start": lambda self: None})())
     monkeypatch.setattr(pull, "start_pull", lambda **kw: started.append(("pull", kw)))
@@ -132,10 +135,32 @@ def test_boot_after_a_crash_just_warms(state, monkeypatch):
     assert [s[0] for s in _boot(monkeypatch)] == ["warm"]
 
 
+def _toronto(day, hour, minute=0):
+    return datetime.datetime(2027, 6, day, hour, minute, tzinfo=scheduler.SCHEDULE_TZ)
+
+
+@pytest.mark.parametrize("finished, booted, expected", [
+    (_toronto(7, 4, 10), _toronto(7, 21), "warm"),       # a deploy the same evening
+    (_toronto(7, 4, 10), _toronto(8, 3, 55), "warm"),    # just before the next run, which pulls by itself
+    (_toronto(7, 4, 10), _toronto(8, 4, 2), "pull"),     # down at 4 AM: made up
+    (_toronto(6, 4, 10), _toronto(7, 12), "pull"),       # last night's pull failed
+    (_toronto(7, 13), _toronto(7, 21), "warm"),          # "Refresh data" was clicked in between
+])
+def test_a_deploy_pulls_only_when_the_4_am_run_is_missing(state, monkeypatch, finished, booted, expected):
+    pull._PULL_STATE_FILE.write_text('{"finished_at": %f}' % finished.timestamp())
+    assert [s[0] for s in _boot(monkeypatch, booted)] == [expected]
+
+
+def test_a_rebuild_that_did_not_finish_is_finished_by_the_next_deploy(state, monkeypatch):
+    pull._PULL_STATE_FILE.write_text('{"finished_at": %f}' % _toronto(7, 4, 10).timestamp())
+    pull._REBUILD_PENDING_FILE.write_text('{"written_at": %f}' % _toronto(7, 4, 10).timestamp())
+    assert [s[0] for s in _boot(monkeypatch, _toronto(7, 21))] == ["rebuild"]
+
+
 def test_stale_note_is_dropped_and_boot_pulls(state, monkeypatch):
-    pull._PULL_STATE_FILE.write_text('{"finished_at": %f}' % (time.time() - 3 * 3600))
-    pull._REBUILD_PENDING_FILE.write_text('{"written_at": %f}' % (time.time() - 3 * 3600))
-    started = _boot(monkeypatch)
+    pull._PULL_STATE_FILE.write_text('{"finished_at": %f}' % _toronto(6, 4, 10).timestamp())
+    pull._REBUILD_PENDING_FILE.write_text('{"written_at": %f}' % _toronto(6, 4, 10).timestamp())
+    started = _boot(monkeypatch, _toronto(7, 21))
     assert [s[0] for s in started] == ["pull"]
     assert pull.rebuild_pending() is None
 

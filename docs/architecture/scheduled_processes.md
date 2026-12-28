@@ -10,7 +10,7 @@ one 1 GB shared-CPU machine, volume `/data`).
 ```
  MLB sources (pybaseball/Statcast, MLB Stats API, MLB.com RSS)
         |
-        v   daily 04:00 Toronto, and at boot if the last pull is >2h old
+        v   daily 04:00 Toronto (a boot pulls only if the last 04:00 run is missing)
    api/pull.py  ->  SQLite DB on the /data volume (mlb_data.db, ~4.4 GB)
         |                      + pull_state.json (when the last pull finished)
         v   only if new pitches arrived
@@ -41,7 +41,7 @@ Percentile pools built at runtime still land on the container disk and are rebui
 
 | When | What | Where it's defined |
 |---|---|---|
-| Every server start | Full data pull + warm-up, **unless** a pull finished <2h ago (then warm-up only) | `api/scheduler.py` `start()` |
+| Every server start (deploy, crash) | Warm-up only. A full data pull first **only if** none has finished since the last 04:00, so a missed or failed night is made up | `api/scheduler.py` `start()` |
 | Daily 04:00 America/Toronto | Full data pull + warm-up | `api/scheduler.py` `_daily_loop` |
 | Mondays, inside the scheduled pull (also any day the stored rankings are over 7 days old, so a missed Monday is made up) | Prospect rankings + scouting refresh (uses the server's date, which is Eastern: `TZ` in the `Dockerfile`) | `api/pull.py` `_run` |
 | Sundays, inside the scheduled 04:00 run, after the restart and before the warm-up (the site is closed) | Model rescore for the current season (Stuff+, Location+, Deception+), a problem is emailed; **only in the regular season**, plus once the night after its last day. A missed Sunday (failed pull, deploy) is made up the next night | `api/pull.py` `rescore_due`, `_rescore` |
@@ -97,7 +97,7 @@ and cached.
 | `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions + normalization params | skips live LightGBM scoring at boot |
 | `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | Deception+: `rescore_models.py --model deception`; its weekly rescore writes `deception_plus_v2b_<season>.parquet`, which replaces that season. Location+: model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
 
-Every current-season number in the database is refreshed by the daily pull (4 AM, and at startup).
+Every current-season number in the database is refreshed by the daily pull (4 AM).
 `tests/test_everything_is_refreshed.py` fails if a stored table, stat column or daily script is not part of it, and
 `tools/audit_stale_numbers.py` compares the stored numbers with their official sources, any season.
 The scripts in `pulls/annual/` are one-time jobs: the past-season backfill and the team list.
