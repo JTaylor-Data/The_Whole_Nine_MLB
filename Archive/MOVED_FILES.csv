@@ -1,0 +1,5 @@
+old_path,new_path,reason,evidence
+frontend/js/splits.js,frontend/js/Archive/splits.js,No page loads it,"git grep finds no reference to splits.js; no splits.html"
+frontend/img/batter_lhh.png,frontend/img/Archive/batter_lhh.png,Superseded by batter_L.png,"only mentioned in docs/methodology/archive/file_inventory.csv"
+frontend/img/batter_rhh.png,frontend/img/Archive/batter_rhh.png,Superseded by batter_R.png,"only mentioned in docs/methodology/archive/file_inventory.csv"
+x.db,Archive/x.db,Empty 4 KB database committed by accident,"git grep finds no reference to x.db; added in 274879e"
