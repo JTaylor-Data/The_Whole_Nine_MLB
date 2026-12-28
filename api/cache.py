@@ -118,9 +118,10 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES):
             store.clear()
 
         def clear_current(current_season):
-            for key in [k for k in store if not _is_past_season_key(k, current_season)]:
+            for key in [k for k in list(store) if not _is_past_season_key(k, current_season)]:
                 store.pop(key, None)
 
+        wrapper.store = store
         wrapper.clear = clear
         wrapper.clear_current = clear_current
         _registry.append(wrapper)
@@ -162,9 +163,10 @@ def ttl_cache_all_args(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_
             store.clear()
 
         def clear_current(current_season):
-            for key in [k for k in store if not _is_past_season_key(k, current_season)]:
+            for key in [k for k in list(store) if not _is_past_season_key(k, current_season)]:
                 store.pop(key, None)
 
+        wrapper.store = store
         wrapper.clear = clear
         wrapper.clear_current = clear_current
         _registry.append(wrapper)

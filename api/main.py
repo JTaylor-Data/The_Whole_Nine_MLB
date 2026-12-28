@@ -180,9 +180,7 @@ def cache_stats(request: Request, _=Depends(_require_admin)):
     import time as _time
     stats = []
     for fn in cache._registry:
-        store = fn.__closure__[0].cell_contents if fn.__closure__ else {}
-        if not isinstance(store, dict):
-            store = {}
+        store = dict(fn.store)
         now = _time.monotonic()
         live = sum(1 for _, exp in store.values() if now < exp)
         stats.append({
