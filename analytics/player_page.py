@@ -735,9 +735,9 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
     module docstring), most recent first.
 
     Starters: STARTS only, not every relief appearance - a pitcher started a
-    game if their own earliest at_bat_number in it is 1 (the literal first
-    plate appearance of the game), true for every real start and false for
-    a reliever's own outing that same game.
+    game if he was the first pitcher his own side used in it (the same rule as
+    classify_pitcher_roles). The visiting starter's first at-bat is in the
+    bottom of the 1st, so "threw at-bat 1" would only find home starts.
     Relievers: every appearance, no start filter - a reliever's "last 5
     outings" naturally means his last 5 times pitching, not his last 5
     starts (he may have none).
@@ -754,10 +754,13 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
         is_starter = player_id in roles.index and roles.loc[player_id, "role"] == "SP"
         if is_starter:
             rows = conn.execute("""
-                SELECT game_id, game_date, MIN(at_bat_number) AS first_ab
-                FROM pitches WHERE season = ? AND pitcher_id = ?
-                GROUP BY game_id HAVING first_ab = 1
-                ORDER BY game_date DESC LIMIT ?
+                SELECT p.game_id, p.game_date
+                FROM pitches p WHERE p.season = ? AND p.pitcher_id = ?
+                GROUP BY p.game_id
+                HAVING MIN(p.at_bat_number) = (
+                    SELECT MIN(q.at_bat_number) FROM pitches q
+                    WHERE q.game_id = p.game_id AND q.inning_topbot = p.inning_topbot)
+                ORDER BY p.game_date DESC LIMIT ?
             """, (season, player_id, n)).fetchall()
         else:
             rows = conn.execute("""
