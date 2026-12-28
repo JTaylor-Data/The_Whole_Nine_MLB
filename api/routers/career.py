@@ -27,7 +27,6 @@ from api.cache import ttl_cache
 from api.db import get_conn
 from config.model_policy import CURRENT_SEASON
 from analytics.stuff_model import compute_stuff_plus_if_cached, overall_stuff_plus
-from analytics.tunneling_v2_model import raw_predictions_if_cached as _tun_raw_if_cached
 from analytics.location_v3_model import raw_predictions_if_cached as _loc_raw_if_cached
 from analytics.location_features import to_plus_scale
 from analytics.score_parquet_cache import score_path
@@ -125,16 +124,16 @@ def _player_awards(conn, player_id):
 
 def _pitcher_scores_from_db(conn, pitcher_id):
     """Read all pre-computed model scores for a pitcher from pitcher_model_scores.
-    Returns {season: {stuff_plus, tunneling_plus, location_plus}} — instant, no LightGBM.
+    Returns {season: {stuff_plus, location_plus}} — instant, no LightGBM.
 
     NOTE: This table may be populated from an older model version. Prefer
     _pitcher_scores_from_parquets() which reads from the active score parquets."""
     try:
         rows = conn.execute("""
-            SELECT season, stuff_plus, tunneling_plus, location_plus
+            SELECT season, stuff_plus, location_plus
             FROM pitcher_model_scores WHERE pitcher_id = ?
         """, (pitcher_id,)).fetchall()
-        return {int(r[0]): {"stuff_plus": r[1], "tunneling_plus": r[2], "location_plus": r[3]}
+        return {int(r[0]): {"stuff_plus": r[1], "location_plus": r[2]}
                 for r in rows}
     except Exception:
         return {}
@@ -152,11 +151,11 @@ def _pitcher_scores_from_parquets(pitcher_id, season):
 
 def _pitcher_scores_from_parquets_live(pitcher_id, season):
     """Read Stuff+ and Location+ for a past season directly from the active score parquets.
-    Returns {stuff_plus, tunneling_plus, location_plus} or None if parquets not available.
+    Returns {stuff_plus, location_plus} or None if parquets not available.
 
     This is preferred over _pitcher_scores_from_db for past seasons because the DB table
     (pitcher_model_scores) may have been populated by an older model version, while the
-    parquets in parquets/ always reflect the active model versions (v4, v3, v3)."""
+    parquets in parquets/ always reflect the active model versions (v4, v3)."""
     result = {}
 
     # Stuff+ v4
@@ -185,19 +184,6 @@ def _pitcher_scores_from_parquets_live(pitcher_id, season):
     except Exception:
         pass
 
-    # Tunneling+ v3 parquet
-    try:
-        tun_path = score_path(f"tunneling_plus_v3_{season}.parquet")
-        if tun_path.exists():
-            raw = pd.read_parquet(tun_path)
-            sub = raw[raw["pitcher_id"] == pitcher_id]["xrv"]
-            if len(sub) > 0:
-                m, s = raw["xrv"].mean(), raw["xrv"].std()
-                if s > 0:
-                    result["tunneling_plus"] = round(float(to_plus_scale(sub.mean(), m, s)), 1)
-    except Exception:
-        pass
-
     # Location+ v3 parquet
     try:
         loc_path = score_path(f"location_plus_v3_{season}.parquet")
@@ -218,7 +204,6 @@ def _pitcher_scores_from_parquets_live(pitcher_id, season):
     if not result:
         return None
     result.setdefault("stuff_plus", None)
-    result.setdefault("tunneling_plus", None)
     result.setdefault("location_plus", None)
     return result
 
@@ -227,7 +212,7 @@ def _compute_season_pitcher_scores(season):
     """{pitcher_id: scores} for every pitcher in a season's score parquets, with
     the same formulas as _pitcher_scores_from_parquets_live but one pass per
     parquet instead of one pass per pitcher."""
-    stuff, tun, loc = {}, {}, {}
+    stuff, loc = {}, {}
 
     try:
         from analytics.stuff_model import STUFF_ACTIVE_VERSION, _shrinkage_params, _shrunk_group_means
@@ -245,20 +230,6 @@ def _compute_season_pitcher_scores(season):
                             to_plus_scale(pg["shrunk_mean"], norm_mean, norm_std),
                             weights=pg["n_pitches"],
                         )), 1)
-                    except Exception:
-                        pass
-    except Exception:
-        pass
-
-    try:
-        tun_path = score_path(f"tunneling_plus_v3_{season}.parquet")
-        if tun_path.exists():
-            raw = pd.read_parquet(tun_path)
-            m, s = raw["xrv"].mean(), raw["xrv"].std()
-            if s > 0:
-                for pid, sub in raw.groupby("pitcher_id")["xrv"]:
-                    try:
-                        tun[int(pid)] = round(float(to_plus_scale(sub.mean(), m, s)), 1)
                     except Exception:
                         pass
     except Exception:
@@ -284,16 +255,13 @@ def _compute_season_pitcher_scores(season):
         pass
 
     out = {}
-    for pid in set(stuff) | set(tun) | set(loc):
+    for pid in set(stuff) | set(loc):
         res = {}
         if pid in stuff:
             res["stuff_plus"] = stuff[pid]
-        if pid in tun:
-            res["tunneling_plus"] = tun[pid]
         if pid in loc:
             res["location_plus"] = loc[pid]
         res.setdefault("stuff_plus", None)
-        res.setdefault("tunneling_plus", None)
         res.setdefault("location_plus", None)
         out[pid] = res
     return out
@@ -310,19 +278,6 @@ def _pitcher_scores_live(pitcher_id, season):
     except Exception:
         pass
 
-    tunneling_plus = None
-    try:
-        raw = _tun_raw_if_cached(season)
-        if raw is not None and not raw.empty:
-            # tunneling_v2_model uses "xrv" column; plus-scale: 100 - 10*(v-mu)/sigma
-            pp = raw[raw["pitcher_id"] == pitcher_id]["xrv"]
-            if len(pp) > 0:
-                m, s = raw["xrv"].mean(), raw["xrv"].std()
-                if s > 0:
-                    tunneling_plus = _cf(to_plus_scale(pp.mean(), m, s), 1)
-    except Exception:
-        pass
-
     location_plus = None
     try:
         raw = _loc_raw_if_cached(season)
@@ -336,7 +291,7 @@ def _pitcher_scores_live(pitcher_id, season):
     except Exception:
         pass
 
-    return {"stuff_plus": stuff_plus, "tunneling_plus": tunneling_plus, "location_plus": location_plus}
+    return {"stuff_plus": stuff_plus, "location_plus": location_plus}
 
 
 def _compute_season_pitcher_k_counts(conn, season):
@@ -421,6 +376,7 @@ def get_player_career(
 
 @ttl_cache()
 def _pitcher_career(conn, player_id):
+    from api.routers.players import _tunneling_plus_badge  # players.py imports this module
     df = pd.read_sql("""
         SELECT season, game_id, inning_topbot,
                p_throws, pitch_type, pfx_z,
@@ -474,7 +430,7 @@ def _pitcher_career(conn, player_id):
             _pitcher_scores_from_parquets(player_id, int(season))
             or _pitcher_scores_live(player_id, int(season))
             or db_scores.get(int(season))
-            or {"stuff_plus": None, "tunneling_plus": None, "location_plus": None}
+            or {"stuff_plus": None, "location_plus": None}
         )
 
         dec = _deception_bracket(player_id, str(season))  # None before 2021 and under 300 pitches
@@ -500,6 +456,7 @@ def _pitcher_career(conn, player_id):
             "whiff_pct":        _cf(whiffs / swings * 100, 1) if swings else None,
             "zone_pct":         _cf(in_z / (in_z + out_z) * 100, 1) if in_z + out_z else None,
             "war":              war,
+            "tunneling_plus":   _tunneling_plus_badge(conn, int(season), player_id),
             "deception_plus":   dec_plus,
             "primary_position": primary_pos,
             "awards":           awards_by_season.get(int(season)),

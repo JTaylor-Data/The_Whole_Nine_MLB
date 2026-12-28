@@ -11,7 +11,7 @@
 | Stuff+ | v4 | ACTIVE | None (EB shrinkage) |
 | Location+ | v3 | ACTIVE | 300 |
 | Deception+ | v2b | ACTIVE | None (EB shrinkage, K=300) |
-| Tunneling+ | v3 | OUT OF SCOPE | 100 |
+| Tunneling+ | pair composite | live | 100 per pitch type |
 
 Active version controlled by `config/model_policy.py`.
 
@@ -76,11 +76,11 @@ Active version controlled by `config/model_policy.py`.
 
 ---
 
-## Tunneling+ (OUT OF SCOPE)
+## Tunneling+
 
-**Status:** v3 model exists in `analytics/tunneling_v3_model.py` but is excluded from the dashboard pending validation. v2 (5-classifier) is the last fully validated version but its training artifact (`pitcher_season_commit_point.csv`) lives in `Archive/`. Do not wire Tunneling+ into any new routes without explicit sign-off.
+**Status:** live. A hand-built score of each pair of a pitcher's pitch types (`analytics/tunneling_pair_composite.py`), averaged over his pairs. It needs two pitch types thrown 100+ times each. Every page shows this number (`_tunneling_plus_season` in `api/routers/players.py`). The older five-classifier model was deleted on 2026-12-28. See `10_tunneling_pair_composite.md`.
 
-The `tunneling_plus` column in `pitcher_model_scores` will be NULL for all seasons until this is resolved.
+The `tunneling_plus` column in `pitcher_model_scores` holds old scores or NULL; no page reads it.
 
 ---
 
@@ -111,7 +111,7 @@ See `config/model_policy.py` for:
 ## Known Outstanding Issues
 
 1. **Stuff+ next-season xFIP** — missed threshold (−0.225 vs −0.30). Provisional acceptance. Track in future retrains.
-2. **Tunneling+ null** — `pitcher_model_scores.tunneling_plus` is NULL for all seasons. Expected until Tunneling+ is brought back in scope.
+2. **Tunneling+ null** — `pitcher_model_scores.tunneling_plus` holds old scores or NULL; no page reads it.
 3. **Pitch location chart orientation** — may show RHH/LHH reversed vs Savant. Deferred (see `docs/methodology/02_open_decisions.md`).
 
 ---

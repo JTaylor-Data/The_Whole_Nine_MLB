@@ -30,7 +30,6 @@ from api.db import get_conn
 from analytics.tunneling_pair_composite import (
     composite_leaderboard, pitcher_composite_detail, season_all_pairs,
 )
-from analytics.tunneling_v2_model import _raw_predictions as _v2_raw_predictions
 
 router = APIRouter(prefix="/api/tunneling")
 
@@ -55,17 +54,6 @@ def get_pitcher_detail(pitcher_id: int, season: int):
     if not detail:
         raise HTTPException(404, f"No tunneling detail for pitcher {pitcher_id} in {season} (may not qualify)")
     return detail
-
-
-@ttl_cache()
-def _v3_raw_predictions_table(conn, season):
-    """NOT used by this page's own endpoints below (those use the pair
-    composite). Kept only because api/warmup.py and other pages still badge
-    off the older, separate five-classifier model (analytics/
-    tunneling_v2_model.py) elsewhere on the site (probable pitchers, career,
-    team pages) - this just keeps that model's cache warm. Do not wire new
-    callers to this; see module docstring."""
-    return _v2_raw_predictions(conn, season)
 
 
 @ttl_cache()
@@ -94,7 +82,9 @@ def _v3_leaderboard(conn, season):
 
 
 def compute_v3_leaderboard(conn, season):
-    return composite_leaderboard(conn, season, all_pairs_df=_cached_season_pairs(conn, season))
+    from api.routers.players import _tunneling_totals_season
+    return composite_leaderboard(conn, season, all_pairs_df=_cached_season_pairs(conn, season),
+                                 total_pitches=_tunneling_totals_season(conn, season))
 
 
 @router.get("/v3/report")

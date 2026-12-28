@@ -66,19 +66,18 @@ LOCATION_PLUS = {
 }
 
 TUNNELING_PLUS = {
-    # MIN_SEASON_PITCHES = 100 in analytics/tunneling_v2_model.py
+    # per pitch type: MIN_PITCHES_PER_TYPE in analytics/tunneling_pair_composite.py
     "min_pitches_scoring": 100,
     "min_pitches_leaderboard": 100,
     "available_seasons": list(range(2015, 2027)),
     "default_season": 2026,
     "reason": (
-        "Grades how similar pitches look to each other using lag-context features; "
-        "100 raw pitches (before lag-pair exclusion) required before scoring."
+        "Grades how similar each pair of a pitcher's pitch types looks at the hitter's decision point and how far "
+        "apart they finish; needs two pitch types thrown 100+ times each."
     ),
     "notes": (
-        "Threshold applied in analytics/tunneling_v2_model.py before the lag-feature "
-        "pipeline. A pitcher also needs a qualifying FF/SI/FC pitch that season to get a "
-        "commit point; without one they produce no rows. Live scorer is tunneling_v2_model.py (promoted 2026-09-21); "
+        "A pitcher also needs an FF/SI/FC pitch that season to get a commit point. The leaderboard asks for 2+ pairs "
+        "(MIN_PAIRS_LEADERBOARD). Every page reads api/routers/players.py::_tunneling_plus_season; "
         "router URLs still say /v3/."
     ),
 }

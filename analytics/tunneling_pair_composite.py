@@ -228,13 +228,13 @@ MIN_PAIRS_LEADERBOARD = 2  # a pitcher with exactly 1 qualifying pair has no
     # pair table has no such filter (a 1-pair pitcher's pairs are still real).
 
 
-def composite_leaderboard(conn, season, top_n=15, all_pairs_df=None):
+def composite_leaderboard(conn, season, top_n=15, all_pairs_df=None, total_pitches=None):
     """Top/bottom N pitchers by the pitcher-level composite score, with
     names/teams joined in - same shape (name, team_abbrev, score,
     total_pitches) every other model's leaderboard endpoint already returns,
     so the frontend leaderboard renderer is unchanged. Requires 2+ qualifying
-    pairs (see MIN_PAIRS_LEADERBOARD). all_pairs_df: see pitcher_composite_scores."""
-    g = pitcher_composite_scores(conn, season, all_pairs_df=all_pairs_df)
+    pairs (see MIN_PAIRS_LEADERBOARD). all_pairs_df, total_pitches: see pitcher_composite_scores."""
+    g = pitcher_composite_scores(conn, season, all_pairs_df=all_pairs_df, total_pitches=total_pitches)
     g = g[g["n_pairs"] >= MIN_PAIRS_LEADERBOARD]
     if g.empty:
         return {"n_qualified": 0, "top": [], "bottom": []}
@@ -289,19 +289,10 @@ def pitcher_composite_detail(conn, season, pitcher_id, all_pairs_df=None):
     if not pairs:
         return None
 
-    # Same pair_weight = sqrt(usage_a * usage_b) convention
-    # pitcher_composite_scores() uses league-wide, applied here per-pitcher.
-    if total_pitches:
-        weights = [np.sqrt((p["pct_a"] / 100) * (p["pct_b"] / 100)) for p in pairs]
-    else:
-        weights = [1.0] * len(pairs)
-    weight_sum = sum(weights) or 1.0
-    headline = sum(p["composite_score"] * w for p, w in zip(pairs, weights)) / weight_sum
-
     return {
         "pitcher_id": pitcher_id,
         "season": season,
-        "tunneling_plus": round(float(headline), 1),
+        "tunneling_plus": float(np.average(sub["composite_score"], weights=sub["pair_weight"])),
         "n_pairs": len(pairs),
         "total_pitches": total_pitches,
         "pairs": pairs,

@@ -6,7 +6,7 @@
 Active model versions:
 - Stuff+: v4 (`analytics/stuff_model.py`)
 - Location+: v3 (`analytics/location_v3_model.py`)
-- Tunneling+: v2 (`analytics/tunneling_v2_model.py`) — router URLs still say /v3/
+- Tunneling+: pair composite (`analytics/tunneling_pair_composite.py`) — router URLs still say /v3/
 - Deception+: v2b (scored by `tools/maintenance/rescore_models.py`; scores in `diagnostics/deception_v2/deception_v2b_scores.parquet`)
 
 ---
@@ -41,12 +41,10 @@ Active model versions:
 
 | Consumer | File | Function | Version |
 |----------|------|----------|---------|
-| Tunneling report | `api/routers/tunneling_report.py` | `tunneling_v2_model` | **v2** |
+| Tunneling report | `api/routers/tunneling_report.py` | `tunneling_pair_composite` | **pair composite** |
 | Tunneling 3D viewer | `api/routers/tunneling_3d.py` | `tunneling_model` (v1) | **v1** (separate; never replaced) |
-| Probable pitchers | `api/routers/probable_pitchers.py` | `tunneling_v2_model._raw_predictions` | **v2** (fixed from v3) |
-| Career page | `api/routers/career.py` | `tunneling_v2_model.raw_predictions_if_cached` | **v2** (fixed from v3) |
-
-Note: `tunneling_v3_model.py` is now unused by any live route. Can be archived.
+| Probable pitchers | `api/routers/probable_pitchers.py` | `players._tunneling_plus_badge` | **pair composite** |
+| Career page | `api/routers/career.py` | `players._tunneling_plus_badge` | **pair composite** |
 
 ### Deception+ (active: v2b, pre-computed scores)
 

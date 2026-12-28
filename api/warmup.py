@@ -9,12 +9,11 @@ demand like before.
 
 Score-cache parquets
 --------------------
-Stuff+/Tunneling+/Location+ raw-prediction parquets (written by
+Stuff+/Location+ raw-prediction parquets (written by
 scripts/rescore_models.py, refreshed weekly by the scheduler) are injected
 into each model's module-level raw-predictions cache at warmup time.  This
-means the @ttl_cache wrappers (_stuff_plus_table, _v3_raw_predictions_table,
-_location_raw_predictions_table) run their normal aggregation logic but find
-the expensive LightGBM step already done — cutting cold-start model scoring
+means the @ttl_cache wrappers (_stuff_plus_table, _location_raw_predictions_table)
+run their normal aggregation logic but find the expensive LightGBM step already done — cutting cold-start model scoring
 from ~90s to effectively zero.  If a parquet is missing (first deploy, or
 between a model-version bump and the next weekly rescore) the functions fall
 back to live scoring exactly as before.
@@ -121,23 +120,6 @@ def _inject_stuff_parquet(season: int):
         return False
 
 
-def _inject_tunneling_parquet(season: int):
-    """Load Tunneling+ raw predictions from parquet into tunneling_v2_model's cache."""
-    try:
-        import pandas as pd
-        from analytics import tunneling_v2_model
-        path = score_path(f"tunneling_plus_v3_{season}.parquet")
-        if not path.exists():
-            return False
-        df = pd.read_parquet(path)
-        tunneling_v2_model._cache[f"raw_{season}"] = (df, _time.monotonic() + _PARQUET_TTL)
-        log.info("tunneling v3 %s: loaded from parquet (%s rows)", season, f"{len(df):,}")
-        return True
-    except Exception as e:
-        log.warning("tunneling parquet %s load failed: %s", season, e)
-        return False
-
-
 def _inject_location_parquet(season: int):
     """Load Location+ raw predictions from parquet into location_v3_model's cache."""
     try:
@@ -157,11 +139,10 @@ def _inject_location_parquet(season: int):
 
 def _inject_all_parquets(seasons):
     """Pre-load parquets for the given seasons before TTL-cache warmup runs.
-    Returns (stuff_ok, tun_ok, loc_ok) booleans for each season in order, but
+    Returns (stuff_ok, loc_ok) booleans for each season in order, but
     in practice we just log and fall through — missing parquets are fine."""
     for season in seasons:
         _inject_stuff_parquet(season)
-        _inject_tunneling_parquet(season)
         _inject_location_parquet(season)
 
 
@@ -227,14 +208,14 @@ def _warm(conn, full):
     from api.routers.players import (
         _all_players, _all_pitcher_arm_angles, _approach_angle_pool, _offseason_picks, _peer_movement_table, _batter_pool, _league_avg_batter_row,
         _pitcher_league_avg_row, _pitcher_pool, _pitcher_pool_unqualified, _pitcher_roles, _stuff_plus_by_stand_table, _stuff_plus_table,
+        _tunneling_plus_season,
     )
     from api.routers.deception_report import REPORT_SEASON as DECEPTION_REPORT_SEASON, _raw_predictions_table as _deception_raw_predictions_table
-    from api.routers.tunneling_report import _v3_raw_predictions_table
     from api.routers.location_report import _raw_predictions_table as _location_raw_predictions_table
     from api.routers.similar_players import (
         _pitcher_arsenal_pool, _pitcher_hands, _similarity_pool_hitters, _similarity_pool_pitchers,
     )
-    from api.routers.probable_pitchers import _stuff_dict, _tunneling_dict, _location_dict, _deception_dict
+    from api.routers.probable_pitchers import _stuff_dict, _location_dict, _deception_dict
     from api.routers.standings import _standings
     from api.routers.stuff_model_report import _stuff_leaderboard_overall as _stuff_leaderboard
     from api.routers.team_card import _cached_rows_and_ranks, _cached_sos
@@ -312,14 +293,13 @@ def _warm(conn, full):
 
         def phase_models_and_leaderboards():
             _deception_raw_predictions_table(conn, DECEPTION_REPORT_SEASON)
-            _v3_raw_predictions_table(conn, season)
             _location_raw_predictions_table(conn, season)
             _stuff_leaderboard(conn, season)
             for n in (10, 15):
                 _stuff_leaderboard_overall(conn, season, n)
             _v3_leaderboard(conn, season)
             _stuff_dict(conn, season)
-            _tunneling_dict(conn, season)
+            _tunneling_plus_season(conn, season)
             _location_dict(conn, season)
             _deception_dict(conn)
             _trim_memory()
@@ -356,7 +336,7 @@ def _warm(conn, full):
         _step("warmup_complete")
     else:
         # Manual "Refresh data" click: model scoring caches weren't cleared
-        # (one day of new pitches doesn't meaningfully change Stuff+/Tunneling+/
+        # (one day of new pitches doesn't meaningfully change Stuff+/
         # Deception+ scores and recomputing them cold costs ~25-35s). Only
         # warm the genuinely daily-fresh data: standings, today's leaderboard,
         # and the light non-model pools that ARE cleared (player list, roles, etc).

@@ -431,22 +431,21 @@ def _deception_plus_badge(season, player_id):
 
 
 @ttl_cache()
+def _tunneling_plus_season(conn, season):
+    """{pitcher_id: Tunneling+} for the season: the pair composite (analytics/tunneling_pair_composite.py) behind
+    the pair table lower on the player page, averaged over each pitcher's pairs. A pitcher needs one pair: two
+    pitch types thrown 100+ times each. Not rounded, so every page rounds the same number."""
+    pairs = _tunneling_pair_season(conn, season)
+    if pairs is None or pairs.empty:
+        return {}
+    scores = pitcher_composite_scores(conn, season, all_pairs_df=pairs, total_pitches=_tunneling_totals_season(conn, season))
+    return {int(pid): float(v) for pid, v in zip(scores["pitcher_id"], scores["tunneling_plus"])}
+
+
 def _tunneling_plus_badge(conn, season, player_id):
-    """Tunneling+ badge - the same hand-built pair composite
-    (analytics/tunneling_pair_composite.py) that feeds the pair comparison
-    table lower on this same player page, aggregated to one pitcher-level
-    number, same try/except-wrapped pattern as _deception_plus_badge above.
-    Reuses the already-cached season pair table (_tunneling_pair_season
-    below) rather than recomputing it."""
+    """One pitcher's Tunneling+ for a season, as shown on the player page, Career and Probable Pitchers."""
     try:
-        all_pairs = _tunneling_pair_season(conn, season)
-        if all_pairs is None or all_pairs.empty:
-            return None
-        g = pitcher_composite_scores(conn, season, all_pairs_df=all_pairs, total_pitches=_tunneling_totals_season(conn, season))
-        row = g[g["pitcher_id"] == player_id]
-        if row.empty:
-            return None
-        return float(row["tunneling_plus"].iloc[0])
+        return _tunneling_plus_season(conn, season).get(player_id)
     except Exception:
         return None
 

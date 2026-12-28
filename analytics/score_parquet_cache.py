@@ -3,7 +3,7 @@ Shared helper for reading a model's pre-scored parquet file directly,
 on demand, instead of requiring api/warmup.py to have eagerly injected it
 into the model's in-process cache first.
 
-Why this exists: warmup.py used to eagerly load Stuff+/Tunneling+/
+Why this exists: warmup.py used to eagerly load Stuff+/
 Location+ raw predictions for the current season AND every prior season
 (2021-current) into memory at boot - about 230MB retained for the rest of
 the process's life, every single boot, even for seasons nobody looks at

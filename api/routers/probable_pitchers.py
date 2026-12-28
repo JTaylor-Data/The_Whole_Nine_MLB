@@ -18,10 +18,10 @@ from fastapi import APIRouter, Depends, Query
 
 from analytics.player_page import format_innings
 from analytics.stuff_model import compute_stuff_plus, overall_stuff_plus
-from analytics.tunneling_v2_model import _raw_predictions as _tun_raw
 from analytics.location_v3_model import _raw_predictions as _loc_raw
 from analytics.location_features import to_plus_scale
 from api.routers.deception_report import _raw_predictions_table as _dec_scores_table
+from api.routers.players import _tunneling_plus_badge
 
 from api.cache import ttl_cache, ttl_cache_all_args
 from api.db import DB_PATH, get_conn
@@ -46,18 +46,6 @@ def _stuff_dict(conn, season):
         if v is not None and not (isinstance(v, float) and np.isnan(v)):
             out[int(pid)] = round(float(v), 0)
     return out
-
-
-@ttl_cache()
-def _tunneling_dict(conn, season):
-    # tunneling_v2_model uses "xrv" column; plus-scale: 100 - 10*(v-mu)/sigma
-    raw = _tun_raw(conn, season)
-    if raw.empty or raw["xrv"].std() == 0:
-        return {}
-    mean, std = raw["xrv"].mean(), raw["xrv"].std()
-    g = raw.groupby("pitcher_id")["xrv"].mean().reset_index()
-    g["score"] = to_plus_scale(g["xrv"], mean, std)
-    return {int(r.pitcher_id): round(float(r.score), 1) for r in g.itertuples()}
 
 
 @ttl_cache()
@@ -95,10 +83,7 @@ def _pitcher_scores(conn, season, pitcher_id):
         stuff = _stuff_dict(conn, season).get(pitcher_id)
     except Exception:
         stuff = None
-    try:
-        tun = _tunneling_dict(conn, season).get(pitcher_id)
-    except Exception:
-        tun = None
+    tun = _tunneling_plus_badge(conn, season, pitcher_id)
     try:
         loc = _location_dict(conn, season).get(pitcher_id)
     except Exception:
