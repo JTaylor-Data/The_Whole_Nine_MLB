@@ -16,6 +16,8 @@ const rbKey = (id) => `rosterBoard:${id}`;
 const $ = (id) => document.getElementById(id);
 
 const rb = { teamId: Number(new URLSearchParams(location.search).get("team")) || 141, partnerId: null, base: null,
+  wantedTeam: null, wantedPartner: null, // the last ones asked for; an answer for an earlier one is dropped
+  sent: {}, // this team's players dropped on the side lists: {partner team id or "fa": [players]}
   orig: {}, teams: [], freeAgents: [], faPos: "All", drag: null, src: null, srcNext: null, menuPlayer: null };
 
 function rbMix(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); }
@@ -65,7 +67,8 @@ function rbCard(p) {
   el.addEventListener("dragend", () => {
     el.classList.remove("dragging"); rb.drag = null;
     document.querySelectorAll(".rb-drop").forEach((z) => z.classList.remove("rb-drop"));
-    rbAfterChange();
+    // Let go in the same place: nothing changed, so nothing is saved.
+    if (el.parentElement !== rb.src || el.nextSibling !== rb.srcNext) rbAfterChange();
   });
   rbFit.observe(el);
   return el;
@@ -117,6 +120,7 @@ function rbReadState() {
   const state = { spots: {} };
   document.querySelectorAll(".rb-spot").forEach((s) => { const c = s.querySelector(".rb-card"); if (c) state.spots[s.dataset.pos] = rbPlayer(c); });
   RB_LANES.forEach((k) => { state[k] = [...$("rb-" + k).children].map(rbPlayer); });
+  state.sent = rb.sent;
   return state;
 }
 const rbWhere = (c) => { const s = c.closest(".rb-spot"); return s ? "spot:" + s.dataset.pos : c.parentElement.id; };
@@ -138,7 +142,10 @@ function rbRender(state) {
   const extra = new Set(depth.filter((p) => !next.includes(p)).map((p) => p.player_id));
   [...$("rb-depth").children].forEach((c) => c.classList.toggle("extra", extra.has(rbPlayer(c).player_id)));
 }
+const rbSentIn = (list) => [...list.children].map(rbPlayer).filter((p) => p.from_team === rb.teamId && !p.fa);
 function rbAfterChange() {
+  if (rb.partnerId) rb.sent[rb.partnerId] = rbSentIn($("rb-partner-list"));
+  rb.sent.fa = rbSentIn($("rb-fa"));
   localStorage.setItem(rbKey(rb.teamId), JSON.stringify(rbReadState()));
   rbCounts(); rbMarkMoved(); rbFitAll();
 }
@@ -160,30 +167,40 @@ function rbCounts() {
   $("rb-nrot").textContent = $("rb-rotation").children.length;
   $("rb-npen").textContent = $("rb-bullpen").children.length;
   $("rb-nbench").textContent = $("rb-bench").children.length;
-  const names = (els) => els.map((c) => rbPlayer(c).name).join(", ") || "-";
-  $("rb-in").textContent = names([...document.querySelectorAll("#rb-main .rb-card")].filter((c) => rbInMain(c) && rbPlayer(c).from_team !== rb.teamId && !rbPlayer(c).fa));
-  $("rb-out").textContent = names([...$("rb-partner-list").children].filter((c) => rbPlayer(c).from_team === rb.teamId));
+  const names = (players) => players.map((p) => p.name).join(", ") || "-";
+  $("rb-in").textContent = names(rbOnBoard().filter((p) => p.from_team !== rb.teamId && !p.fa));
+  $("rb-out").textContent = names(Object.entries(rb.sent).flatMap(([to, players]) => (to === "fa" ? [] : players)));
 }
 
+const rbOnBoard = () => [...document.querySelectorAll("#rb-main .rb-card")].filter(rbInMain).map(rbPlayer);
+
 // ---- rail ----
+const rbFold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); // "Perez" finds "Pérez"
 function rbRenderFreeAgents() {
-  const q = $("rb-search").value.trim().toLowerCase();
-  const onBoard = new Set([...document.querySelectorAll("#rb-main .rb-card")].filter(rbInMain).map((c) => rbPlayer(c).player_id));
+  const q = rbFold($("rb-search").value.trim());
+  const onBoard = new Set(rbOnBoard().map((p) => p.player_id));
   const pos = rb.faPos;
   const match = (p) => pos === "All" || (pos === "OF" ? ["LF", "CF", "RF", "OF"].includes(p.position) : p.position === pos);
   const list = $("rb-fa"); list.innerHTML = "";
-  rb.freeAgents.filter((p) => !onBoard.has(p.player_id) && match(p) && (!q || p.name.toLowerCase().includes(q)))
+  (rb.sent.fa || []).forEach((p) => list.appendChild(rbCard(p)));
+  rb.freeAgents.filter((p) => !onBoard.has(p.player_id) && match(p) && (!q || rbFold(p.name).includes(q)))
     .slice(0, 80).forEach((p) => list.appendChild(rbCard({ ...p, from_team: p.ex_team_id, fa: true })));
   rbFitAll();
 }
 async function rbLoadPartner(id) {
+  rb.wantedPartner = id;
+  const b = await getJSON(`/api/roster-board/teams/${id}`);
+  if (rb.wantedPartner !== id) return;
   rb.partnerId = id;
   document.querySelectorAll("#rb-partners img").forEach((i) => i.classList.toggle("on", Number(i.dataset.id) === id));
-  const b = await getJSON(`/api/roster-board/teams/${id}`);
   $("rb-plogo").src = rbLogo(id); $("rb-pname").textContent = b.name || "";
   const list = $("rb-partner-list"); list.innerHTML = "";
-  [...b.lineup, ...b.rotation, ...b.bullpen, ...b.bench, ...b.depth].forEach((p) => list.appendChild(rbCard({ ...p, from_team: id })));
-  rbCounts(); rbFitAll();
+  // The partner's players without the ones already traded for, plus the ones sent there.
+  const got = new Set(rbOnBoard().map((p) => p.player_id));
+  (rb.sent[id] || []).forEach((p) => list.appendChild(rbCard(p)));
+  [...b.lineup, ...b.rotation, ...b.bullpen, ...b.bench, ...b.depth].filter((p) => !got.has(p.player_id))
+    .forEach((p) => list.appendChild(rbCard({ ...p, from_team: id })));
+  rbCounts(); rbMarkMoved(); rbFitAll();
 }
 
 // Official moves for the team on the board, newest first. Loaded only while its tab is open.
@@ -222,11 +239,15 @@ function rbShowDivision(div) {
 
 // ---- team ----
 async function rbLoadTeam(id) {
-  rb.teamId = id;
+  rb.wantedTeam = id;
+  setPageLoading(true);
+  let base;
+  try { base = await getJSON(`/api/roster-board/teams/${id}`); } finally { setPageLoading(false); }
+  // Only now does the board change teams: until then the old one is still on screen and can be edited.
+  if (rb.wantedTeam !== id) return;
+  rb.teamId = id; rb.base = base; rb.sent = {};
   history.replaceState(null, "", `?team=${id}`);
   if (rb.teams.length) rbShowDivision(rbDivisionOf(id));
-  setPageLoading(true);
-  try { rb.base = await getJSON(`/api/roster-board/teams/${id}`); } finally { setPageLoading(false); }
   $("rb-name").textContent = rb.base.name || "";
   $("rb-crest").src = rbLogo(id); $("rb-wm").src = rbLogo(id);
   $("rb-field").style.setProperty("--team", RB_COLORS[id] || "#6b4423");
@@ -235,9 +256,16 @@ async function rbLoadTeam(id) {
   rb.orig = {};
   document.querySelectorAll("#rb-main .rb-card").forEach((c) => { rb.orig[rbPlayer(c).player_id] = rbWhere(c); });
   const saved = localStorage.getItem(rbKey(id));
-  if (saved) rbRender(JSON.parse(saved));
+  if (saved) {
+    const state = JSON.parse(saved);
+    rb.sent = state.sent || {};
+    rbRender(state);
+  }
   rbCounts(); rbMarkMoved(); rbRenderFreeAgents(); rbFitAll(); rbLoadMoves();
-  if (!rb.partnerId || rb.partnerId === id) rbLoadPartner(rb.teams.map((t) => t.team_id).find((t) => t !== id) || 147);
+  // A saved trade opens with the team it was made with.
+  const tradedWith = Object.keys(rb.sent).find((to) => to !== "fa" && rb.sent[to].length);
+  const partner = Number(tradedWith) || (rb.partnerId !== id && rb.partnerId);
+  rbLoadPartner(partner || rb.teams.map((t) => t.team_id).find((t) => t !== id) || 147);
 }
 
 function rbStaffTab(lane) {
@@ -266,7 +294,7 @@ function rbInit() {
   $("rb-div").onchange = () => rbShowDivision($("rb-div").value);
   $("rb-partners").onclick = (e) => { const id = Number(e.target.dataset.id); if (id && id !== rb.teamId) rbLoadPartner(id); };
   $("rb-reset").onclick = () => {
-    localStorage.removeItem(rbKey(rb.teamId)); rbRender(rbBaseState(rb.base));
+    localStorage.removeItem(rbKey(rb.teamId)); rb.sent = {}; rbRender(rbBaseState(rb.base));
     rbCounts(); rbMarkMoved(); rbRenderFreeAgents(); if (rb.partnerId) rbLoadPartner(rb.partnerId);
   };
   $("rb-chips").innerHTML = ["All", "P", "C", "1B", "2B", "3B", "SS", "OF", "DH"].map((p) => `<span data-pos="${p}" class="${p === "All" ? "on" : ""}">${p}</span>`).join("");
