@@ -30,19 +30,21 @@ log = logging.getLogger("refresh_window")
 
 _DIR = Path(DB_PATH).resolve().parent
 _WINDOW_FILE = _DIR / "refresh_window.json"
-# The three kinds of closure, each timed separately:
+# The kinds of closure, each timed separately:
 NIGHTLY = "nightly"            # the scheduled 4 AM run
+WEEKLY = "weekly"              # the Sunday 4 AM run in season, which also rescores the models
 RESTART = "restart"            # a boot that only warms up
 RESTART_PULL = "restart_pull"  # a boot that pulls first
 _HISTORY_FILES = {
     NIGHTLY: _DIR / "refresh_history.json",
+    WEEKLY: _DIR / "refresh_history_weekly.json",
     RESTART: _DIR / "refresh_history_restart.json",
     RESTART_PULL: _DIR / "refresh_history_restart_pull.json",
 }
 # Estimates before any run of that kind has been timed
-DEFAULT_SECONDS = {NIGHTLY: 30 * 60, RESTART: 4 * 60, RESTART_PULL: 8 * 60}
+DEFAULT_SECONDS = {NIGHTLY: 30 * 60, WEEKLY: 75 * 60, RESTART: 4 * 60, RESTART_PULL: 8 * 60}
 # Past this, assume something went wrong and show the site
-MAX_WINDOW_SECONDS = {NIGHTLY: 3 * 3600, RESTART: 30 * 60, RESTART_PULL: 30 * 60}
+MAX_WINDOW_SECONDS = {NIGHTLY: 3 * 3600, WEEKLY: 3 * 3600, RESTART: 30 * 60, RESTART_PULL: 30 * 60}
 HISTORY_KEEP = 7
 LOGO_PATH = "/img/w9_linear.png"  # stays reachable for the maintenance screen
 TZ = ZoneInfo("America/Toronto")
@@ -61,6 +63,12 @@ def _window():
     if "started" not in window:
         return None
     return window.get("kind", NIGHTLY), window["started"]
+
+
+def rescoring():
+    """True on the Sunday closure, which is longer because the models are rescored in it."""
+    window = _window()
+    return window is not None and window[0] == WEEKLY
 
 
 def begin(kind):
@@ -106,14 +114,14 @@ def active():
         return None
     kind, started = window
     history = _read(_HISTORY_FILES[kind], []) or [DEFAULT_SECONDS[kind]]
-    typical = statistics.median(history) if kind == NIGHTLY else statistics.mean(history) + 60
+    typical = statistics.median(history) if kind in (NIGHTLY, WEEKLY) else statistics.mean(history) + 60
     # Never promise a time that has already passed.
     return kind, max(started + typical, time.time() + 120)
 
 
 def screen_html(kind, eta):
     back = datetime.fromtimestamp(eta, TZ).strftime("%I:%M %p").lstrip("0")
-    return _nightly_html(back) if kind == NIGHTLY else _restart_html(back)
+    return _nightly_html(back) if kind in (NIGHTLY, WEEKLY) else _restart_html(back)
 
 
 def _restart_html(back):

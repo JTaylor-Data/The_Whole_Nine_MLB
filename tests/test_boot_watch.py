@@ -45,11 +45,11 @@ def test_a_warm_up_that_raises_emails(watch):
 
 
 def test_still_warming_after_the_limit_emails_only_if_not_finished(watch):
-    boot_watch._slow_start()
+    boot_watch._slow_start(boot_watch.SLOW_START_SECONDS)
     assert len(watch) == 1
     boot_watch._write(last_email=0)
     boot_watch._warm_finished.set()
-    boot_watch._slow_start()
+    boot_watch._slow_start(boot_watch.SLOW_START_SECONDS)
     assert len(watch) == 1
 
 
@@ -81,3 +81,13 @@ def test_warm_cache_sync_reports_to_the_watch(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         warmup.warm_cache_sync(full=True)
     assert seen == [("done", ["other_pages"]), ("failed", "boom")]
+
+
+def test_the_sunday_rescore_gets_a_longer_limit(watch, monkeypatch):
+    limits = []
+    monkeypatch.setattr(boot_watch.threading, "Timer",
+                        lambda limit, fn, args: limits.append(limit) or type("T", (), {"start": lambda self: None})())
+    for rescoring in (False, True):
+        monkeypatch.setattr(boot_watch.refresh_window, "rescoring", lambda: rescoring)
+        boot_watch.start()
+    assert limits == [boot_watch.SLOW_START_SECONDS, boot_watch.SLOW_RESCORE_START_SECONDS]

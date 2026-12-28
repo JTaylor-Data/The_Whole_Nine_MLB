@@ -87,6 +87,7 @@ _lock = threading.Lock()
 # can be detected and the startup pull skipped. Lives next to the DB (same
 # persistent volume), not in the DB itself, so it doesn't need a
 # schema migration or risk corrupting real data.
+ROOT = Path(__file__).resolve().parent.parent
 _PULL_STATE_FILE = Path(DB_PATH).resolve().parent / "pull_state.json"
 RESTART_PULL_SKIP_WINDOW_SECONDS = 2 * 3600  # 2 hours
 
@@ -95,6 +96,8 @@ RESTART_PULL_SKIP_WINDOW_SECONDS = 2 * 3600  # 2 hours
 # and the machine OOM-killed the app most nights. Instead, once the pull is saved, it writes this file
 # and exits; Fly starts the app again and the boot (scheduler.start) rebuilds in a fresh process.
 _REBUILD_PENDING_FILE = Path(DB_PATH).resolve().parent / "rebuild_pending.json"
+# Leaves room for the pull and the warm-up inside the longest closure (refresh_window.MAX_WINDOW_SECONDS).
+RESCORE_TIMEOUT_SECONDS = 90 * 60
 # Non-zero so Fly restarts the machine under either restart policy ("always" or "on-failure").
 RESTART_EXIT_CODE = 3
 
@@ -125,9 +128,9 @@ def rebuild_pending():
         return None
 
 
-def _write_rebuild_pending(precompute_tunneling):
+def _write_rebuild_pending(precompute_tunneling, rescore=False):
     _REBUILD_PENDING_FILE.write_text(json.dumps({
-        "written_at": time.time(), "precompute_tunneling": bool(precompute_tunneling),
+        "written_at": time.time(), "precompute_tunneling": bool(precompute_tunneling), "rescore": bool(rescore),
     }))
 
 
@@ -138,11 +141,35 @@ def clear_rebuild_pending():
         log.warning("could not remove rebuild_pending.json: %s", e)
 
 
+def rescore_due():
+    """The models are rescored on Sundays in the regular season. Past seasons never change."""
+    return date.today().weekday() == 6 and season_calendar.phase() == season_calendar.REGULAR_SEASON
+
+
+def _rescore(season):
+    """Scores this season's pitches with every model, in a separate process so its memory is freed before the
+    warm-up. Each model saves its own file, so one failing keeps the others; a failure is emailed."""
+    log.info("rescoring the %s season...", season)
+    try:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "maintenance" / "rescore_models.py"), "--season", str(season)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT,
+            timeout=RESCORE_TIMEOUT_SECONDS, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        )
+        log.info("rescore finished (exit %s):\n%s", result.returncode, result.stdout[-2000:])
+        problem = result.returncode and (result.stderr.strip()[-600:] or "stopped, probably out of memory")
+    except Exception as e:
+        problem = f"{type(e).__name__}: {e}"
+    if problem:
+        log.error("rescore failed: %s", problem)
+        email_problem([f"Weekly model rescore: {problem}"])
+
+
 def _restart_for_rebuild(new_pitches):
     """Leaves the rebuild to a fresh process: notes it on disk, then exits so Fly restarts the app.
     Returns only if the note could not be written, in which case the caller rebuilds in place."""
     try:
-        _write_rebuild_pending(precompute_tunneling=new_pitches > 0)
+        _write_rebuild_pending(precompute_tunneling=new_pitches > 0, rescore=rescore_due())
     except Exception as e:
         log.error("could not write rebuild_pending.json, rebuilding in this process instead: %s", e)
         return
@@ -159,8 +186,11 @@ def _rebuild_after_restart(pending):
     try:
         if pending.get("precompute_tunneling"):
             _precompute_tunneling_pairs(season)
-            # Marked done before the warm-up, so a crash during the warm-up does not repeat it.
-            _write_rebuild_pending(precompute_tunneling=False)
+        # Both marked done here, so a crash during the rescore or the warm-up does not repeat them.
+        _write_rebuild_pending(precompute_tunneling=False)
+        if pending.get("rescore"):
+            _status["detail"] = "Rescoring the models..."
+            _rescore(season)
         _status["detail"] = "Refreshing computed stats..."
         warm_cache_sync(full=True)
         clear_rebuild_pending()

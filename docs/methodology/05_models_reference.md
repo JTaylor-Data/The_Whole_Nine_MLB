@@ -93,7 +93,7 @@ pitcher_id | season | stuff_plus | tunneling_plus | location_plus | computed_at
 ```
 
 Populated by: `python tools/maintenance/rescore_models.py`  
-Run automatically every Sunday 4 AM by `api/scheduler.py`; can also be re-run manually after a model retrain for the current season.
+Run automatically in the Sunday 4 AM refresh in season (`api/pull.py`); can also be re-run manually after a model retrain for the current season.
 
 The career page reads from this table. Individual pitch pages call the model directly.
 
