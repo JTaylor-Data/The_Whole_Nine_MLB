@@ -25,6 +25,7 @@ logging.basicConfig(
 )
 
 from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.gzip import GZipMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -67,22 +68,12 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 def _client_ip(request: Request) -> str:
-    """Real per-visitor IP for rate limiting.
-
-    The hosting platform's edge proxy is the only way any request reaches
-    this process - there's no direct public path to the container - so
-    request.client.host here is always that proxy, not the visitor,
-    and slowapi's default get_remote_address would key every visitor on
-    one shared IP (rate-limiting everyone together instead of per-visitor).
-    The proxy sets X-Forwarded-For itself, with the real client IP as the
-    first entry, so trusting its leftmost value is safe in this
-    deployment (verify on each new platform); it would NOT be safe if this app were ever reachable by
-    any other route in (e.g. direct container access), since a client
-    could then forge that header.
-    """
-    xff = request.headers.get("x-forwarded-for")
-    if xff:
-        return xff.split(",")[0].strip()
+    """The visitor's own IP, for rate limiting. Every request arrives through Fly's proxy, so
+    request.client.host is the proxy. Fly-Client-IP is written by the proxy itself; X-Forwarded-For
+    is not used because a visitor can send their own and the proxy only adds to it."""
+    fly_ip = request.headers.get("fly-client-ip")
+    if fly_ip:
+        return fly_ip
     if request.client and request.client.host:
         return request.client.host
     return "127.0.0.1"
@@ -268,8 +259,8 @@ async def no_cache_static(request, call_next):
         or path.endswith(".html")
         or (not path.startswith("/api/") and "." not in path.split("/")[-1])
     )
-    # Stadium photos are replaced in place (same URL, new content) so the
-    # browser must always revalidate them, not serve from cache.
+    # Stadium photos are replaced in place (same URL, new content), so the browser asks each time
+    # whether its copy is still current and only downloads a photo that changed.
     is_stadium_photo = path.startswith("/img/stadiums/")
     # JS/CSS served with a ?v=N version query param are fingerprinted — safe to
     # cache aggressively. Without the version param, fall back to no-store so
@@ -278,14 +269,16 @@ async def no_cache_static(request, call_next):
         (path.endswith(".js") or path.endswith(".css"))
         and bool(request.query_params.get("v"))
     )
-    if is_html or is_stadium_photo:
+    if is_html:
         request.scope["headers"] = [
             (k, v) for k, v in request.scope["headers"]
             if k not in (b"if-none-match", b"if-modified-since")
         ]
     response = await call_next(request)
-    if is_html or is_stadium_photo:
+    if is_html:
         response.headers["Cache-Control"] = "no-store"
+    elif is_stadium_photo:
+        response.headers["Cache-Control"] = "no-cache"
     elif is_versioned_asset:
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
@@ -311,7 +304,8 @@ async def count_visits(request, call_next):
     response = await call_next(request)
     if visits.ENABLED:
         try:
-            visits.record(request, response.status_code, _client_ip(request))
+            # In a thread: writing can wait on the database, and here that would hold up every visitor.
+            await run_in_threadpool(visits.record, request, response.status_code, _client_ip(request))
         except Exception as e:
             logging.getLogger("visits").warning("not recorded: %s", e)
     return response

@@ -26,6 +26,7 @@ PERSON_STATS_URL = "https://statsapi.mlb.com/api/v1/people/{player_id}/stats"
 # can overlap with games other players (or that same leaderboard) already
 # fetched this session.
 _boxscore_cache = {}
+MAX_CACHED = 400  # about a month of games
 
 _DAILY_FIELDS = {
     "atBats", "baseOnBalls", "doubles", "earnedRuns", "hitBatsmen", "hitByPitch", "hits", "holds", "homeRuns",
@@ -40,6 +41,8 @@ def fetch_boxscore(game_id):
     resp = requests.get(BOXSCORE_URL.format(game_id=game_id), timeout=30)
     resp.raise_for_status()
     data = _slim(resp.json())
+    if len(_boxscore_cache) >= MAX_CACHED:
+        _boxscore_cache.pop(next(iter(_boxscore_cache)), None)  # the oldest
     _boxscore_cache[game_id] = data
     return data
 
