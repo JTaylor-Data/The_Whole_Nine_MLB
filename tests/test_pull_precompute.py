@@ -6,14 +6,13 @@ import pytest
 from api import pull
 from api.db import DB_PATH
 
-REPO = Path(__file__).resolve().parent.parent
-PAIRS_2026 = REPO / "parquets" / "tunneling_pairs_2026.parquet"
+PAIRS_2026 = pull.LIVE_DIR / "tunneling_pairs_2026.parquet"  # next to the database, as on the server
 
 
 @pytest.fixture
 def keep_parquets():
-    """The precompute writes into the repo's parquets; put the committed files back afterwards."""
-    before = {p: p.read_bytes() for p in (REPO / "parquets").glob("tunneling_*_2026.parquet")}
+    """With the database in the project folder these are the committed files; put them back afterwards."""
+    before = {p: p.read_bytes() for p in pull.LIVE_DIR.glob("tunneling_*_2026.parquet")}
     yield
     for path, data in before.items():
         path.write_bytes(data)
