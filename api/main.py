@@ -117,7 +117,7 @@ def _special_day(conn):
     """The Games tab's special header for today, if any. Opening Day only counts when games are scheduled."""
     day = season_calendar.special_day()
     if day == "opening_day" and not conn.execute(
-            "SELECT 1 FROM schedule_games WHERE game_date = date('now') AND game_type = 'R' LIMIT 1").fetchone():
+            "SELECT 1 FROM schedule_games WHERE game_date = date('now') LIMIT 1").fetchone():
         return None
     return day
 
