@@ -1,10 +1,9 @@
-let state = { role: "batter", split: "ALL", playerIdA: null, playerIdB: null, season: 2026 };
+let state = { role: "batter", split: "ALL", playerA: null, playerB: null, season: 2026 };
 
 const splitToggle = document.getElementById("split-toggle");
 const roleToggle = document.getElementById("role-toggle");
 const seasonSelect = createSeasonSelect(document.getElementById("season-select"), async (season) => {
   state.season = season;
-  await loadPlayerLists();
   await loadCompare();
 });
 
@@ -40,45 +39,38 @@ function buildPlayerSearches() {
   inputB.value = "";
   playerSearchA = createPlayerSearch(
     inputA, document.getElementById("player-search-dropdown-a"),
-    async (p) => { state.playerIdA = p.player_id; await loadCompare(); },
-    { roleFilter: state.role }
+    async (p) => { state.playerA = p; await loadCompare(); },
+    { roleFilter: state.role, setsCurrent: false }
   );
   playerSearchB = createPlayerSearch(
     inputB, document.getElementById("player-search-dropdown-b"),
-    async (p) => { state.playerIdB = p.player_id; await loadCompare(); },
-    { roleFilter: state.role }
+    async (p) => { state.playerB = p; await loadCompare(); },
+    { roleFilter: state.role, setsCurrent: false }
   );
 }
-buildPlayerSearches();
 
-document.getElementById("compare-subtitle").textContent = state.role === "pitcher"
-  ? "Pitcher vs. pitcher, the same percentile metrics from the player page. Percentiles recompute with the split toggle."
-  : "Batter vs. batter, swing decisions and batted-ball outcomes. Percentiles recompute with the split toggle.";
-document.getElementById("split-label").textContent = state.role === "pitcher" ? "Split (opponent bats)" : "Split (opposing pitcher throws)";
+function setRole(role) {
+  state.role = role;
+  [...roleToggle.querySelectorAll("button")].forEach((b) => b.classList.toggle("active", b.dataset.value === role));
+  document.getElementById("compare-subtitle").textContent = role === "pitcher"
+    ? "Pitcher vs. pitcher, the same percentile metrics from the player page. Percentiles recompute with the split toggle."
+    : "Batter vs. batter, swing decisions and batted-ball outcomes. Percentiles recompute with the split toggle.";
+  document.getElementById("split-label").textContent = role === "pitcher" ? "Split (opponent bats)" : "Split (opposing pitcher throws)";
+  buildPlayerSearches();
+}
 
 roleToggle.addEventListener("click", async (e) => {
   const btn = e.target.closest("button");
   if (!btn || btn.dataset.value === state.role) return;
-  state.role = btn.dataset.value;
-  [...roleToggle.querySelectorAll("button")].forEach((b) => b.classList.toggle("active", b.dataset.value === state.role));
-  document.getElementById("compare-subtitle").textContent = state.role === "pitcher"
-    ? "Pitcher vs. pitcher, the same percentile metrics from the player page. Percentiles recompute with the split toggle."
-    : "Batter vs. batter, swing decisions and batted-ball outcomes. Percentiles recompute with the split toggle.";
-  document.getElementById("split-label").textContent = state.role === "pitcher" ? "Split (opponent bats)" : "Split (opposing pitcher throws)";
-  state.playerIdA = null;
-  state.playerIdB = null;
-  buildPlayerSearches();
+  state.playerA = null;
+  state.playerB = null;
+  setRole(btn.dataset.value);
   await loadPlayerLists();
   await loadCompare();
 });
 
 async function loadPlayerLists() {
-  await playerSearchA.load(state.season);
-  await playerSearchB.load(state.season);
-  const a = playerSearchA.selectDefault();
-  const b = playerSearchB.selectDefault((p) => p.player_id !== a?.player_id);
-  if (a) state.playerIdA = a.player_id;
-  if (b) state.playerIdB = b.player_id;
+  await Promise.all([playerSearchA.load(state.season), playerSearchB.load(state.season)]);
 }
 
 function barRowsHtml(rows) {
@@ -125,15 +117,29 @@ function playerPanelHtml(player, role) {
   `;
 }
 
+// A side with no player yet, or waiting for the other one: the comparison needs both.
+function promptPanelHtml(player, prompt) {
+  return `
+    ${player ? `<div class="compare-player-header"><div class="name">${player.name}</div></div>` : ""}
+    <div class="card empty-state" style="padding:24px 16px;text-align:center">${prompt}</div>
+  `;
+}
+
 let loadCompareRequestId = 0;
 async function loadCompare() {
-  beginLoad();
-  if (state.playerIdA === null || state.playerIdB === null) return;
   const requestId = ++loadCompareRequestId;
+  const { playerA, playerB } = state;
+  if (!playerA || !playerB) {
+    setPageLoading(false);
+    document.getElementById("panel-a").innerHTML = promptPanelHtml(playerA, playerA ? "Pick a second player to compare" : "Pick a player");
+    document.getElementById("panel-b").innerHTML = promptPanelHtml(playerB, playerB ? "Pick a player to compare" : "Pick a second player");
+    return;
+  }
+  beginLoad();
   setPageLoading(true);
   let data;
   try {
-    data = await getJSON(`/api/compare?player_id_a=${state.playerIdA}&player_id_b=${state.playerIdB}&role=${state.role}&split=${state.split}&season=${state.season}`);
+    data = await getJSON(`/api/compare?player_id_a=${playerA.player_id}&player_id_b=${playerB.player_id}&role=${state.role}&split=${state.split}&season=${state.season}`);
   } catch (err) {
     if (requestId !== loadCompareRequestId) return; // a newer call superseded this one - its own request/render will win, not an error to surface
     throw err;
@@ -152,6 +158,13 @@ window.onDataRefresh = async () => {
 
 (async function init() {
   state.season = await seasonSelect.load();
+  // Player A starts as the player already open on the other tabs; Player B is the user's to pick.
+  const current = PlayerContext.getCurrent();
+  setRole(current ? current.role : state.role);
   await loadPlayerLists();
+  if (current) {
+    state.playerA = playerSearchA.find((p) => p.player_id === current.player_id) || null;
+    if (state.playerA) playerSearchA.setValue(state.playerA);
+  }
   await loadCompare();
 })();

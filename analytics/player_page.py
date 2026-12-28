@@ -715,16 +715,23 @@ def field_zone_pcts(conn, season, batter_id, throws_filter=None):
                 highlight_side=highlight_side, highlight_opacity=highlight_opacity)
 
 
-def _game_opponent(conn, game_id, team_id):
-    """Same pattern as top_performers.py's own _opponent() - not imported
-    directly since that module isn't meant to be a shared library, this is a
-    small, cheap query worth just repeating."""
+def team_in_game(conn, game_id, role, inning_topbot):
+    """(team_id, opponent_id, is_home) for a player in one game, from the half-inning he pitched or
+    batted in - never players.team_id, which is only his current team. The home side pitches the
+    Top half and bats in the Bot half. None if the game is unknown."""
     row = conn.execute("SELECT home_team, away_team FROM games WHERE game_id = ?", (game_id,)).fetchone()
     if row is None:
-        return ""
+        return None
     home, away = int(row[0]), int(row[1])
-    is_home = team_id == home
-    opp_id = away if is_home else home
+    is_home = (inning_topbot == "Top") == (role == "pitcher")
+    return (home, away, True) if is_home else (away, home, False)
+
+
+def _game_opponent(conn, game_id, role, inning_topbot):
+    sides = team_in_game(conn, game_id, role, inning_topbot)
+    if sides is None:
+        return ""
+    _, opp_id, is_home = sides
     abbrev = conn.execute("SELECT abbreviation FROM teams WHERE team_id = ?", (opp_id,)).fetchone()
     return (f"{'vs' if is_home else '@'} {abbrev[0]}") if abbrev else ""
 
@@ -735,9 +742,9 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
     module docstring), most recent first.
 
     Starters: STARTS only, not every relief appearance - a pitcher started a
-    game if their own earliest at_bat_number in it is 1 (the literal first
-    plate appearance of the game), true for every real start and false for
-    a reliever's own outing that same game.
+    game if he was the first pitcher his own side used in it (the same rule as
+    classify_pitcher_roles). The visiting starter's first at-bat is in the
+    bottom of the 1st, so "threw at-bat 1" would only find home starts.
     Relievers: every appearance, no start filter - a reliever's "last 5
     outings" naturally means his last 5 times pitching, not his last 5
     starts (he may have none).
@@ -745,30 +752,30 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
 
     `roles`: the season's classify_pitcher_roles() table if the caller already has it
     (the API keeps it cached); without it, every call re-scans the whole season."""
-    team_row = conn.execute("SELECT team_id FROM players WHERE player_id = ?", (player_id,)).fetchone()
-    team_id = int(team_row[0]) if team_row and team_row[0] is not None else None
-
     if role == "pitcher":
         if roles is None:
             roles = classify_pitcher_roles(conn, season)
         is_starter = player_id in roles.index and roles.loc[player_id, "role"] == "SP"
         if is_starter:
             rows = conn.execute("""
-                SELECT game_id, game_date, MIN(at_bat_number) AS first_ab
-                FROM pitches WHERE season = ? AND pitcher_id = ?
-                GROUP BY game_id HAVING first_ab = 1
-                ORDER BY game_date DESC LIMIT ?
+                SELECT p.game_id, p.game_date, p.inning_topbot
+                FROM pitches p WHERE p.season = ? AND p.pitcher_id = ?
+                GROUP BY p.game_id
+                HAVING MIN(p.at_bat_number) = (
+                    SELECT MIN(q.at_bat_number) FROM pitches q
+                    WHERE q.game_id = p.game_id AND q.inning_topbot = p.inning_topbot)
+                ORDER BY p.game_date DESC LIMIT ?
             """, (season, player_id, n)).fetchall()
         else:
             rows = conn.execute("""
-                SELECT DISTINCT game_id, game_date FROM pitches
-                WHERE season = ? AND pitcher_id = ?
+                SELECT game_id, game_date, MIN(inning_topbot) FROM pitches
+                WHERE season = ? AND pitcher_id = ? GROUP BY game_id
                 ORDER BY game_date DESC LIMIT ?
             """, (season, player_id, n)).fetchall()
     else:
         rows = conn.execute("""
-            SELECT DISTINCT game_id, game_date FROM pitches
-            WHERE season = ? AND batter_id = ?
+            SELECT game_id, game_date, MIN(inning_topbot) FROM pitches
+            WHERE season = ? AND batter_id = ? GROUP BY game_id
             ORDER BY game_date DESC LIMIT ?
         """, (season, player_id, n)).fetchall()
 
@@ -797,7 +804,7 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
                     boxscores[gid] = None  # a network hiccup on one game shouldn't blank the whole card
 
     out = []
-    for game_id, game_date, *_ in rows:
+    for game_id, game_date, inning_topbot in rows:
         bx = boxscores.get(game_id)
         if bx is None:
             continue
@@ -806,7 +813,7 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
             continue
         out.append(dict(
             game_id=game_id, date=game_date,
-            opponent=_game_opponent(conn, game_id, team_id) if team_id is not None else "",
+            opponent=_game_opponent(conn, game_id, role, inning_topbot),
             stats=stats,
         ))
     return out

@@ -30,7 +30,7 @@ from analytics.player_page import (
     field_zone_pcts, format_innings, league_avg_xwoba, league_average_batter_row, league_average_swing_profile,
     movement_plot_data, pitch_usage_by_stand, pitcher_arm_angle,
     pitcher_approach_angle_percentile, pitcher_counting_stats, pitcher_league_avg_row, pitcher_pitch_table, pitcher_rubber_position,
-    outs_on_field, player_last_n_games, similar_arm_angle_movement, swing_profile,
+    outs_on_field, player_last_n_games, similar_arm_angle_movement, swing_profile, team_in_game,
 )
 from analytics.stuff_model import compute_stuff_plus, compute_stuff_plus_by_stand, overall_stuff_plus
 from analytics.wpa import find_walkoff_batter
@@ -44,6 +44,7 @@ from api.presentation import (
     PITCHER_FMT, PITCHER_GROUPS, PITCHER_LABELS, PITCHER_TABLE_COLUMNS,
     PITCHER_TABLE_FMT, format_row, format_value,
 )
+from api.routers.career import _per_season_teams_bulk, _teams_info
 from api.routers.deception_report import _bracket as _deception_bracket
 from api.routers.location_report import _raw_predictions_table as _location_raw_predictions_table
 from analytics.location_v3_model import pitcher_score as location_v3_pitcher_score
@@ -308,6 +309,13 @@ def _team_for_season(conn, player_id, season, role):
         (season, player_id),
     ).fetchone()
     return int(row[0]) if row and row[0] else None
+
+
+@ttl_cache()
+def _teams_by_season(conn, player_id, role):
+    """{season: [{"abbr", "team_id"}, ...]}: every team he played for, in order, as the Career page shows it."""
+    return {season: _teams_info(conn, ids)
+            for season, ids in _per_season_teams_bulk(conn, player_id, role == "pitcher").items()}
 
 
 @ttl_cache()
@@ -686,6 +694,8 @@ def _build_player_steps(conn, player_id, role, split, season):
 
     team_id = _team_for_season(conn, player_id, season, role) or team_id
     base = {"player_id": player_id, "name": name, "team_id": team_id, "position": position, "role": role, "split": split, "season": season}
+    # team_id is the team he played for most that season; teams is all of them, in order.
+    base["teams"] = _teams_by_season(conn, player_id, role).get(season, [])
     # The last five games come from live box scores (five MLB API calls for a player nobody has opened
     # yet), so the page no longer waits for them: it renders at once and fills the card from
     # /player/{id}/last-5 (the top-performer highlight was already loaded that way).
@@ -1251,10 +1261,12 @@ def get_pitcher_outing(
     avg_velo = round(float(_velo_col.mean()), 1) if not _velo_col.empty else None
 
     _p_row = conn.execute(
-        "SELECT team_id, name FROM players WHERE player_id = ?", (player_id,)
+        "SELECT name FROM players WHERE player_id = ?", (player_id,)
     ).fetchone()
-    player_team_id = _p_row[0] if _p_row else None
-    _player_name_cached = _p_row[1] if _p_row else None
+    _player_name_cached = _p_row[0] if _p_row else None
+    # The team he pitched for in this game, not the one he is on now.
+    _sides = team_in_game(conn, game_id, "pitcher", pitches_df["inning_topbot"].iloc[0])
+    player_team_id = _sides[0] if _sides else None
 
     # Stat line for the outing
     # Try to get official IP/R/ER/ERA from the MLB Stats API boxscore
