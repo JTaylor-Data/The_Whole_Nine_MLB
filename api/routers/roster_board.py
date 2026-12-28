@@ -38,8 +38,8 @@ def _season(conn):
 
 
 def _metrics(conn, season):
-    """player_id -> (war, stuff_plus, plate appearances)."""
-    war = {pid: wb if wp is None else wp for pid, wb, wp in conn.execute(
+    """player_id -> ((batting WAR, pitching WAR), stuff_plus, plate appearances)."""
+    war = {pid: (wb, wp) for pid, wb, wp in conn.execute(
         "SELECT player_id, war_batting, war_pitching FROM player_advanced_stats WHERE season = ?", (season,))}
     table = _stuff_plus_table(conn, season).reset_index()  # the player page's own Stuff+ table
     table["weighted"] = table["stuff_plus"] * table["n_pitches"]
@@ -51,9 +51,19 @@ def _metrics(conn, season):
     return war, stuff, pa
 
 
+def _war(row, war):
+    """Batting WAR for a hitter (even one who mopped up an inning), pitching WAR for a pitcher, both for a
+    two-way player. None when he has none."""
+    batting, pitching = war.get(row["player_id"], (None, None))
+    if row["position"] == "TWP":
+        parts = [w for w in (batting, pitching) if w is not None]
+        return sum(parts) if parts else None
+    return pitching if row["position"] == "P" else batting
+
+
 def _player(row, war, stuff, ages):
     pid = row["player_id"]
-    w = war.get(pid)
+    w = _war(row, war)
     return {
         "player_id": pid, "name": row["name"], "position": row["position"], "age": ages.get(pid),
         "bats": row["bats"], "throws": row["throws"], "status_code": row["status_code"],
@@ -116,8 +126,8 @@ def _boards(conn):
         # last season's pitching WAR (Stuff+ breaks ties / ranks those with no WAR), so the ace
         # leads the rotation and the best reliever (usually the closer) leads the bullpen.
         def quality(r):
-            pid = r["player_id"]
-            return (war.get(pid) if war.get(pid) is not None else -9, stuff.get(pid) or 0)
+            w = _war(r, war)
+            return (w if w is not None else -9, stuff.get(r["player_id"]) or 0)
         starters = [r for r in pitchers if starts(r) > 0 and starts(r) >= games(r) / 2]
         rotation = sorted(starters, key=quality, reverse=True)[:ROTATION]
         rp = sorted((r for r in pitchers if r not in rotation and games(r) > 0), key=quality, reverse=True)
