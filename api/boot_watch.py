@@ -6,7 +6,8 @@ the lines marked "boot watch" in api/main.py, api/warmup.py and api/pull.py.
 Three things send an email, at most one every 30 minutes:
 - the last run stopped without shutting down cleanly (a crash, or being killed for running out of memory);
 - the warm-up that fills the caches had a step fail, so some pages stay slow;
-- the warm-up has not finished 30 minutes after the app started (pages are slow until it does).
+- the warm-up has not finished 30 minutes after the app started, or 2 hours on the Sundays the models
+  are rescored first (pages are slow until it does).
 A small file next to the database remembers whether the last run shut down cleanly.
 """
 import json
@@ -16,13 +17,14 @@ import threading
 import time
 from pathlib import Path
 
-from api import visits
+from api import refresh_window, visits
 from api.db import DB_PATH
 
 log = logging.getLogger("boot_watch")
 
 STATE_FILE = Path(DB_PATH).resolve().parent / "boot_watch.json"
 SLOW_START_SECONDS = 30 * 60
+SLOW_RESCORE_START_SECONDS = 2 * 3600
 EMAIL_GAP_SECONDS = 30 * 60
 SUBJECT = "The Whole Nine: the site had trouble starting"
 
@@ -54,9 +56,9 @@ def _alert(lines):
         log.exception("could not send the boot problem email")
 
 
-def _slow_start():
+def _slow_start(limit):
     if not _warm_finished.is_set():
-        _alert([f"The app started {SLOW_START_SECONDS // 60} minutes ago and is still warming up, "
+        _alert([f"The app started {limit // 60} minutes ago and is still warming up, "
                 "so player pages are slow until it finishes."])
 
 
@@ -67,7 +69,8 @@ def start():
     if _read().get("clean") is False:
         _alert(["The app stopped without shutting down cleanly last time (a crash, or it ran out of memory)."])
     _write(clean=False)
-    timer = threading.Timer(SLOW_START_SECONDS, _slow_start)
+    limit = SLOW_RESCORE_START_SECONDS if refresh_window.rescoring() else SLOW_START_SECONDS
+    timer = threading.Timer(limit, _slow_start, args=(limit,))
     timer.daemon = True
     timer.start()
 

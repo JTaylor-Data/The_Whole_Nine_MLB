@@ -1,9 +1,10 @@
 """The scheduled run restarts the app after saving its pull, and the boot rebuilds in a fresh process."""
+import datetime
 import time
 
 import pytest
 
-from api import pull, scheduler
+from api import pull, refresh_window, scheduler
 
 
 class _Exited(Exception):
@@ -87,7 +88,7 @@ def test_failed_pull_does_not_restart(state, monkeypatch):
 def test_unwritable_note_rebuilds_in_place(state, monkeypatch):
     _fake_pull(monkeypatch, succeeded=True, new_pitches=0)
 
-    def cannot_write(precompute_tunneling):
+    def cannot_write(precompute_tunneling, rescore):
         raise OSError("disk full")
     monkeypatch.setattr(pull, "_write_rebuild_pending", cannot_write)
     _run(full_warmup=True, restart_after=True)
@@ -156,3 +157,34 @@ def test_crash_during_warm_does_not_repeat_precompute(state, monkeypatch):
     # The note stays (the next boot retries the warm-up) but no longer asks for the precompute.
     assert pull.rebuild_pending()["precompute_tunneling"] is False
     assert not pull._lock.locked()
+
+
+SUNDAY, MONDAY = datetime.date(2027, 6, 6), datetime.date(2027, 6, 7)
+
+
+@pytest.mark.parametrize("day, phase, due", [
+    (SUNDAY, "REGULAR_SEASON", True), (MONDAY, "REGULAR_SEASON", False),
+    (SUNDAY, "WINTER", False), (SUNDAY, "SPRING", False), (SUNDAY, "POSTSEASON", False),
+])
+def test_models_are_rescored_on_regular_season_sundays_only(state, monkeypatch, day, phase, due):
+    monkeypatch.setattr(pull, "date", type("Day", (datetime.date,), {"today": classmethod(lambda cls: day)}))
+    monkeypatch.setenv("FORCE_SEASON_PHASE", phase)
+    _fake_pull(monkeypatch, succeeded=True, new_pitches=1200)
+    _run(full_warmup=True, restart_after=True)
+    assert pull.rebuild_pending()["rescore"] is due
+
+
+def test_rescore_runs_before_the_warm_up_with_the_site_closed_and_only_once(state, monkeypatch, tmp_path):
+    monkeypatch.setattr(refresh_window, "_WINDOW_FILE", tmp_path / "refresh_window.json")
+    monkeypatch.setattr(refresh_window, "_HISTORY_FILES", {refresh_window.WEEKLY: tmp_path / "weekly.json"})
+    refresh_window.begin(refresh_window.WEEKLY)
+
+    def rescore(season):
+        state.append(("rescore", season, refresh_window.active() is not None, pull.rebuild_pending()["rescore"]))
+    monkeypatch.setattr(pull, "_rescore", rescore)
+    pull._write_rebuild_pending(precompute_tunneling=True, rescore=True)
+    pull._lock.acquire()
+    pull._rebuild_after_restart(pull.rebuild_pending())
+    # Closed while it runs, and already marked done, so a crash in it cannot repeat it at every start.
+    assert state == [("precompute", pull.CURRENT_SEASON), ("rescore", pull.CURRENT_SEASON, True, False), ("warm", True)]
+    assert refresh_window.active() is None

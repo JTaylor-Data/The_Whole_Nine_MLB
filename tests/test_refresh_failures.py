@@ -2,10 +2,8 @@
 import subprocess
 import types
 
-import pytest
-
 from analytics import boxscore, score_parquet_cache
-from api import main, pull, scheduler
+from api import main, pull
 from pulls.daily import pull_statcast
 
 
@@ -28,17 +26,14 @@ def test_savant_requests_have_a_time_limit(monkeypatch):
     assert seen["timeout"] == pull_statcast.SAVANT_TIMEOUT
 
 
-@pytest.mark.parametrize("stdout, cleared", [("[stuff v4] 2027: saved x", True), ("", False)])
-def test_failed_rescore_is_emailed_and_keeps_what_was_saved(monkeypatch, stdout, cleared):
-    monkeypatch.setattr(scheduler.subprocess, "run",
-                        lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout, "FAILED\ntunneling 2027: boom"))
-    emails, warmed = [], []
+def test_failed_rescore_is_emailed(monkeypatch):
+    emails = []
     monkeypatch.setattr(pull, "email_problem", emails.append)
-    monkeypatch.setattr("api.warmup.warm_cache_background", lambda: warmed.append(1))
-    monkeypatch.setattr("api.cache.clear_current_season", lambda season: None)
-    scheduler._run_rescore(2027)
-    assert "boom" in emails[0][0]
-    assert bool(warmed) == cleared
+    monkeypatch.setattr(pull.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "FAILED\ntunneling 2027: boom"))
+    pull._rescore(2027)
+    monkeypatch.setattr(pull.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "saved", "a warning"))
+    pull._rescore(2027)
+    assert len(emails) == 1 and "boom" in emails[0][0]
 
 
 def test_scores_written_by_the_app_win_over_the_deployed_ones(monkeypatch, tmp_path):

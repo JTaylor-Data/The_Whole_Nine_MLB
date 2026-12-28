@@ -44,7 +44,7 @@ Percentile pools built at runtime still land on the container disk and are rebui
 | Every server start | Full data pull + warm-up, **unless** a pull finished <2h ago (then warm-up only) | `api/scheduler.py` `start()` |
 | Daily 04:00 America/Toronto | Full data pull + warm-up | `api/scheduler.py` `_daily_loop` |
 | Mondays, inside the scheduled pull (also any day the stored rankings are over 7 days old, so a missed Monday is made up) | Prospect rankings + scouting refresh (uses the server's date, which is Eastern: `TZ` in the `Dockerfile`) | `api/pull.py` `_run` |
-| Sundays 05:00 Toronto | Model rescore for the current season (Stuff+, Tunneling+, Location+, Deception+), a problem is emailed; **skipped unless the clock says regular season** | `api/scheduler.py` `_weekly_rescore_loop` |
+| Sundays, inside the scheduled 04:00 run, after the restart and before the warm-up (the site is closed) | Model rescore for the current season (Stuff+, Tunneling+, Location+, Deception+), a problem is emailed; **only in the regular season**. If that night's pull fails, it waits for the next Sunday | `api/pull.py` `rescore_due`, `_rescore` |
 | On demand | "Refresh data" button (`POST /api/admin/pull-data`, light warm-up) and `POST /api/admin/refresh-cache` (clear everything + warm); both need the admin token | `api/main.py` |
 
 ## 3. The daily pull, step by step (`api/pull.py` `_run`)

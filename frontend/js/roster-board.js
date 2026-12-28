@@ -26,8 +26,6 @@ function rbGrad(pct, lo, mid, hi) {
   return pct <= 50 ? rbMix(lo, mid, pct / 50) : rbMix(mid, hi, (pct - 50) / 50);
 }
 const BLUE = [37,99,235], GREY = [156,163,175], RED = [220,38,38];
-// Dragging and right-clicking don't work with a finger: there a tap opens the player page instead.
-const RB_TOUCH = matchMedia("(hover: none) and (pointer: coarse)").matches;
 const RB_PHONE = matchMedia("(max-width: 700px)");
 const rbShort = (name) => { const i = name.indexOf(" "); return i > 0 ? `${name[0]}. ${name.slice(i + 1)}` : name; };
 
@@ -46,8 +44,11 @@ const rbFit = new ResizeObserver((entries) => entries.forEach(({ target }) => rb
 function rbCard(p) {
   const el = document.createElement("div");
   el.className = "rb-card";
-  el.draggable = !RB_TOUCH;
-  if (RB_TOUCH) el.addEventListener("click", () => rbOpenPlayer(p));
+  // A mouse drags; a finger can't, so a tap opens the player page. Decided at each press: some laptops with a
+  // mouse tell the browser they only have a touch screen.
+  el.draggable = true;
+  el.addEventListener("pointerdown", (e) => { el.draggable = e.pointerType !== "touch"; });
+  el.addEventListener("click", () => { if (!el.draggable) rbOpenPlayer(p); });
   el.dataset.player = JSON.stringify(p);
   const pitcher = p.position === "P";
   const hand = pitcher ? (p.throws ? `${p.throws}HP` : "P") : p.position || "";
@@ -289,7 +290,7 @@ function rbEdgeScroll(e) {
 }
 
 function rbInit() {
-  if (RB_TOUCH) $("rb-hint").textContent = "Tap a player for their page";
+  if (navigator.maxTouchPoints && matchMedia("(hover: none)").matches) $("rb-hint").textContent = "Tap a player for their page";
   $("rb-teams").onclick = (e) => { const id = Number(e.target.dataset.id); if (id) rbLoadTeam(id); };
   $("rb-div").onchange = () => rbShowDivision($("rb-div").value);
   $("rb-partners").onclick = (e) => { const id = Number(e.target.dataset.id); if (id && id !== rb.teamId) rbLoadPartner(id); };
