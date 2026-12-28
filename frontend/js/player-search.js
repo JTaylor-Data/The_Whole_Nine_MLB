@@ -10,6 +10,7 @@
  * Only a player the user picks goes into recent searches; selectDefault()
  * (the page choosing one) does not. setsCurrent: false keeps a page's picks
  * from changing the current player shared across tabs (Compare uses it).
+ * onSelect's second argument is true when the user did the picking.
  */
 function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCurrent = true } = {}) {
   let allPlayers = [];
@@ -87,16 +88,16 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
     if (activeIndex >= 0) items[activeIndex].scrollIntoView({ block: "nearest" });
   }
 
-  function select(p) {
+  function select(p, byUser = false) {
     inputEl.value = `${p.name} (${roleTag(p)})`;
     dropdownEl.style.display = "none";
     if (setsCurrent && typeof PlayerContext !== "undefined") PlayerContext.setCurrent(p);
-    onSelect(p);
+    onSelect(p, byUser);
   }
 
   function userSelect(p) {
     if (typeof PlayerContext !== "undefined") PlayerContext.recordRecent(p);
-    select(p);
+    select(p, true);
   }
 
   // Named (not inline-arrow) so destroy() below can actually remove them -
