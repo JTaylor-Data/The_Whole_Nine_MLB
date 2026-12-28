@@ -41,7 +41,7 @@
        swallows the whole row, leaving zero width for the plot next to it. */
     .movement-plot-side-col { width: 150px; flex: 0 0 150px; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
     .movement-plot-side-col table.movement-summary-table { width: 100%; font-size: 12px; }
-    @media (max-width: 900px) { .player-layout { grid-template-columns: 1fr; } .movement-plot-row { flex-direction: column; } .movement-plot-side-col { width: 100%; } }
+    @media (max-width: 900px) { .player-layout, .player-layout.equal-cols { grid-template-columns: minmax(0, 1fr); } .movement-plot-row { flex-direction: column; } .movement-plot-side-col { width: 100%; } }
     .movement-plot-caption { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
 
     /* Real, checkpoint-tied loading bar (see GET /api/player/{id}/progress)
@@ -81,7 +81,7 @@
     .sp-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); margin-bottom: 6px; }
     .sp-subtitle { font-size: 10px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-muted); opacity: 0.75; }
     .sp-empty { font-size: 11.5px; color: var(--text-muted); }
-    .sp-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .sp-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .sp-comp {
       background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px;
       padding: 14px 10px 12px; text-align: center; cursor: pointer;

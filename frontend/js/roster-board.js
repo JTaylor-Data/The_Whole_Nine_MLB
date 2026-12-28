@@ -24,6 +24,9 @@ function rbGrad(pct, lo, mid, hi) {
   return pct <= 50 ? rbMix(lo, mid, pct / 50) : rbMix(mid, hi, (pct - 50) / 50);
 }
 const BLUE = [37,99,235], GREY = [156,163,175], RED = [220,38,38];
+// Dragging and right-clicking don't work with a finger: there a tap opens the player page instead.
+const RB_TOUCH = matchMedia("(hover: none) and (pointer: coarse)").matches;
+const RB_PHONE = matchMedia("(max-width: 700px)");
 const rbShort = (name) => { const i = name.indexOf(" "); return i > 0 ? `${name[0]}. ${name.slice(i + 1)}` : name; };
 
 // Names that don't fit their card switch to "V. Guerrero Jr." form. Checked after every render, move, tab
@@ -31,6 +34,7 @@ const rbShort = (name) => { const i = name.indexOf(" "); return i > 0 ? `${name[
 function rbFitName(card) {
   if (!card.clientWidth) return;
   const nm = card.querySelector(".nm"), full = rbPlayer(card).name;
+  if (RB_PHONE.matches && card.closest(".rb-spot")) { nm.textContent = rbShort(full); return; }
   nm.textContent = full;
   if (nm.scrollWidth > nm.clientWidth) nm.textContent = rbShort(full);
 }
@@ -40,7 +44,8 @@ const rbFit = new ResizeObserver((entries) => entries.forEach(({ target }) => rb
 function rbCard(p) {
   const el = document.createElement("div");
   el.className = "rb-card";
-  el.draggable = true;
+  el.draggable = !RB_TOUCH;
+  if (RB_TOUCH) el.addEventListener("click", () => rbOpenPlayer(p));
   el.dataset.player = JSON.stringify(p);
   const pitcher = p.position === "P";
   const hand = pitcher ? (p.throws ? `${p.throws}HP` : "P") : p.position || "";
@@ -65,6 +70,7 @@ function rbCard(p) {
   rbFit.observe(el);
   return el;
 }
+const rbOpenPlayer = (p) => { location.href = `index.html?player_id=${p.player_id}&role=${p.position === "P" ? "pitcher" : "batter"}`; };
 const rbPlayer = (el) => JSON.parse(el.dataset.player);
 const rbInMain = (el) => $("rb-main").contains(el) && !$("rb-fa").contains(el) && !$("rb-partner-list").contains(el);
 
@@ -255,6 +261,7 @@ function rbEdgeScroll(e) {
 }
 
 function rbInit() {
+  if (RB_TOUCH) $("rb-hint").textContent = "Tap a player for their page";
   $("rb-teams").onclick = (e) => { const id = Number(e.target.dataset.id); if (id) rbLoadTeam(id); };
   $("rb-div").onchange = () => rbShowDivision($("rb-div").value);
   $("rb-partners").onclick = (e) => { const id = Number(e.target.dataset.id); if (id && id !== rb.teamId) rbLoadPartner(id); };
@@ -298,8 +305,7 @@ function rbInit() {
   });
   document.addEventListener("click", () => menu.classList.remove("on"), true);
   $("rb-goto").onclick = () => {
-    const p = rb.menuPlayer; if (!p) return;
-    location.href = `index.html?player_id=${p.player_id}&role=${p.position === "P" ? "pitcher" : "batter"}`;
+    if (rb.menuPlayer) rbOpenPlayer(rb.menuPlayer);
   };
 
   getJSON("/api/roster-board/free-agents").then((fa) => { rb.freeAgents = fa; rbRenderFreeAgents(); });
