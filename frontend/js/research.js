@@ -86,13 +86,45 @@ function rsLinks(links) {
   }));
 }
 
+// The top of a card: the article's own tables (index.json "preview_table") if it has them, else its picture.
+function rsPreview(article) {
+  if (!article.preview_table) {
+    const img = rsEl("img");
+    img.src = article.preview;
+    img.alt = article.preview_alt || "";
+    return rsEl("div", "rs-card-img", img);
+  }
+  const { columns, tables, teams } = article.preview_table;
+  return rsEl("div", "rs-card-tables", tables.map((t) => {
+    const distances = t.rows.map((row) => Math.abs(row.at(-1) - 100));
+    const nearest = Math.min(...distances);
+    const spread = Math.max(...distances) - nearest || 1;
+    return rsEl("table", "", [
+      rsEl("caption", "", t.title),
+      rsEl("thead", "", rsEl("tr", "", columns.map((c) => rsEl("th", "", c)))),
+      rsEl("tbody", "", t.rows.map((row, i) => rsPreviewRow(row, teams[row[0]], (distances[i] - nearest) / spread))),
+    ]);
+  }));
+}
+
+// First cell: the team and its logo in the team's colors. Last cell: a plus score (100 = average) on the
+// site's red (high) to blue (low) scale. extreme is 0 to 1 within the table, so the fade fills the list.
+function rsPreviewRow(row, team, extreme) {
+  const logo = rsEl("img");
+  logo.src = `https://www.mlbstatic.com/team-logos/team-cap-on-dark/${team.id}.svg`;
+  logo.alt = "";
+  const name = rsEl("td", "", rsEl("span", "rs-team", [logo, row[0]]));
+  name.style.background = team.box;
+  name.style.color = team.text;
+  const score = rsEl("td", "", row.at(-1));
+  score.style.background = gradientColor(50 + Math.sign(row.at(-1) - 100) * (15 + 35 * extreme));
+  return rsEl("tr", "", [name, ...row.slice(1, -1).map((v) => rsEl("td", "", v)), score]);
+}
+
 function rsCard(article, body) {
   const words = body.textContent.trim().split(/\s+/).length;
   const minutes = Math.max(1, Math.round(words / RS_WORDS_PER_MINUTE));
   const paragraphs = [...body.querySelectorAll(":scope > p")].slice(0, RS_EXCERPT_PARAGRAPHS);
-  const img = rsEl("img");
-  img.src = article.preview;
-  img.alt = article.preview_alt || "";
   const more = rsEl("button", "rs-btn", "Read more");
   more.type = "button";
   more.addEventListener("click", () => {
@@ -102,7 +134,7 @@ function rsCard(article, body) {
     dialog.querySelector(".rs-win-scroll").scrollTop = 0;
   });
   return rsEl("article", "rs-card", [
-    rsEl("div", "rs-card-img", img),
+    rsPreview(article),
     rsEl("div", "rs-card-body", [
       rsEl("h2", "", article.title),
       rsEl("p", "rs-meta", `By ${article.author} \u00b7 ${article.date} \u00b7 ${minutes} min read`),

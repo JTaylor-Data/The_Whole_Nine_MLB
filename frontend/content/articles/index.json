@@ -8,6 +8,52 @@
       "date": "December 2026",
       "preview": "img/research/luck-plus/preview.jpg",
       "preview_alt": "Tables of the luckiest and unluckiest teams of the last decade by Luck+ score",
+      "preview_table": {
+        "columns": ["Team", "Year", "W-L", "Luck+"],
+        "teams": {
+          "SFG": { "id": 137, "box": "#27251F", "text": "#FD5A1E" },
+          "CLE": { "id": 114, "box": "#00385D", "text": "#FFFFFF" },
+          "MIN": { "id": 142, "box": "#002B5C", "text": "#FFFFFF" },
+          "HOU": { "id": 117, "box": "#002D62", "text": "#EB6E1F" },
+          "MIL": { "id": 158, "box": "#12284B", "text": "#FFC52F" },
+          "CHC": { "id": 112, "box": "#0E3386", "text": "#FFFFFF" },
+          "NYY": { "id": 147, "box": "#0C2340", "text": "#C4CED3" },
+          "ATH": { "id": 133, "box": "#003831", "text": "#EFB21E" },
+          "CHW": { "id": 145, "box": "#27251F", "text": "#C4CED4" },
+          "DET": { "id": 116, "box": "#0C2340", "text": "#FA4616" },
+          "LAA": { "id": 108, "box": "#BA0021", "text": "#C4CED4" },
+          "BAL": { "id": 110, "box": "#DF4601", "text": "#000000" },
+          "ARI": { "id": 109, "box": "#A71930", "text": "#E3D4AD" }
+        },
+        "tables": [
+          {
+            "title": "Luckiest",
+            "rows": [
+              ["SFG", 2021, "107-55", 144],
+              ["CLE", 2022, "92-70", 144],
+              ["MIN", 2019, "101-61", 134],
+              ["HOU", 2019, "107-55", 132],
+              ["MIL", 2017, "86-76", 131],
+              ["CLE", 2024, "92-69", 129],
+              ["CLE", 2025, "88-74", 128],
+              ["CHC", 2016, "103-58", 127]
+            ]
+          },
+          {
+            "title": "Unluckiest",
+            "rows": [
+              ["NYY", 2023, "82-80", 62],
+              ["ATH", 2016, "69-93", 64],
+              ["CHW", 2024, "41-121", 65],
+              ["MIN", 2016, "59-103", 66],
+              ["DET", 2017, "64-98", 67],
+              ["LAA", 2016, "74-88", 68],
+              ["BAL", 2021, "52-110", 68],
+              ["ARI", 2021, "52-110", 69]
+            ]
+          }
+        ]
+      },
       "links": [
         {
           "kind": "github",

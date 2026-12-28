@@ -16,6 +16,15 @@ def test_every_article_has_its_files():
             assert (FRONTEND / src).is_file(), f"{article['slug']}: missing {src}"
 
 
+def test_preview_tables_are_complete():
+    for article in INDEX["articles"]:
+        preview = article.get("preview_table")  # optional: without it the card shows the picture
+        for table in preview["tables"] if preview else []:
+            assert table["title"] and table["rows"]
+            assert all({"id", "box", "text"} <= preview["teams"][row[0]].keys() for row in table["rows"]), "every team needs its logo and colors"
+            assert all(len(row) == len(preview["columns"]) for row in table["rows"])
+
+
 def test_nothing_else_depends_on_the_page():
     """It can be unplugged by deleting its own files and one menu line."""
     own = {"research.html", "research.css", "research.js", "test_research.py", "docx_to_article.py", "research_page.md"}
