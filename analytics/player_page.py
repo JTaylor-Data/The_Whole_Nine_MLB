@@ -13,7 +13,7 @@ from analytics.metrics import classify_pitcher_roles
 from analytics.percentiles import competitive_swings
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
-    STRIKEOUT_EVENTS, WALK_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, UNFINISHED_PA_EVENTS,
+    STRIKEOUT_EVENTS, WALK_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, NOT_WOBA_EVENTS, UNFINISHED_PA_EVENTS,
     _pa_outcome_metrics, _pitch_rate_metrics, _barrel_rate, woba_weights,
 )
 from config.qualifiers import MODEL_EXCLUDED
@@ -123,6 +123,7 @@ def league_average_batter_row(conn, season, throws_filter=None):
     sac_fly_list = ",".join("?" * len(SAC_FLY_EVENTS))
     not_ab_list = ",".join("?" * len(NOT_AB_EVENTS))
     strikeout_list = ",".join("?" * len(STRIKEOUT_EVENTS))
+    not_woba_list = ",".join("?" * len(NOT_WOBA_EVENTS))
     woba_cases = " ".join(f"WHEN '{event}' THEN {weight}" for event, weight in woba_weights(season).items())
     query = f"""
         SELECT
@@ -138,8 +139,9 @@ def league_average_batter_row(conn, season, throws_filter=None):
             SUM(CASE WHEN events IN ({not_ab_list}) THEN 1 ELSE 0 END) AS not_ab,
             SUM(CASE WHEN events IN ({strikeout_list}) THEN 1 ELSE 0 END) AS k,
             SUM(CASE WHEN events = 'home_run' THEN 1 ELSE 0 END) AS hr,
-            SUM(CASE WHEN woba_denom = 1 THEN 1 ELSE 0 END) AS woba_n,
-            SUM(CASE WHEN woba_denom = 1 THEN CASE events {woba_cases} ELSE 0 END ELSE 0 END) AS woba_sum,
+            SUM(CASE WHEN events IN ({not_woba_list}) THEN 1 ELSE 0 END) AS not_woba,
+            SUM(CASE events {woba_cases} ELSE 0 END) AS woba_sum,
+            SUM(CASE WHEN woba_denom = 1 THEN 1 ELSE 0 END) AS xwoba_n,
             SUM(CASE WHEN woba_denom = 1 THEN estimated_woba_using_speedangle ELSE 0 END) AS xwoba_sum,
             SUM(CASE WHEN events IS NOT NULL AND launch_speed IS NOT NULL THEN 1 ELSE 0 END) AS batted_n,
             SUM(CASE WHEN events IS NOT NULL AND launch_speed IS NOT NULL
@@ -150,18 +152,18 @@ def league_average_batter_row(conn, season, throws_filter=None):
         FROM pitches
         {where}
     """
-    # Placeholders must line up left-to-right with the query text: all six
+    # Placeholders must line up left-to-right with the query text: all seven
     # CASE-WHEN IN-lists come before the WHERE clause's own params (season
     # [, p_throws]), since {where} is substituted after them, right before
     # "FROM pitches".
     query_params = (
         tuple(SWING_DESCRIPTIONS) + tuple(WHIFF_DESCRIPTIONS)
         + tuple(WALK_EVENTS) + tuple(SAC_FLY_EVENTS) + tuple(NOT_AB_EVENTS) + tuple(STRIKEOUT_EVENTS)
-        + tuple(params)
+        + tuple(NOT_WOBA_EVENTS) + tuple(params)
     )
     r = conn.execute(query, query_params).fetchone()
     (swings, whiffs, n_pa, hits, tb, bb, hbp, sf, not_ab, k, hr,
-     woba_n, woba_sum, xwoba_sum, batted_n, barrels) = r
+     not_woba, woba_sum, xwoba_n, xwoba_sum, batted_n, barrels) = r
 
     if not n_pa:
         return dict(OPS=np.nan, wOBA=np.nan, xwOBA=np.nan, K_pct=np.nan, babip=np.nan,
@@ -176,8 +178,9 @@ def league_average_batter_row(conn, season, throws_filter=None):
     babip_den = ab - k - hr + sf
     babip = (hits - hr) / babip_den if babip_den > 0 else np.nan
 
+    woba_n = n_pa - not_woba
     woba = woba_sum / woba_n if woba_n else np.nan
-    xwoba = xwoba_sum / woba_n if woba_n else np.nan
+    xwoba = xwoba_sum / xwoba_n if xwoba_n else np.nan
 
     return dict(
         OPS=ops, wOBA=woba, xwOBA=xwoba, K_pct=k / n_pa, babip=babip,

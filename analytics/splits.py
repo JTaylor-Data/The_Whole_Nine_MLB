@@ -48,6 +48,10 @@ def woba_weights(season):
 
 NOT_AB_EVENTS = WALK_EVENTS | HBP_EVENTS | SAC_FLY_EVENTS | SAC_BUNT_EVENTS | {"catcher_interf"}
 
+# Plate appearances left out of wOBA. Counted from the event: Statcast's own woba_denom flag is blank on
+# hundreds of real plate appearances a season (it is blank where the expected stats are blank too).
+NOT_WOBA_EVENTS = SAC_BUNT_EVENTS | {"intent_walk", "catcher_interf"}
+
 SWING_DESCRIPTIONS = {
     "swinging_strike", "swinging_strike_blocked", "foul", "foul_tip",
     "hit_into_play", "foul_bunt", "missed_bunt", "bunt_foul_tip", "swinging_pitchout",
@@ -144,9 +148,10 @@ def _pa_outcome_metrics(pa_df, season):
     babip_den = ab - k - hr + sf
     babip = (hits - hr) / babip_den if babip_den > 0 else np.nan
 
+    woba_n = n_pa - events.isin(NOT_WOBA_EVENTS).sum()
+    woba = events.map(woba_weights(season)).sum() / woba_n if woba_n else np.nan
     qualifying = pa_df["woba_denom"] == 1
     denom = qualifying.sum()
-    woba = events[qualifying].map(woba_weights(season)).sum() / denom if denom else np.nan
     xwoba = pa_df.loc[qualifying, "estimated_woba_using_speedangle"].sum() / denom if denom else np.nan
 
     return dict(AVG=avg, OBP=obp, OPS=ops, wOBA=woba, xwOBA=xwoba, K_pct=k / n_pa, babip=babip, n_pa=n_pa)
