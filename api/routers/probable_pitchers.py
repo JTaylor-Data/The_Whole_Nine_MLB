@@ -11,7 +11,6 @@ frontend can display it visibly.
 """
 import logging
 from datetime import date
-from pathlib import Path
 
 import numpy as np
 import requests
@@ -24,8 +23,8 @@ from analytics.location_v3_model import _raw_predictions as _loc_raw
 from analytics.location_features import to_plus_scale
 from api.routers.deception_report import _raw_predictions_table as _dec_scores_table
 
-from api.cache import ttl_cache
-from api.db import get_conn
+from api.cache import ttl_cache, ttl_cache_all_args
+from api.db import DB_PATH, get_conn
 from config.model_policy import CURRENT_SEASON
 from api.routers.deception_report import REPORT_SEASON as DECEPTION_REPORT_SEASON
 
@@ -111,20 +110,17 @@ def _pitcher_scores(conn, season, pitcher_id):
     return {"stuff_plus": stuff, "tunneling_plus": tun, "location_plus": loc, "deception_plus": dec}
 
 
-@ttl_cache()
+@ttl_cache_all_args()
 def _recent_starts(pitcher_ids, season, n=5):
-    """{pitcher_id: line over their last n starts} from MLB's official game logs, in one request."""
+    """{pitcher_id: line over their last n starts} from MLB's official game logs, in one request.
+    Raises when MLB cannot be reached, so a failure is never remembered as "no starts"."""
     if not pitcher_ids:
         return {}
-    try:
-        resp = requests.get("https://statsapi.mlb.com/api/v1/people", params={
-            "personIds": ",".join(map(str, pitcher_ids)),
-            "hydrate": f"stats(group=[pitching],type=[gameLog],season={season},gameType=R)",
-        }, timeout=20)
-        resp.raise_for_status()
-    except requests.RequestException as e:
-        log.warning("game logs unavailable: %s", e)
-        return {}
+    resp = requests.get("https://statsapi.mlb.com/api/v1/people", params={
+        "personIds": ",".join(map(str, pitcher_ids)),
+        "hydrate": f"stats(group=[pitching],type=[gameLog],season={season},gameType=R)",
+    }, timeout=20)
+    resp.raise_for_status()
     out = {}
     for person in resp.json()["people"]:
         games = [g["stat"] for s in person.get("stats", []) for g in s.get("splits", [])]
@@ -171,6 +167,14 @@ def _player_name(conn, player_id):
     return row[0] if row else None
 
 
+@ttl_cache_all_args(ttl_seconds=600)
+def _fetch_schedule(day):
+    """Store one day's games from MLB. At most once every ten minutes per day, so a date with no games
+    doesn't ask MLB again on every view."""
+    from data.mlb_stats_api import schedule
+    schedule(day, day, db_path=DB_PATH)
+
+
 @router.get("/probable-pitchers")
 def get_probable_pitchers(
     date: str = Query(None, description="YYYY-MM-DD, defaults to today"),
@@ -180,9 +184,8 @@ def get_probable_pitchers(
     """
     Games for a given date with probable starters and their model scores.
 
-    If the schedule_games cache is empty for the requested date, falls back
-    to a live MLB Stats API call (no caching to DB in the fallback path —
-    the live data is still returned, just not stored).
+    If schedule_games has nothing for the requested date, that day is fetched
+    from MLB and stored first.
     """
     game_date = date or str(__import__("datetime").date.today())
 
@@ -197,16 +200,12 @@ def get_probable_pitchers(
         (game_date,),
     ).fetchall()
 
-    import os
-    _db = os.path.join(str(Path(__file__).resolve().parent.parent.parent), "mlb_data.db")
-
     # Fetch from live API if: no cached rows at all, OR rows exist but all
     # have empty game_time_et (means they were stored before the strftime fix)
     needs_fetch = not rows or all(not r[10] for r in rows)
     if needs_fetch:
         try:
-            from data.mlb_stats_api import schedule as mlb_schedule
-            mlb_schedule(game_date, game_date, db_path=_db)
+            _fetch_schedule(game_date)
             rows = conn.execute(
                 """SELECT game_pk, game_date, home_team_id, away_team_id,
                           home_probable_pitcher_id, away_probable_pitcher_id,
@@ -221,7 +220,11 @@ def get_probable_pitchers(
             pass
 
     pulled_at = rows[0][8] if rows else None
-    recent = _recent_starts(tuple(sorted({pid for r in rows for pid in r[4:6] if pid})), season)
+    try:
+        recent = _recent_starts(tuple(sorted({pid for r in rows for pid in r[4:6] if pid})), season)
+    except requests.RequestException as e:
+        log.warning("game logs unavailable: %s", e)
+        recent = {}
     games = []
     for r in rows:
         # rows may have 11 cols (old DB) or 13 cols (with team names)
