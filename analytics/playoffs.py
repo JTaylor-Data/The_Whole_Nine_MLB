@@ -59,6 +59,9 @@ BENCH_SIZE = 4
 ROTATION_SIZE = 3   # top 3 only, per direction - not the full 5-man rotation
 BULLPEN_SIZE = 7
 REGULAR_SEASON_GAMES = 162  # a team logging more than this many real games this season is a live signal real postseason games have started
+# Teams per league that got in without winning their division: 2 before 2022, 3 since. In 2020 it was the three
+# second-place teams and the next two records, which that year were also the five best records.
+WILD_CARDS = {**dict.fromkeys(range(2012, 2022), 2), 2020: 5}
 WC_RACE_DISPLAY_LIMIT = 10  # the race is only meaningful near the cutline - per direction, the list doesn't need to go past 10
 
 # Postseason round roster types stored in the rosters table, in descending
@@ -107,9 +110,23 @@ def _head_to_head_wins(conn, season, team_a, team_b):
     return a_wins, b_wins
 
 
+def _division_win_pct(conn, season, team):
+    """A team's record inside its own division, MLB's second tiebreaker. It decided 2020: Milwaukee over
+    San Francisco, who never met."""
+    wins, games = conn.execute("""
+        SELECT SUM((CAST(final_score AS INTEGER) > CAST(SUBSTR(final_score, INSTR(final_score, '-') + 1) AS INTEGER))
+                   = (g.home_team = :team)), COUNT(*)
+        FROM games g JOIN teams me ON me.team_id = :team
+        JOIN teams opp ON opp.team_id = CASE WHEN g.home_team = :team THEN g.away_team ELSE g.home_team END
+        WHERE g.season = :season AND :team IN (g.home_team, g.away_team) AND g.final_score LIKE '%-%'
+          AND opp.league = me.league AND opp.division = me.division
+    """, {"team": str(team), "season": season}).fetchone()
+    return wins / games if games else 0
+
+
 def _sorted_ranked(conn, season, div_df):
     """Ranks by win_pct (run_diff as a distant fallback ONLY for breaking a
-    tie head-to-head can't resolve), but an exact win_pct tie between two
+    tie head-to-head and division records can't resolve), but an exact win_pct tie between two
     adjacent teams is re-checked against their real head-to-head record
     first - real MLB's actual tiebreaker, not run differential (see
     _head_to_head_wins). Only handles a clean pairwise tie precisely; a
@@ -123,7 +140,8 @@ def _sorted_ranked(conn, season, div_df):
         if ranked.loc[i, "win_pct"] == ranked.loc[i + 1, "win_pct"]:
             a_id, b_id = int(ranked.loc[i, "team_id"]), int(ranked.loc[i + 1, "team_id"])
             a_wins, b_wins = _head_to_head_wins(conn, season, a_id, b_id)
-            if b_wins > a_wins:
+            if b_wins > a_wins or (
+                    a_wins == b_wins and _division_win_pct(conn, season, b_id) > _division_win_pct(conn, season, a_id)):
                 ranked.loc[[i, i + 1]] = ranked.loc[[i + 1, i]].values
         i += 1
     return ranked
@@ -167,9 +185,8 @@ def wildcard_race(conn, season, standings_df, league):
     MLB rules mean a division leader can never also hold a wild card spot
     even if their record would otherwise qualify, so they're excluded here
     (see division_leaders for their own listing). `in_wc_spot` marks the
-    current top 3 - the actual bracket-qualifying cutoff. `games_back` is
-    measured from the LAST wild card spot (seed 6, i.e. rank 3 of this
-    list) - the real "how close to being knocked out/how close to getting
+    teams that qualify (see WILD_CARDS). `games_back` is
+    measured from the LAST wild card spot - the real "how close to being knocked out/how close to getting
     in" number; teams already in a wild card spot get games_back=None
     (displayed as "-"), matching the standard convention that a team ahead
     of the cutline doesn't have a deficit to report."""
@@ -179,7 +196,8 @@ def wildcard_race(conn, season, standings_df, league):
     ranked = _sorted_ranked(conn, season, contenders).reset_index(drop=True)
     if ranked.empty:
         return []
-    cutline = ranked.iloc[min(2, len(ranked) - 1)]  # last (3rd) wild card spot
+    spots = WILD_CARDS.get(season, 3)
+    cutline = ranked.iloc[min(spots, len(ranked)) - 1]  # last wild card spot
     out = []
     for i, row in ranked.iterrows():
         if i >= WC_RACE_DISPLAY_LIMIT:  # the race is only meaningful near the cutline - no need to list every non-contender down to last place
@@ -195,8 +213,8 @@ def wildcard_race(conn, season, standings_df, league):
             "win_pct": round(float(row["win_pct"]), 3),
             "run_diff": int(row["run_diff"]),
             "rank": i + 1,
-            "in_wc_spot": i < 3,
-            "games_back": None if i < 3 else round(gb, 1),
+            "in_wc_spot": i < spots,
+            "games_back": None if i < spots else round(gb, 1),
         })
     return out
 
@@ -215,7 +233,7 @@ def playoff_bracket(conn, season, standings_df, league):
     leader_ids = set(int(x) for x in leaders_ranked["team_id"])
 
     wc_pool = league_df[~league_df["team_id"].astype(int).isin(leader_ids)]
-    wc_ranked = _sorted_ranked(conn, season, wc_pool).head(3)
+    wc_ranked = _sorted_ranked(conn, season, wc_pool).head(WILD_CARDS.get(season, 3))
 
     def seed_row(row, seed):
         return {
@@ -336,7 +354,8 @@ def _matchup_from_games(games):
         "team_a": {"team_id": a_id, "name": team_names[a_id]},
         "team_b": {"team_id": b_id, "name": team_names[b_id]},
         "winner_team_id": winner_id,
-        "record": f"{win_a}-{win_b}" if (win_a or win_b) else None,
+        "record": None,
+        "wins": wins,  # {team_id: wins}; unified_bracket turns it into the record
     }
 
 
@@ -347,7 +366,7 @@ def real_postseason_bracket(season):
         {"al": {"wildcard": [...], "division": [...], "championship": [...]},
          "nl": {same shape},
          "world_series": {...} or None}
-    Each matchup dict is {team_a, team_b, winner_team_id, record} - see
+    Each matchup dict is {team_a, team_b, winner_team_id, record, wins} - see
     _matchup_from_games. Rounds that haven't happened yet simply have an
     empty/short list (or world_series=None) rather than a guessed entry."""
     games = _fetch_postseason_games(season)
@@ -643,6 +662,11 @@ def unified_bracket(conn, standings_df, season):
         for league in ("al", "nl"):
             _normalize_league_matchup_order(real[league])
         _fill_cs_from_ds(real)
+        # Written last, so the score follows the order the teams ended up in.
+        for m in [real["world_series"], *(m for lg in ("al", "nl") for games in real[lg].values() for m in games)]:
+            wins = m.pop("wins", None) if m else None
+            if wins:
+                m["record"] = f"{wins.get(m['team_a']['team_id'], 0)}-{wins.get(m['team_b']['team_id'], 0)}"
         return {"season": season, "is_real": True, "postseason_started": True, **real}
     projected = _projected_unified_bracket(conn, season, standings_df)
     return {"season": season, "is_real": False, "postseason_started": postseason_started(standings_df), **projected}
