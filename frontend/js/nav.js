@@ -119,6 +119,14 @@ function initSubNav() {
   }).catch(() => {});
 }
 
+// Outing breakdowns are for pitchers only, so that sub-tab is hidden while the current player is a hitter.
+function syncOutingTab() {
+  const tab = document.querySelector('#subnav a[href="outings.html"]:not(.active)');
+  const current = typeof PlayerContext !== "undefined" ? PlayerContext.getCurrent() : null;
+  if (tab) tab.hidden = !!current && current.role === "batter";
+}
+document.addEventListener("currentplayerchange", syncOutingTab);
+
 // Team card popup - click ANY team logo anywhere on the site. Wired here
 // (not a per-page script) specifically so it works everywhere without
 // touching every page that happens to render a team logo: event
@@ -325,5 +333,6 @@ function initTeamCard() {
 document.addEventListener("DOMContentLoaded", () => {
   initNav();
   initSubNav();
+  syncOutingTab();
   initTeamCard();
 });
