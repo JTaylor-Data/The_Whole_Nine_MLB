@@ -10,7 +10,6 @@ KNOWN = {
     2019: ["sprint_speed: 0 of 601 differ; 0 missing; 1 no longer listed"],
     2022: ["batters faced: official 182,052, stored 182,051"],
     2025: ["oaa: 1 of 568 differ, largest gap 2; 0 missing; 0 no longer listed"],
-    2026: ["Deception+: scores cover 74% of pitches"],  # model to-do
 }
 
 

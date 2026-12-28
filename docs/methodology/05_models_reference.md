@@ -66,11 +66,11 @@ Active version controlled by `config/model_policy.py`.
 **Created:** 2026-10-04  
 **Features (4):** release_pos_x_as, release_pos_z, release_extension, arm_angle  
 **Season dropped from v2:** Pre-registered rule — inconclusive season effect → drop  
-**Unit:** pitcher-season (scaled to mean=100, sd=15)  
+**Unit:** pitcher-season (scaled to mean=100, sd=10 within each season; 300 usable pitches minimum)  
 **Fold assignment:** pitcher_id mod 5 (pitcher-level CV, no data leakage)  
 **EB shrinkage K:** 300  
 **Scored seasons:** 2021–2026  
-**Inference:** `analytics/deception_plus_model.py`
+**Scoring:** `rescore_deception` in `tools/maintenance/rescore_models.py`, weekly in season
 
 **Note:** Deception+ measures arm-slot disguise (release position + extension + arm angle). It does NOT capture delivery timing — that is a separate research direction (video-based, not yet scaled).
 

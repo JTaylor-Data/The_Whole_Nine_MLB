@@ -85,9 +85,8 @@ TUNNELING_PLUS = {
 }
 
 DECEPTION_PLUS = {
-    # MIN_PITCHES = 100 enforced in analytics/deception_model.py pitcher_deception_breakdown()
-    "min_pitches_scoring": 100,
-    "min_pitches_leaderboard": 100,
+    "min_pitches_scoring": 300,
+    "min_pitches_leaderboard": 300,
     # arm_angle available from ~2021; effective scoring range is 2021–2026 even though
     # the model meta lists 2015–2026 as trained seasons (see docs/methodology/02_open_decisions.md ND-02)
     "available_seasons": list(range(2021, 2027)),
@@ -97,10 +96,8 @@ DECEPTION_PLUS = {
         "arm_angle is populated in Statcast (introduced mid-2020, reliable from 2021)."
     ),
     "notes": (
-        "MIN_PITCHES=100 check in pitcher_deception_breakdown(); returns None if feat.empty or < 100 after dropna. "
-        "Requires pitcher_bio record (height_in, weight_lb). REPORT_SEASON = 2026 "
-        "hardcoded in api/routers/deception_report.py:25 — no season selector yet. "
-        "See docs/methodology/02_open_decisions.md ND-02 and ND-03."
+        "Scored by tools/maintenance/rescore_models.py from the v2b fold models; read from the stored score "
+        "file, never computed per request. See docs/methodology/02_open_decisions.md ND-02 and ND-03."
     ),
 }
 

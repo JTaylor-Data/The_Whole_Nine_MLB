@@ -13,7 +13,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 
 from api.cache import ttl_cache_all_args
-from config.model_policy import CURRENT_SEASON, DECEPTION_ACTIVE_VERSION, DECEPTION_PLUS
+from config.model_policy import CURRENT_SEASON, DECEPTION_ACTIVE_VERSION
 
 router = APIRouter(prefix="/api/deception")
 

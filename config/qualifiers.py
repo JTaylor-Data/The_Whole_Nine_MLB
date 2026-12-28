@@ -25,8 +25,8 @@ LOCATION_MIN_PITCHES_2020: int = 111  # 300 * 0.37
 TUNNELING_MIN_PITCHES_SCORING: int = 100
 TUNNELING_MIN_PITCHES_LEADERBOARD: int = 100
 
-# Deception+ v2b — no explicit minimum; returns empty if features are empty after dropna
-DECEPTION_MIN_PITCHES_SCORING = None
+# Deception+ v2b: tools/maintenance/rescore_models.py scores pitchers with this many usable pitches
+DECEPTION_MIN_PITCHES_SCORING = 300
 
 # ---------------------------------------------------------------------------
 # 2020 short-season scaling
