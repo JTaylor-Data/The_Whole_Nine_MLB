@@ -42,9 +42,7 @@
     </div>
     <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&(m.season_phase!=='REGULAR_SEASON'||m.season_started===false)){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
     <div class="muted" style="font-size:12px; margin-bottom:10px;">
-      Best overall record in the league highlighted in gold. Standings computed from full-season game results
-      via the site's own data, not a live standings feed - refresh with the "Refresh data" button after re-running
-      the ingestion scripts.
+      Best record in the league is highlighted. Standings are calculated from final game scores.
     </div>
 
     <div id="divisions-mount"></div>
