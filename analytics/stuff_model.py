@@ -289,12 +289,18 @@ def compute_stuff_plus(conn, season):
     """DataFrame indexed by (pitcher_id, pitch_type) with columns:
     n_pitches, stuff_plus - blended across both batter sides. Small
     samples are shrunk toward the pitch type's league mean (see
+def _empty_table(levels):
+    """The table of a season with no scores (2015, or before Opening Day), indexed like any other."""
+    return pd.DataFrame(columns=["n_pitches", "stuff_plus"],
+                        index=pd.MultiIndex.from_arrays([[]] * len(levels), names=levels))
+
+
     `_shrinkage_params`) before converting to the Stuff+ scale.
     Scores are normalized league-wide (all pitch types pooled) so that
     cross-type differences in average value remain visible in the output."""
     raw = _raw_predictions(conn, season)
     if raw.empty or raw["pred"].std() == 0:
-        return pd.DataFrame(columns=["n_pitches", "stuff_plus"])
+        return _empty_table(["pitcher_id", "pitch_type"])
     k_by_type, fallback_k, type_means = _shrinkage_params(raw)
     g = _shrunk_group_means(raw, ["pitcher_id", "pitch_type"], k_by_type, fallback_k, type_means)
     norm_mean = float(raw["pred"].mean())
@@ -323,7 +329,7 @@ def compute_stuff_plus_by_stand(conn, season):
     Scores are normalized league-wide (same as compute_stuff_plus)."""
     raw = _raw_predictions(conn, season)
     if raw.empty or raw["pred"].std() == 0:
-        return pd.DataFrame(columns=["n_pitches", "stuff_plus"])
+        return _empty_table(["pitcher_id", "pitch_type", "stand"])
     k_by_type, fallback_k, type_means = _shrinkage_params(raw)
     g = _shrunk_group_means(raw, ["pitcher_id", "pitch_type", "stand"], k_by_type, fallback_k, type_means)
     norm_mean = float(raw["pred"].mean())
@@ -335,8 +341,7 @@ def compute_stuff_plus_by_stand(conn, season):
 def overall_stuff_plus(stuff_plus_table, pitcher_id):
     """Usage-weighted average Stuff+ across every pitch type this pitcher
     throws, from the table returned by compute_stuff_plus."""
-    if "pitcher_id" not in stuff_plus_table.index.names or \
-            pitcher_id not in stuff_plus_table.index.get_level_values("pitcher_id"):
-        return np.nan  # also the empty table of a season with no games yet
+    if pitcher_id not in stuff_plus_table.index.get_level_values("pitcher_id"):
+        return np.nan
     rows = stuff_plus_table.xs(pitcher_id, level="pitcher_id")
     return np.average(rows["stuff_plus"], weights=rows["n_pitches"])
