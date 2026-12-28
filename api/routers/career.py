@@ -30,6 +30,7 @@ from analytics.stuff_model import compute_stuff_plus_if_cached, overall_stuff_pl
 from analytics.tunneling_v2_model import raw_predictions_if_cached as _tun_raw_if_cached
 from analytics.location_v3_model import raw_predictions_if_cached as _loc_raw_if_cached
 from analytics.location_features import to_plus_scale
+from analytics.score_parquet_cache import score_path
 from api.routers.deception_report import _bracket as _deception_bracket
 
 router = APIRouter(prefix="/api")
@@ -156,16 +157,12 @@ def _pitcher_scores_from_parquets_live(pitcher_id, season):
     This is preferred over _pitcher_scores_from_db for past seasons because the DB table
     (pitcher_model_scores) may have been populated by an older model version, while the
     parquets in parquets/ always reflect the active model versions (v4, v3, v3)."""
-    from pathlib import Path
-    import pandas as pd
-    SCORES_DIR = Path(__file__).resolve().parent.parent.parent / "parquets"
-
     result = {}
 
     # Stuff+ v4
     try:
         from analytics.stuff_model import STUFF_ACTIVE_VERSION
-        sp_path = SCORES_DIR / f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet"
+        sp_path = score_path(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
         if sp_path.exists():
             raw = pd.read_parquet(sp_path)
             sub = raw[raw["pitcher_id"] == pitcher_id]
@@ -190,7 +187,7 @@ def _pitcher_scores_from_parquets_live(pitcher_id, season):
 
     # Tunneling+ v3 parquet
     try:
-        tun_path = SCORES_DIR / f"tunneling_plus_v3_{season}.parquet"
+        tun_path = score_path(f"tunneling_plus_v3_{season}.parquet")
         if tun_path.exists():
             raw = pd.read_parquet(tun_path)
             sub = raw[raw["pitcher_id"] == pitcher_id]["xrv"]
@@ -203,7 +200,7 @@ def _pitcher_scores_from_parquets_live(pitcher_id, season):
 
     # Location+ v3 parquet
     try:
-        loc_path = SCORES_DIR / f"location_plus_v3_{season}.parquet"
+        loc_path = score_path(f"location_plus_v3_{season}.parquet")
         if loc_path.exists():
             raw = pd.read_parquet(loc_path)
             sub = raw[raw["pitcher_id"] == pitcher_id]["xrv"]
@@ -230,12 +227,11 @@ def _compute_season_pitcher_scores(season):
     """{pitcher_id: scores} for every pitcher in a season's score parquets, with
     the same formulas as _pitcher_scores_from_parquets_live but one pass per
     parquet instead of one pass per pitcher."""
-    SCORES_DIR = Path(__file__).resolve().parent.parent.parent / "parquets"
     stuff, tun, loc = {}, {}, {}
 
     try:
         from analytics.stuff_model import STUFF_ACTIVE_VERSION, _shrinkage_params, _shrunk_group_means
-        sp_path = SCORES_DIR / f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet"
+        sp_path = score_path(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
         if sp_path.exists():
             raw = pd.read_parquet(sp_path)
             norm_mean = float(raw["pred"].mean())
@@ -255,7 +251,7 @@ def _compute_season_pitcher_scores(season):
         pass
 
     try:
-        tun_path = SCORES_DIR / f"tunneling_plus_v3_{season}.parquet"
+        tun_path = score_path(f"tunneling_plus_v3_{season}.parquet")
         if tun_path.exists():
             raw = pd.read_parquet(tun_path)
             m, s = raw["xrv"].mean(), raw["xrv"].std()
@@ -270,7 +266,7 @@ def _compute_season_pitcher_scores(season):
 
     try:
         from analytics.location_v3_model import _min_pitches
-        loc_path = SCORES_DIR / f"location_plus_v3_{season}.parquet"
+        loc_path = score_path(f"location_plus_v3_{season}.parquet")
         if loc_path.exists():
             raw = pd.read_parquet(loc_path)
             min_p = _min_pitches(season)

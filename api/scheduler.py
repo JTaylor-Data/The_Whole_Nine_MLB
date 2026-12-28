@@ -16,10 +16,8 @@ Weekly rescore
 --------------
 Every Sunday at 5:00 AM America/Toronto the score cache is refreshed: tools/maintenance/rescore_models.py
 is run for the current season (past seasons are static and never need a rescore).
-The fresh parquets are picked up on the NEXT server restart or cache refresh.
-To get them into the live cache immediately after the rescore finishes, the
-weekly job also invalidates the model TTL caches so the parquets are re-injected
-on the next request (which hits warmup's usual background path).
+The new score files go next to the database (analytics/score_parquet_cache.py), so they survive the nightly
+restart. The job then clears the model caches and rewarms them.
 """
 import logging
 import os
@@ -46,6 +44,7 @@ WEEKLY_RESCORE_HOUR    = 5   # 5:00 AM Toronto - moved from 4 so it doesn't
                              # run alongside the 4:00 daily refresh on Sundays
 
 ROOT = Path(__file__).resolve().parent.parent
+RESCORE_TIMEOUT_SECONDS = 3 * 3600
 
 
 def _next_daily_run():
@@ -93,10 +92,15 @@ def _run_rescore(season: int):
         log.info("starting weekly rescore for season %s...", season)
         result = subprocess.run(
             [sys.executable, str(script), "--season", str(season), "--model", "all"],
-            capture_output=True, text=True, cwd=str(ROOT),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT),
+            timeout=RESCORE_TIMEOUT_SECONDS, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
-        if result.returncode == 0:
-            log.info("weekly rescore complete:\n%s", result.stdout[-2000:])
+        if result.returncode != 0:
+            log.error("weekly rescore failed (exit %s):\n%s", result.returncode, result.stderr[-2000:])
+            pull.email_problem([f"Weekly model rescore: {result.stderr.strip()[-600:] or 'stopped, probably out of memory'}"])
+        # Each model saves its own file, so one failing does not hold back the others.
+        if "saved" in result.stdout:
+            log.info("weekly rescore:\n%s", result.stdout[-2000:])
             # The player-page tables (Stuff+, Location+, Tunneling+ and everything derived from them) are
             # cached on top of the raw predictions, so they must go too or the new scores would only appear
             # after the next pull with new pitches. The warm-up below rebuilds them.
@@ -127,10 +131,9 @@ def _run_rescore(season: int):
             # before the next user request arrives.
             from api.warmup import warm_cache_background
             warm_cache_background()
-        else:
-            log.error("weekly rescore failed (exit %s):\n%s", result.returncode, result.stderr[-2000:])
     except Exception as e:
         log.error("weekly rescore exception: %s", e)
+        pull.email_problem([f"Weekly model rescore: {type(e).__name__}: {e}"])
 
 
 def _daily_loop():

@@ -14,7 +14,7 @@ one 1 GB shared-CPU machine, volume `/data`).
    api/pull.py  ->  SQLite DB on the /data volume (mlb_data.db, ~4.4 GB)
         |                      + pull_state.json (when the last pull finished)
         v   only if new pitches arrived
-   precompute tunneling pairs (subprocess) -> parquets/ on the CONTAINER disk
+   precompute tunneling pairs (subprocess) -> /data/parquets/ on the volume
         |
         v
    warm-up (current season only) -> in-memory caches (lost on restart)
@@ -27,14 +27,15 @@ Two kinds of storage matter:
 
 | Storage | Survives restart/deploy? | Holds |
 |---|---|---|
-| `/data` volume | yes | `mlb_data.db` (+ WAL), `pull_state.json` |
-| Container disk (`/app/...`, incl. `parquets/`) | **no, rebuilt from the deployed image** | score parquets, tunneling parquets, percentile pools, the two snapshot JSONs |
+| `/data` volume | yes | `mlb_data.db` (+ WAL), `pull_state.json`, `parquets/` (score files the app writes itself) |
+| Container disk (`/app/...`, incl. `parquets/`) | **no, rebuilt from the deployed image** | the deployed score parquets, percentile pools, the two snapshot JSONs |
 | Process memory (TTL caches) | no | pools, model tables, leaderboards |
 
-Everything under `parquets/` that the app writes at runtime (weekly rescore, daily
-tunneling-pairs precompute, newly built percentile pools) lands on the container
-disk, so a restart or redeploy goes back to whatever was in the image. See
-"Risks" below.
+The weekly rescore and the daily tunneling-pairs precompute write to `/data/parquets/`
+(`LIVE_DIR` in `analytics/score_parquet_cache.py`), and `score_path()` reads that copy before
+the deployed one. So a file on the volume also wins over a newer one in a deploy: after
+rescoring a season by hand and deploying it, delete that season's file from `/data/parquets/`.
+Percentile pools built at runtime still land on the container disk and are rebuilt after a restart.
 
 ## 2. Schedule at a glance
 
@@ -42,11 +43,9 @@ disk, so a restart or redeploy goes back to whatever was in the image. See
 |---|---|---|
 | Every server start | Full data pull + warm-up, **unless** a pull finished <2h ago (then warm-up only) | `api/scheduler.py` `start()` |
 | Daily 04:00 America/Toronto | Full data pull + warm-up | `api/scheduler.py` `_daily_loop` |
-| Mondays, inside the scheduled pull (also any day the stored rankings are over 7 days old, so a missed Monday is made up) | Prospect rankings + scouting refresh (uses the server's date, i.e. UTC on Fly) | `api/pull.py` `_run` |
-| Sundays 05:00 Toronto | Model rescore for the current season; **skipped unless the clock says regular season** | `api/scheduler.py` `_weekly_rescore_loop` |
+| Mondays, inside the scheduled pull (also any day the stored rankings are over 7 days old, so a missed Monday is made up) | Prospect rankings + scouting refresh (uses the server's date, which is Eastern: `TZ` in the `Dockerfile`) | `api/pull.py` `_run` |
+| Sundays 05:00 Toronto | Model rescore for the current season (Stuff+, Tunneling+, Location+, Deception+), a problem is emailed; **skipped unless the clock says regular season** | `api/scheduler.py` `_weekly_rescore_loop` |
 | On demand | "Refresh data" button (`POST /api/admin/pull-data`, light warm-up) and `POST /api/admin/refresh-cache` (clear everything + warm); both need the admin token | `api/main.py` |
-
-Not refreshed by anything: Deception+ (section 5).
 
 ## 3. The daily pull, step by step (`api/pull.py` `_run`)
 
@@ -63,10 +62,10 @@ Not refreshed by anything: Deception+ (section 5).
 | 7 | Stale-number audit (weekly, last step) | Same sources as above | `/data/audit_report.txt` | Read-only, in its own process. Logs a warning if anything is out of date. |
 | 8 | Record completion | - | `/data/pull_state.json` | Written whenever the pull succeeds, even with zero new pitches. This is what the nav's "Refreshed ..." label shows. |
 | 9 | If new pitches arrived: clear caches | - | memory | Now clears only entries involving the current season (or no season); finished seasons' entries are kept. |
-| 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). |
+| 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `/data/parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). |
 | 11 | Warm-up | - | memory | See section 4. |
 
-A failed step logs and the pull continues where it can; a failure before step 8
+A failed step (including a source that could not be read) logs, is emailed, and the pull continues where it can; a failure before step 8
 leaves the "Refreshed" time unchanged.
 
 ## 4. Warm-up (`api/warmup.py`) - current season only
@@ -93,15 +92,12 @@ and cached.
 | `parquets/percentile_pools/<season>/*.parquet` | built lazily on first request, or `tools/build_percentile_pools.py` / `tools/build_unqualified_pools.py` | qualified percentile pools and unqualified pitcher pools (version hash includes the season's row count, so a changed season rebuilds itself) | every percentile on the player page |
 | `parquets/tunneling_pairs_*.parquet`, `tunneling_totals_*.parquet` | `tools/precompute_tunneling_pairs.py` (also run by the daily pull when new pitches arrive) | per-pitcher tunneling pair tables | player page tunneling card |
 | `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, tunneling raw predictions, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions + normalization params | skips live LightGBM scoring at boot |
-| `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
+| `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | Deception+: `rescore_models.py --model deception`; its weekly rescore writes `deception_plus_v2b_<season>.parquet`, which replaces that season. Location+: model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
 
 Every current-season number in the database is refreshed by the daily pull (4 AM, and at startup).
 `tests/test_everything_is_refreshed.py` fails if a stored table, stat column or daily script is not part of it, and
 `tools/audit_stale_numbers.py` compares the stored numbers with their official sources, any season.
 The scripts in `pulls/annual/` are one-time jobs: the past-season backfill and the team list.
-
-**Not refreshed by anything:** the Deception+ scores (`diagnostics/deception_v2/*.parquet`). They are
-hand-built model output; the 2026 scores cover pitches through about August 13, 2026.
 
 ## 6. Where the postseason lives today
 
@@ -145,10 +141,8 @@ Location/Tunneling level derivation) are fixed on purpose; `EARLIEST_SEASON_STAR
 
 ## 8. Risks worth knowing about
 
-1. **Derived files are on the container disk, not the volume.** A weekly rescore, a
-   daily tunneling precompute, or a newly built current-season pool survives only until
-   the next restart or deploy; afterwards the image's copy is used. Fixes: ship fresh
-   parquets with each deploy, or point those directories at `/data`.
+1. **Percentile pools are on the container disk, not the volume.** One built at runtime survives
+   only until the next restart or deploy, then it is built again.
 2. **Postseason is not stored.** The Outings tab cannot show postseason games until
    postseason pitches are ingested into a separate place (the main `pitches` table is
    read by every regular-season stat and by model training, so postseason rows must not
@@ -156,7 +150,6 @@ Location/Tunneling level derivation) are fixed on purpose; `EARLIEST_SEASON_STAR
 3. **Phase handling is only partly wired.** `OFFSEASON` is defined, but the pull only
    checks `is_postseason`; `should_pull_statcast()` is not
    consulted, so the daily pull still runs in the offseason (cheaply: it finds nothing new).
-4. **Deception+ goes stale silently:** nothing rescores it (see section 5).
-5. **Memory:** one 1 GB machine. The out-of-memory kill earlier on 2026-11-07 wiped the
+4. **Memory:** one 1 GB machine. The out-of-memory kill earlier on 2026-11-07 wiped the
    caches; `MALLOC_ARENA_MAX=2` and chunked league averages address the known cause, but
    a new unbounded per-season scan could bring it back.

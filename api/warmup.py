@@ -27,7 +27,6 @@ import sqlite3
 import sys
 import threading
 import time as _time
-from pathlib import Path
 
 log = logging.getLogger("warmup")
 
@@ -87,6 +86,7 @@ def _trim_memory():
         except Exception:
             pass
 
+from analytics.score_parquet_cache import score_path
 from api import boot_watch  # boot watch: unplug here
 from api.db import DB_PATH
 
@@ -98,7 +98,6 @@ SPLITS = [None, "L", "R"]
 # are now served from disk-persisted percentile pools (see analytics/percentile_cache.py)
 # so their first-request cost is near zero once built.
 
-SCORES_DIR = Path(__file__).resolve().parent.parent / "parquets"
 # Parquet-injected raw predictions are given a long TTL so they stay warm
 # for the full day and aren't evicted before the API-layer TTL cache expires.
 _PARQUET_TTL = 14 * 3600  # 14 hours — longer than api/cache.py's 12h TTL
@@ -110,7 +109,7 @@ def _inject_stuff_parquet(season: int):
     try:
         import pandas as pd
         from analytics.stuff_model import STUFF_ACTIVE_VERSION, _raw_predictions_cache
-        path = SCORES_DIR / f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet"
+        path = score_path(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
         if not path.exists():
             return False
         df = pd.read_parquet(path)
@@ -127,7 +126,7 @@ def _inject_tunneling_parquet(season: int):
     try:
         import pandas as pd
         from analytics import tunneling_v2_model
-        path = SCORES_DIR / f"tunneling_plus_v3_{season}.parquet"
+        path = score_path(f"tunneling_plus_v3_{season}.parquet")
         if not path.exists():
             return False
         df = pd.read_parquet(path)
@@ -144,7 +143,7 @@ def _inject_location_parquet(season: int):
     try:
         import pandas as pd
         from analytics import location_v3_model
-        path = SCORES_DIR / f"location_plus_v3_{season}.parquet"
+        path = score_path(f"location_plus_v3_{season}.parquet")
         if not path.exists():
             return False
         df = pd.read_parquet(path)

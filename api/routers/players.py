@@ -7,7 +7,6 @@ import json
 import random
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -32,6 +31,7 @@ from analytics.player_page import (
     pitcher_approach_angle_percentile, pitcher_counting_stats, pitcher_league_avg_row, pitcher_pitch_table, pitcher_rubber_position,
     PITCH_TYPE_MERGE, outs_on_field, player_last_n_games, similar_arm_angle_movement, swing_profile, team_in_game,
 )
+from analytics.score_parquet_cache import score_path
 from analytics.stuff_model import compute_stuff_plus, compute_stuff_plus_by_stand, overall_stuff_plus
 from analytics.wpa import find_walkoff_batter
 
@@ -467,7 +467,7 @@ def _location_plus_badge(conn, season, player_id):
 def _read_precomputed(name, season):
     """parquets/<name>_<season>.parquet, or None when the file is absent
     (the caller then computes live)."""
-    path = Path(__file__).resolve().parent.parent.parent / "parquets" / f"{name}_{season}.parquet"
+    path = score_path(f"{name}_{season}.parquet")
     if not path.exists():
         return None
     try:

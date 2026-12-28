@@ -1,7 +1,6 @@
 """
 Offline rescore script — writes per-season raw-prediction parquets for Stuff+
-v4, Tunneling+ v2 (v3 UI), and Location+ v3, and the season's rows of the
-Deception+ v2b score file.  The server warmup reads these
+v4, Tunneling+ v2 (v3 UI), Location+ v3 and Deception+ v2b.  The server warmup reads these
 instead of running LightGBM live, cutting cold-start time from ~90s to <5s.
 
 Usage
@@ -28,24 +27,25 @@ import json
 import sqlite3
 import sys
 import time
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-SCORES_DIR = ROOT / "parquets"
-SCORES_DIR.mkdir(exist_ok=True)
-META_PATH = SCORES_DIR / "score_meta.json"
-
 FIRST_SEASON = 2015
 
 sys.path.insert(0, str(ROOT))
 
 from analytics import score_parquet_cache
+from analytics.score_parquet_cache import LIVE_DIR, score_path
 from api.db import DB_PATH
 from config.model_policy import CURRENT_SEASON
 from config.qualifiers import DECEPTION_MIN_PITCHES_SCORING
+
+LIVE_DIR.mkdir(exist_ok=True)
+META_PATH = LIVE_DIR / "score_meta.json"
 
 
 # ---------------------------------------------------------------------------
@@ -53,9 +53,8 @@ from config.qualifiers import DECEPTION_MIN_PITCHES_SCORING
 # ---------------------------------------------------------------------------
 
 def _load_meta() -> dict:
-    if META_PATH.exists():
-        return json.loads(META_PATH.read_text())
-    return {}
+    path = score_path(META_PATH.name)
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def _save_meta(meta: dict):
@@ -101,7 +100,7 @@ def _record_meta(meta: dict, model_key: str, season: int, model_version: str,
 
 def _stuff_parquet_path(season: int) -> Path:
     from analytics.stuff_model import STUFF_ACTIVE_VERSION
-    return SCORES_DIR / f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet"
+    return LIVE_DIR / f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet"
 
 
 def rescore_stuff(conn, season: int, force: bool = False):
@@ -140,7 +139,7 @@ def rescore_stuff(conn, season: int, force: bool = False):
 # ---------------------------------------------------------------------------
 
 def _tunneling_parquet_path(season: int) -> Path:
-    return SCORES_DIR / f"tunneling_plus_v3_{season}.parquet"
+    return LIVE_DIR / f"tunneling_plus_v3_{season}.parquet"
 
 
 def rescore_tunneling(conn, season: int, force: bool = False):
@@ -181,7 +180,7 @@ def rescore_tunneling(conn, season: int, force: bool = False):
 # ---------------------------------------------------------------------------
 
 def _location_parquet_path(season: int) -> Path:
-    return SCORES_DIR / f"location_plus_v3_{season}.parquet"
+    return LIVE_DIR / f"location_plus_v3_{season}.parquet"
 
 
 def rescore_location(conn, season: int, force: bool = False):
@@ -261,8 +260,7 @@ def score_deception(conn, season: int) -> pd.DataFrame:
 def rescore_deception(conn, season: int, force: bool = False):
     from api.routers.deception_report import _SCORES_PATHS
 
-    path = _SCORES_PATHS["v2b"]
-    stored = pd.read_parquet(path)
+    stored = pd.read_parquet(_SCORES_PATHS["v2b"])
     if season < 2021 or (not force and (stored["season"] == str(season)).any()):
         print(f"  [deception v2b] {season}: nothing to do")
         return
@@ -270,8 +268,7 @@ def rescore_deception(conn, season: int, force: bool = False):
     if scored.empty:
         print(f"  [deception v2b] {season}: no data, skipping")
         return
-    kept = stored[stored["season"] != str(season)]
-    _atomic_write_parquet(pd.concat([kept, scored[stored.columns]], ignore_index=True), path)
+    _atomic_write_parquet(scored[stored.columns], LIVE_DIR / f"deception_plus_v2b_{season}.parquet")
     print(f"  [deception v2b] {season}: saved {len(scored)} pitchers")
 
 
@@ -304,6 +301,7 @@ def main():
     models = list(RESCORE_FNS.keys()) if args.model == "all" else [args.model]
 
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    failed = []
     try:
         for season in seasons:
             force = args.force or (season == CURRENT_SEASON)
@@ -312,10 +310,13 @@ def main():
                 try:
                     RESCORE_FNS[model](conn, season, force=force)
                 except Exception as e:
-                    print(f"  [{model}] {season}: ERROR — {e}")
+                    traceback.print_exc()
+                    failed.append(f"{model} {season}: {type(e).__name__}: {e}")
     finally:
         conn.close()
 
+    if failed:
+        sys.exit("FAILED (the other models were saved):\n" + "\n".join(failed))
     print("\nDone.")
 
 
