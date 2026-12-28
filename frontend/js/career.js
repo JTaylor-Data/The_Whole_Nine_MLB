@@ -258,8 +258,8 @@ function updateSummaryBox(data, name, selectedSeasons) {
   document.getElementById("cs-name").textContent = name || "";
 
   const note = selectedSeasons.size
-    ? `${selectedSeasons.size} season${selectedSeasons.size > 1 ? "s" : ""} selected — totals and career avgs`
-    : "Career totals — click rows to select specific seasons";
+    ? `${selectedSeasons.size} season${selectedSeasons.size > 1 ? "s" : ""} selected — totals and averages`
+    : "Totals since 2015 — click rows to select specific seasons";
   document.getElementById("cs-note").textContent = note;
 
   const sum = (key) => rows.reduce((s, r) => s + (parseFloat(r[key]) || 0), 0);
