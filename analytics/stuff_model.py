@@ -36,7 +36,6 @@ import json
 import time
 from pathlib import Path
 
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
@@ -68,6 +67,7 @@ def _load():
     are read from disk once per process, not once per request."""
     global _model, _meta, _loaded_version
     if _model is None or _loaded_version != STUFF_ACTIVE_VERSION:
+        import lightgbm as lgb  # here, not at the top: it takes about 60 MB, and the site only reads saved scores
         model_file, meta_file = _MODEL_FILES[STUFF_ACTIVE_VERSION]
         _model = lgb.Booster(model_file=str(MODELS_DIR / model_file))
         _meta = json.loads((MODELS_DIR / meta_file).read_text())

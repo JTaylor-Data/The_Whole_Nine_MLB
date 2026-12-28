@@ -55,6 +55,7 @@ Run the full set before deploying a change to any number, formula or data pull.
 |---|---|
 | `test_imports.py` (one per app file) | Every tracked app file imports, so a rename or typo is caught early |
 | `test_no_archive_refs.py` | Live code never points into the Archive folder |
+| `test_no_shap.py`: `test_importing_the_app_leaves_the_scoring_libraries_out` | The server doesn't load LightGBM, scipy or scikit-learn (about 70 MB) just to read saved scores |
 | `test_no_shap.py`: `test_route_has_no_shap_fields`, `test_deception_shap_endpoint_is_gone` | The removed SHAP feature stays gone |
 | `test_winter_leagues.py`: 8 tests | Winter league date windows, standings, leaders, round robin and the Caribbean Series logic |
 | `test_visits.py`: 5 tests | What counts as a visit, bots and your devices are skipped, the morning email is sent then cleared |

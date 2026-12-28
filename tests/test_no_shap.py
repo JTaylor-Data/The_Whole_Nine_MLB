@@ -44,6 +44,15 @@ def _contains_shap(obj) -> bool:
     return False
 
 
+def test_importing_the_app_leaves_the_scoring_libraries_out():
+    """LightGBM brings scipy and scikit-learn, about 70 MB of a 1 GB machine that only reads saved scores.
+    A fresh subprocess, for the reason below."""
+    probe = "import sys, api.main; print([m for m in ('lightgbm', 'scipy', 'sklearn', 'shap') if m in sys.modules])"
+    result = subprocess.run([sys.executable, "-c", probe], cwd=ROOT, capture_output=True, text=True, timeout=120,
+                            env={**os.environ, "SKIP_WARMUP": "1"})
+    assert result.stdout.strip().splitlines()[-1] == "[]", result.stderr[-1000:]
+
+
 @pytest.mark.full
 def test_shap_never_imported_after_boot_and_warmup():
     """Importing the full app (same module graph api/main.py loads) and
