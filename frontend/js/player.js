@@ -68,7 +68,9 @@ const playerSearch = createPlayerSearch(
 );
 
 function renderPlayerCard(data) {
-  const logo = data.team_id ? `https://www.mlbstatic.com/team-logos/${data.team_id}.svg` : "";
+  // A player traded during the season gets every team's logo, in the order he joined them.
+  const teams = data.teams && data.teams.length ? data.teams : data.team_id ? [{ team_id: data.team_id, abbr: "" }] : [];
+  const logosHtml = teams.map((t) => `<img src="https://www.mlbstatic.com/team-logos/${t.team_id}.svg" alt="${t.abbr}" title="${t.abbr}" onerror="this.style.display='none'" />`).join("");
   const statBlocks = data.card
     .map((c) => `<div class="stat-block"><div class="stat-block-label">${c.label}</div><div class="stat-block-value">${c.value}</div></div>`)
     .join("");
@@ -156,7 +158,7 @@ function renderPlayerCard(data) {
   document.getElementById("player-card-mount").innerHTML = `
     <div class="card player-card">
       <div class="player-card-id">
-        ${logo ? `<img src="${logo}" onerror="this.style.display='none'" />` : ""}
+        ${logosHtml}
         <div class="player-card-who">
           <div class="player-card-name">${data.name}</div>
           ${metaHtml}

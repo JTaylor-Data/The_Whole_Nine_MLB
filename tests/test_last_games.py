@@ -43,6 +43,24 @@ def test_starter_gets_home_and_road_starts_but_not_relief(monkeypatch):
     assert [g["game_id"] for g in games] == [11, 10]
 
 
+def test_opponent_comes_from_the_team_he_pitched_for_not_his_current_team(monkeypatch):
+    conn = _conn(monkeypatch)
+    conn.execute("UPDATE players SET team_id = 121")  # traded away since
+    games = player_page.player_last_n_games(conn, 2026, STARTER, "pitcher", roles=ROLES)
+    assert [g["opponent"] for g in games] == ["@ TEX", "vs TEX"]
+    batter = player_page.player_last_n_games(conn, 2026, 50, "batter")
+    assert [(g["game_id"], g["opponent"]) for g in batter] == [(12, "@ TOR"), (11, "vs TOR"), (10, "@ TOR")]
+
+
+def test_team_in_game_for_both_roles(monkeypatch):
+    conn = _conn(monkeypatch)
+    assert player_page.team_in_game(conn, 10, "pitcher", "Top") == (HOME, AWAY, True)
+    assert player_page.team_in_game(conn, 10, "pitcher", "Bot") == (AWAY, HOME, False)
+    assert player_page.team_in_game(conn, 10, "batter", "Top") == (AWAY, HOME, False)
+    assert player_page.team_in_game(conn, 10, "batter", "Bot") == (HOME, AWAY, True)
+    assert player_page.team_in_game(conn, 99, "batter", "Bot") is None
+
+
 def test_reliever_gets_every_appearance(monkeypatch):
     games = player_page.player_last_n_games(_conn(monkeypatch), 2026, RELIEVER, "pitcher", roles=ROLES)
     assert [g["game_id"] for g in games] == [12, 11]
