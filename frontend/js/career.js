@@ -29,10 +29,6 @@ function fmtInt(v) {
   if (isNaN(n)) return "—";
   return Math.round(n).toString();
 }
-function fmtModel(v) {
-  if (v == null) return null;
-  return Math.round(parseFloat(v));
-}
 
 function fmtCell(row, col) {
   const v = row[col.key];
@@ -253,7 +249,7 @@ function buildCareerTable(data) {
 function updateSummaryBox(data, name, selectedSeasons) {
   const el = document.getElementById("career-summary");
   if (!data || !data.rows.length) { el.style.display = "none"; return; }
-  el.style.display = "";
+  el.style.display = "block";
 
   const rows = selectedSeasons.size
     ? data.rows.filter(r => selectedSeasons.has(r.season))
@@ -284,7 +280,7 @@ function updateSummaryBox(data, name, selectedSeasons) {
     const war_sum  = sum("war");
 
     stats = [
-      { label: "G",      value: Math.round(totalGS) },
+      { label: "GS",     value: Math.round(totalGS) },
       { label: "IP",     value: fmtInnings(sum("outs")) },
       { label: "K",      value: Math.round(totalK) },
       { label: "BB",     value: Math.round(totalBB) },
@@ -364,7 +360,7 @@ async function renderCareer() {
     bindRowSelection();
     updateSummaryBox(data, careerState.playerName, careerState.selectedSeasons);
   } catch (err) {
-    mount.innerHTML = `<div class="empty-state">Error: ${err.message}</div>`;
+    mount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
   }
 }
 
@@ -387,13 +383,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof PlayerContext !== "undefined") {
     const cur = PlayerContext.getCurrent();
     if (cur && cur.player_id) {
-      careerState.playerId   = cur.player_id;
-      careerState.playerName = cur.name;
-      await _careerSearch.load(season);
-      if (_careerSearch) {
-        _careerSearch.selectDefault(p => p.player_id === cur.player_id);
+      // selectDefault loads the page itself; it finds nothing for a player the search doesn't list.
+      if (!_careerSearch.selectDefault(p => p.player_id === cur.player_id)) {
+        careerState.playerId   = cur.player_id;
+        careerState.playerName = cur.name;
+        renderCareer();
       }
-      renderCareer();
     }
   }
 });
