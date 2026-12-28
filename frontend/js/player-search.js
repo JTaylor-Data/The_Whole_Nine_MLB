@@ -43,7 +43,9 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
       // Empty box: show recent searches instead of dumping the first 40
       // players in the list, which was never a meaningful default order.
       const recent = (typeof PlayerContext !== "undefined" ? PlayerContext.getRecent() : [])
-        .filter((p) => !roleFilter || p.role === roleFilter);
+        .filter((p) => !roleFilter || p.role === roleFilter)
+        // A player opened from a link was stored without their handedness; the full list has it.
+        .map((p) => allPlayers.find((x) => x.player_id === p.player_id && x.role === p.role) || p);
       matches = recent;
       heading = "Recent Searches";
       if (!matches.length) {
