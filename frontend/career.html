@@ -4,18 +4,18 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Career - MLB Dashboard</title>
-  <link rel="stylesheet" href="css/theme.css?v=63" />
+  <link rel="stylesheet" href="css/theme.css?v=66" />
   <style>
     /* -- Controls row --------------------------- */
     .career-controls {
       display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-      margin: 0 16px 16px;
+      margin: 0 0 16px;
     }
     .player-search { min-width: 260px; position: relative; }
 
     /* -- Career aggregate summary box ----------- */
     #career-summary {
-      margin: 0 16px 16px;
+      margin: 0 0 16px;
       display: none;
     }
     .career-summary-card {
@@ -48,9 +48,6 @@
     .cs-sub   { font-size: 10px; color: var(--text-muted); margin-top: 1px; }
 
     /* -- Career table card ----------------------- */
-    #career-card {
-      margin: 0 16px;
-    }
     #career-title {
       font-size: 15px; font-weight: 700; color: var(--text);
       margin-bottom: 12px; min-height: 22px;
@@ -143,9 +140,9 @@
   <div id="nav"></div>
   <div id="subnav"></div>
 
-  <div class="page-container">
-    <h1 style="color:var(--forest-dark);font-weight:800;font-size:26px;margin:20px 16px 4px;">Career Stats</h1>
-    <p style="color:var(--text-muted);font-size:13px;margin: 0 16px 20px;">
+  <div class="page">
+    <h1 style="margin-bottom:4px;">Career Stats</h1>
+    <p style="color:var(--text-muted);font-size:13px;margin: 0 0 20px;">
       Season-by-season history across all data in the pipeline.
       Click any row (or multiple rows) to compute selected-year totals and averages in the summary above.
     </p>
