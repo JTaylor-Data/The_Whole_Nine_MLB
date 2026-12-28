@@ -230,7 +230,7 @@ async function loadGames(startDate, windowDays = 7) {
       mount.innerHTML = html;
     }
   } catch (err) {
-    mount.innerHTML = `<div class="empty-state">Error: ${err.message}</div>`;
+    mount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
   } finally {
     setPageLoading(false);
   }
@@ -262,6 +262,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   showSpecialDay();
   if (await showWinterLeagues()) return; // offseason view, js/winter-leagues.js
   if (await showSpringGames()) return; // spring training view, js/spring-games.js
-  const today = new Date().toISOString().slice(0, 10);
-  loadGames(today);
+  const input = document.getElementById("date-input");
+  input.value = todayStr();
+  input.addEventListener("change", () => { if (input.value) loadGames(input.value); });
+  loadGames(input.value);
 });
