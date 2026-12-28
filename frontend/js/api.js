@@ -101,14 +101,6 @@ function prefetchInBackground(url) {
   }).catch(() => { delete window._prefetchCache[url]; });
 }
 
-async function postJSON(url) {
-  const resp = await fetch(url, { method: "POST" });
-  if (!resp.ok) {
-    throw new Error(`${url} -> HTTP ${resp.status}`);
-  }
-  return resp.json();
-}
-
 // Reads a newline-delimited-JSON stream (one {"type":"progress",...} line
 // per real server-side checkpoint, then one {"type":"done","data":...}
 // line) - for endpoints built to report real progress mid-request rather
@@ -150,6 +142,27 @@ async function _readStream(url, onProgress, signal) {
     }
   }
   return result;
+}
+
+// Shown when a request fails, in place of whatever was there before.
+const LOAD_ERROR = "This couldn't be loaded. Please try again.";
+
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// 1st, 2nd, 3rd, 11th...
+function ordinal(n) {
+  const rem100 = n % 100;
+  if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] || "th"}`;
+}
+
+// Today in Eastern time, like the rest of the site. In UTC the evening is already tomorrow.
+function todayStr() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
 }
 
 // YYYY-MM-DD helpers (noon UTC, so no time zone can shift the day)

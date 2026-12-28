@@ -280,7 +280,7 @@ async function openTeamCard(teamId) {
   } catch (err) {
     if (requestId !== teamCardRequestId) return;
     document.getElementById("team-card-body").innerHTML =
-      `<div class="empty-state">No stats snapshot for this team yet - run pull_team_stats.py.</div>`;
+      `<div class="empty-state">No stats for this team yet.</div>`;
   }
 }
 

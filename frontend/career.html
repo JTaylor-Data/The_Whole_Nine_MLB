@@ -86,7 +86,7 @@
     .career-table tbody tr { border-bottom: 1px solid var(--border); cursor: pointer; }
     .career-table tbody tr:hover { background: var(--surface-alt); }
     .career-table tbody tr.ct-selected {
-      background: color-mix(in srgb, var(--accent) 10%, transparent) !important;
+      background: color-mix(in srgb, var(--forest-light) 14%, transparent) !important;
     }
     .career-table tbody td {
       padding: 6px 8px; text-align: center; color: var(--text);
@@ -118,7 +118,7 @@
     /* Awards cell */
     .ct-awards { font-size: 10px; font-weight: 700; letter-spacing: 0.3px;
                  color: var(--text-muted); text-align: center !important; }
-    .ct-award-as { color: var(--accent); }
+    .ct-award-as { color: var(--forest-light); }
 
     /* Position cell */
     .ct-pos { font-weight: 700; font-size: 11px; text-align: center !important; }
@@ -143,7 +143,7 @@
   <div class="page">
     <h1 style="margin-bottom:4px;">Career Stats</h1>
     <p style="color:var(--text-muted);font-size:13px;margin: 0 0 20px;">
-      Season-by-season history across all data in the pipeline.
+      Season-by-season history across every season since 2015.
       Click any row (or multiple rows) to compute selected-year totals and averages in the summary above.
     </p>
     <div class="loading-bar" id="page-loading"><div class="loading-bar-fill"></div></div>
@@ -178,11 +178,11 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=21"></script>
+  <script src="js/api.js?v=22"></script>
   <script src="js/player-context.js?v=2"></script>
-  <script src="js/nav.js?v=126"></script>
-  <script src="js/player-search.js?v=27"></script>
-  <script src="js/career.js?v=9"></script>
+  <script src="js/nav.js?v=127"></script>
+  <script src="js/player-search.js?v=28"></script>
+  <script src="js/career.js?v=10"></script>
 </body>
 </html>
 

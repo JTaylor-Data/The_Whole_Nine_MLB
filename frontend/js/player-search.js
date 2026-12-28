@@ -16,6 +16,7 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
   let allPlayers = [];
   let matches = [];
   let activeIndex = -1;
+  if (!inputEl.hasAttribute("aria-label")) inputEl.setAttribute("aria-label", "Search for a player");
 
   // Accent-fold so typing "Gimenez" or "Munoz" (no diacritics, the common
   // case) still matches "Giménez" / "Muñoz".
