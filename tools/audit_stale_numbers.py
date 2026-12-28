@@ -23,6 +23,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from config import pull_schedule  # noqa: E402
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
 from analytics.percentile_cache import _pool_path, _pool_version  # noqa: E402
 from pulls.daily import pull_awards, pull_player_body, pull_season_stats  # noqa: E402
@@ -41,16 +42,23 @@ POOL_COLUMNS = {  # saved percentile pool column -> player_advanced_stats column
 SAVANT_RATES = {"k_pct": "k_percent", "bb_pct": "bb_percent", "whiff_pct": "whiff_percent",
                 "chase_pct": "oz_swing_percent", "zone_pct": "in_zone_percent"}
 MODEL_FILES = {"Stuff+": "stuff_plus_v4", "Location+": "location_plus_v3"}
-# table -> (timestamp column, days it may go without a refresh). il_status is left out: it is empty all winter.
-REFRESHED_WITHIN = {
-    "ingested_dates": ("ingested_at", 2), "rosters": ("pulled_at", 2), "team_stats_snapshot": ("pulled_at", 2),
-    "prospects": ("updated_at", 8), "prospect_scouting": ("updated_at", 8),
+# table -> (timestamp column, the pull step that writes it). il_status is left out: it is empty all winter.
+REFRESHED_BY = {
+    "ingested_dates": ("ingested_at", "checking for new pitch data"),
+    "rosters": ("pulled_at", "updating rosters + schedule via MLB Stats API"),
+    "team_stats_snapshot": ("pulled_at", "updating team stats"),
+    "prospects": ("updated_at", "updating prospect rankings + scouting"),
+    "prospect_scouting": ("updated_at", "updating prospect rankings + scouting"),
 }
+DAYS_ALLOWED = {pull_schedule.DAILY: 2, pull_schedule.MONDAYS: 8}  # a step that is off for the season is not checked
 
 
 def check_tables(conn):
     problems = 0
-    for table, (column, days) in REFRESHED_WITHIN.items():
+    for table, (column, step) in REFRESHED_BY.items():
+        days = DAYS_ALLOWED.get(pull_schedule.cadence(step))
+        if days is None:
+            continue
         last = conn.execute(f"SELECT MAX({column}) FROM {table}").fetchone()[0]
         when = datetime.fromisoformat(last) if last else None
         if when is not None and when.tzinfo is None:
