@@ -17,7 +17,7 @@ from fastapi.responses import StreamingResponse
 from analytics.ages import ages_for
 from analytics.player_body import body_for
 from analytics.archetypes import ARCHETYPE_DESCRIPTIONS, classify_batter_archetype
-from analytics.boxscore import fetch_boxscore, pitcher_daily_stats, season_era
+from analytics.boxscore import fetch_boxscore, pitcher_daily_stats
 from analytics.metrics import classify_pitcher_roles
 from analytics.splits import IN_ZONE_CODES, STRIKE_DESCRIPTIONS, SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS
 from analytics.percentiles import (
@@ -347,14 +347,11 @@ def _field_zone_pcts(conn, season, player_id, split_filter):
     return field_zone_pcts(conn, season, player_id, split_filter)
 
 
-@ttl_cache_all_args()
-def _season_era(player_id, season):
-    try:
-        return season_era(player_id, season)
-    except Exception:
-        # Live external call - a network hiccup shouldn't 500 the whole
-        # player page, just fall back to "-" for the ERA card entry.
-        return None
+def _season_era(conn, player_id, season):
+    """Official season ERA (all his teams together) from the nightly refresh, as shown on the card."""
+    row = conn.execute("SELECT era FROM player_advanced_stats WHERE player_id = ? AND season = ?",
+                       (player_id, season)).fetchone()
+    return f"{row[0]:.2f}" if row and row[0] is not None else None
 
 
 def _leaderboard_for_date(day_str):
@@ -718,7 +715,7 @@ def _build_player_steps(conn, player_id, role, split, season):
 
         stats = pitcher_counting_stats(conn, season, player_id, split_filter, games_started=gs)
         overall_stuff = overall_stuff_plus(stuff, player_id)
-        era = _season_era(player_id, season)
+        era = _season_era(conn, player_id, season)
 
         # Real xFIP (MLB Stats API sabermetrics, see pulls/daily/pull_season_stats.py)
         # has no opposing-batter-hand split, same reasoning as ERA above - use
