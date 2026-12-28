@@ -27,15 +27,39 @@ PERSON_STATS_URL = "https://statsapi.mlb.com/api/v1/people/{player_id}/stats"
 # fetched this session.
 _boxscore_cache = {}
 
+_DAILY_FIELDS = {
+    "atBats", "baseOnBalls", "doubles", "earnedRuns", "hitBatsmen", "hitByPitch", "hits", "holds", "homeRuns",
+    "inningsPitched", "losses", "outs", "rbi", "runs", "saves", "stolenBases", "caughtStealing", "strikeOuts",
+    "triples", "wins", "blownSaves", "plateAppearances",
+}
+
 
 def fetch_boxscore(game_id):
     if game_id in _boxscore_cache:
         return _boxscore_cache[game_id]
     resp = requests.get(BOXSCORE_URL.format(game_id=game_id), timeout=30)
     resp.raise_for_status()
-    data = resp.json()
+    data = _slim(resp.json())
     _boxscore_cache[game_id] = data
     return data
+
+
+def _slim(box):
+    """Only what the site reads. A full box score takes about half a megabyte of memory, and the
+    leaderboards keep more than a hundred of them on a 1 GB machine."""
+    out = {"teams": {}}
+    for side, team in box["teams"].items():
+        out["teams"][side] = {"team": {"id": team["team"]["id"]}, "players": {
+            key: {
+                "person": {"id": p["person"]["id"], "fullName": p["person"].get("fullName", "")},
+                "stats": {kind: {k: v for k, v in p["stats"].get(kind, {}).items() if k in _DAILY_FIELDS}
+                          for kind in ("batting", "pitching")},
+                "seasonStats": {kind: {field: p["seasonStats"][kind][field]}
+                                for kind, field in (("batting", "ops"), ("pitching", "era"))
+                                if field in p.get("seasonStats", {}).get(kind, {})},
+            }
+            for key, p in team["players"].items() if p["stats"].get("batting") or p["stats"].get("pitching")}}
+    return out
 
 
 def clear_cache():
