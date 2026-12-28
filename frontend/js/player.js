@@ -487,7 +487,7 @@ function buildApproachAngleSVG(releasePosX, throws, angleDeg, percentile) {
 
   const angleLabel = angleDeg !== null && angleDeg !== undefined ? `${angleDeg >= 0 ? "+" : ""}${angleDeg.toFixed(1)}°` : "";
   const pctLabel = percentile !== null && percentile !== undefined
-    ? `${Math.round(percentile)}${_ordinalSuffix(Math.round(percentile))} percentile`
+    ? `${ordinal(Math.round(percentile))} percentile`
     : "";
 
   // Mound: filled circle (at the release point) + a separate rubber
@@ -529,17 +529,6 @@ function buildApproachAngleSVG(releasePosX, throws, angleDeg, percentile) {
       </div>
     </div>
   `;
-}
-
-function _ordinalSuffix(n) {
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return "th";
-  switch (n % 10) {
-    case 1: return "st";
-    case 2: return "nd";
-    case 3: return "rd";
-    default: return "th";
-  }
 }
 
 function buildMovementSummaryTable(summary) {
@@ -887,11 +876,6 @@ function buildAttackDirectionGauge(value, leagueAvg, pct) {
 
 function fmtFt(v) {
   return v === null || v === undefined ? "-" : `${v.toFixed(1)} ft`;
-}
-function ordinal(n) {
-  const rem100 = n % 100;
-  if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
-  return `${n}${["th", "st", "nd", "rd"][n % 10] || "th"}`;
 }
 function fmtPct(v) {
   return v === null || v === undefined ? "" : `${ordinal(Math.round(v))} percentile`;
@@ -1354,13 +1338,27 @@ function buildHitZonesSVG(d, bats) {
   `;
 }
 
+// Hit zones and pitch locations share the left panel. An answer that arrives after another player, season or
+// split was picked is for the old one, so it is not drawn. Returns null when there is nothing to draw.
+let leftPanelRequestId = 0;
+async function leftPanelData(cache, key, url) {
+  const requestId = ++leftPanelRequestId;
+  try {
+    const d = cache.get(key) || await fetchShared(cache, key, url);
+    return requestId === leftPanelRequestId ? d : null;
+  } catch (err) {
+    if (requestId === leftPanelRequestId) {
+      document.getElementById("left-panel-mount").innerHTML = `<div class="card"><div class="empty-state">${LOAD_ERROR}</div></div>`;
+    }
+    return null;
+  }
+}
+
 async function renderHitZones() {
   const mount = document.getElementById("left-panel-mount");
   const cacheKey = `${state.playerId}|${state.season}|${state.split}`;
-  let d = hitzoneCache.get(cacheKey);
-  if (!d) {
-    d = await fetchShared(hitzoneCache, cacheKey, `/api/hitzones/${state.playerId}?season=${state.season}&split=${state.split}`);
-  }
+  const d = await leftPanelData(hitzoneCache, cacheKey, `/api/hitzones/${state.playerId}?season=${state.season}&split=${state.split}`);
+  if (!d) return;
   const bats = (currentPlayerBats || "R");
   if (!d.has_data) {
     mount.innerHTML = `<div class="card"><div class="empty-state">No qualifying at-bats for this selection.</div></div>`;
@@ -1737,10 +1735,8 @@ let currentPlayerBats = null; // set in loadPlayer(), read by renderHitZones() o
 async function renderPitchLocations() {
   const mount = document.getElementById("left-panel-mount");
   const cacheKey = `${state.playerId}|${state.season}|${state.heatmapSplit}`;
-  let d = heatmapCache.get(cacheKey);
-  if (!d) {
-    d = await fetchShared(heatmapCache, cacheKey, `/api/heatmaps/${state.playerId}?season=${state.season}&split=${state.heatmapSplit}`);
-  }
+  const d = await leftPanelData(heatmapCache, cacheKey, `/api/heatmaps/${state.playerId}?season=${state.season}&split=${state.heatmapSplit}`);
+  if (!d) return;
   // Card-local toggle - independent of the page's main split toggle, but
   // the main toggle overrides it when set to a real L/R value (see
   // splitToggle's click handler). Re-bound after every render since the
@@ -1792,10 +1788,11 @@ async function showCareerSeasons(playerId, mode) {
   if (playerId === state.playerId && mode === state.mode) seasonSelect.setSeasons(seasons);
 }
 
-// A link to a player who isn't in the database: say so instead of showing empty sections.
-function showPlayerNotFound(missing) {
-  document.querySelectorAll(".page > .section, .page > .caveats").forEach((el) => { el.style.display = missing ? "none" : ""; });
-  if (missing) document.getElementById("player-card-mount").innerHTML = `<div class="card empty-state" style="padding:24px 16px;text-align:center">Player not found. Search for a player above.</div>`;
+// A link to a player who isn't in the database, or a request that failed: say so instead of showing empty
+// sections or the previous player. No message brings the sections back.
+function showPlayerMessage(message) {
+  document.querySelectorAll(".page > .section, .page > .caveats").forEach((el) => { el.style.display = message ? "none" : ""; });
+  if (message) document.getElementById("player-card-mount").innerHTML = `<div class="card empty-state" style="padding:24px 16px;text-align:center">${message}</div>`;
 }
 
 async function loadPlayer() {
@@ -1822,9 +1819,8 @@ async function loadPlayer() {
         }
       );
     } catch (err) {
-      if (!/HTTP 404$/.test(err.message)) throw err;
       if (requestId !== loadPlayerRequestId) return;
-      showPlayerNotFound(true);
+      showPlayerMessage(/HTTP 404$/.test(err.message) ? "Player not found. Search for a player above." : LOAD_ERROR);
       return;
     } finally {
       if (requestId === loadPlayerRequestId) setLoadProgress(false, 100, "");
@@ -1832,7 +1828,7 @@ async function loadPlayer() {
     playerDataCache.set(cacheKey, data);
   }
   if (requestId !== loadPlayerRequestId || requestMode !== state.mode) return;
-  showPlayerNotFound(false);
+  showPlayerMessage(null);
   // Silently warm the OTHER splits for this same player/season in the
   // background now that we know this one's real - by the time someone
   // actually clicks ALL/L/R, it's usually already sitting in memory.
@@ -1909,35 +1905,6 @@ async function loadPlayer() {
     if (outingSection) outingSection.style.display = "none";
     await renderRollingXwoba(state.playerId, state.season);
   }
-}
-
-function _monotoneCubicPath(xs, ys) {
-  // Fritsch-Carlson monotone cubic spline → SVG path string
-  const n = xs.length;
-  if (n < 2) return "";
-  const d = [], m = new Array(n);
-  for (let i = 0; i < n - 1; i++) d[i] = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
-  m[0] = d[0];
-  m[n - 1] = d[n - 2];
-  for (let i = 1; i < n - 1; i++) {
-    if (d[i - 1] * d[i] <= 0) { m[i] = 0; continue; }
-    m[i] = (d[i - 1] + d[i]) / 2;
-  }
-  // Limit slopes for monotonicity
-  for (let i = 0; i < n - 1; i++) {
-    if (Math.abs(d[i]) < 1e-12) { m[i] = m[i + 1] = 0; continue; }
-    const a = m[i] / d[i], b = m[i + 1] / d[i];
-    const t = a * a + b * b;
-    if (t > 9) { const s = 3 / Math.sqrt(t); m[i] = s * a * d[i]; m[i + 1] = s * b * d[i]; }
-  }
-  let path = `M${xs[0].toFixed(1)},${ys[0].toFixed(1)}`;
-  for (let i = 0; i < n - 1; i++) {
-    const h = xs[i + 1] - xs[i];
-    const cp1x = xs[i] + h / 3, cp1y = ys[i] + m[i] * h / 3;
-    const cp2x = xs[i + 1] - h / 3, cp2y = ys[i + 1] - m[i + 1] * h / 3;
-    path += `C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${xs[i + 1].toFixed(1)},${ys[i + 1].toFixed(1)}`;
-  }
-  return path;
 }
 
 // ── xwOBA chart constants ─────────────────────────────────────────────────
@@ -2236,11 +2203,13 @@ window.addEventListener("resize", () => {
   // tunneling-model/deception-model all share this) wins over the default -
   // resets to empty on an actual page reload, see player-context.js.
   const remembered = PlayerContext.getCurrent();
-  const chosen = remembered
-    ? playerSearch.selectDefault((p) => p.player_id === remembered.player_id && p.role === remembered.role) || remembered
+  // Picking from the search list loads the page itself. A remembered player can be missing from that list.
+  const picked = remembered
+    ? playerSearch.selectDefault((p) => p.player_id === remembered.player_id && p.role === remembered.role)
     : await defaultPlayer();
+  const chosen = picked ? null : remembered;
   if (chosen) {
-    if (remembered) playerSearch.setValue(chosen);
+    playerSearch.setValue(chosen);
     state.playerId = chosen.player_id;
     state.mode = chosen.role;
     applyRoleChrome();
