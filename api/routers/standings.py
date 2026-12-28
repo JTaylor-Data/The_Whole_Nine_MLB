@@ -35,6 +35,7 @@ def get_standings(league: str = Query("AL", pattern="^(AL|NL)$"), season: int = 
                 "wins": int(row["wins"]),
                 "losses": int(row["losses"]),
                 "win_pct": round(float(row["win_pct"]), 3),
+                "games_back": float(row["games_back"]),
                 "run_diff": int(row["run_diff"]),
                 "one_run_record": row["one_run_record"],
                 "last_10": row["last_10"],
