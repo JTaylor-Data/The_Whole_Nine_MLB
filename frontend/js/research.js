@@ -35,11 +35,8 @@ function rsNote(email) {
   const link = rsEl("a", "", email);
   link.href = `mailto:${email}`;
   note.append(
-    "This is student work. Everything presented is completed to the best of my own ability. With this in mind, " +
-    "I would like to remind you that I am capable of making mistakes, and these pieces are an honest attempt at an " +
-    "interesting contribution to the public sabermetric discourse. All articles are written by a human; artificial " +
-    "intelligence was used only for data collection and processing. Please feel free to reach out to me at ",
-    link, " with any constructive comments. Hope you enjoy!");
+    "This is student work. It may contain mistakes. All respectful discussions and feedback are welcome at ",
+    link, ".");
 }
 
 // The small floating contents block on the left of the reading window: "Intro" (the top) and one button per section heading.
