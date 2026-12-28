@@ -90,6 +90,8 @@
         const p = search.selectDefault ? search.selectDefault((pl) => pl.player_id === ctx.player_id) : null;
         if (p) { inputEl.value = p.name || ""; }
         await loadOutingList();
+      } else {
+        body().innerHTML = `<div class="empty-state">Outing breakdowns are for pitchers. Search for one to see a start pitch by pitch.</div>`;
       }
     }
   }

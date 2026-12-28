@@ -26,6 +26,7 @@ NewsAPI.org note:
   editorial feed. It would meaningfully improve story diversity but is not
   required for the core use case of tracking official MLB news.
 """
+import re
 import sqlite3
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -61,7 +62,7 @@ def _ensure_table(conn: sqlite3.Connection) -> None:
 _HIGH_PRIORITY_TERMS = [
     "called up", "call-up", "callup", "promoted", "recalled",
     "walk-off", "walkoff", "no-hitter", "no hitter", "perfect game",
-    "cycle", "injured list", "il ", " il,", "placed on", "optioned",
+    "cycle", "injured list", "il", "placed on", "optioned",
     "traded", "trade", "released", "designated for assignment", "dfa",
     "contract", "extension", "suspended", "ejected", "brawl",
     "marte", "ohtani", "judge", "acuna", "acuña",
@@ -71,22 +72,29 @@ _LOW_PRIORITY_TERMS = [
     "prank", "mascot", "food", "giveaway", "bobblehead", "fireworks night",
 ]
 
+def _whole_words(terms):
+    """Matches any term as a whole word or phrase, so "il" is not found in "April" nor "cat" in "catcher"."""
+    return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, terms)) + r")(?!\w)", re.IGNORECASE)
+
+
+_HIGH_PRIORITY = _whole_words(_HIGH_PRIORITY_TERMS)
+_LOW_PRIORITY = _whole_words(_LOW_PRIORITY_TERMS)
+
+
 def _priority(headline: str) -> int:
-    h = headline.lower()
-    if any(t in h for t in _LOW_PRIORITY_TERMS):
+    if _LOW_PRIORITY.search(headline):
         return 0
-    if any(t in h for t in _HIGH_PRIORITY_TERMS):
+    if _HIGH_PRIORITY.search(headline):
         return 2
     return 1
 
 def _scrape_og_description(url: str) -> str:
     """Fetch an MLB.com article and extract its og:description meta tag."""
     try:
-        import re as _re
         r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-        m = _re.search(r'property="og:description"\s+content="([^"]+)"', r.text)
+        m = re.search(r'property="og:description"\s+content="([^"]+)"', r.text)
         if not m:
-            m = _re.search(r'content="([^"]+)"\s+property="og:description"', r.text)
+            m = re.search(r'content="([^"]+)"\s+property="og:description"', r.text)
         return m.group(1).strip() if m else ""
     except Exception:
         return ""
@@ -103,7 +111,6 @@ def _parse_rss(text: str) -> list[dict]:
         # description often has a 1-2 sentence article blurb
         desc = item.findtext("description") or ""
         # Strip HTML tags from description
-        import re
         desc = re.sub(r"<[^>]+>", "", desc).strip()
         items.append({
             "headline": title.strip(),

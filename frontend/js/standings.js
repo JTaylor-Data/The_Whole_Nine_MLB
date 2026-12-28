@@ -16,7 +16,7 @@ leagueToggle.addEventListener("click", async (e) => {
 
 function divisionTableHtml(division) {
   const rows = division.teams
-    .map((t) => {
+    .map((t, i) => {
       const logo = `https://www.mlbstatic.com/team-logos/${t.team_id}.svg`;
       const crown = t.is_best_in_league ? " &#128081;" : "";
       const rdStr = t.run_diff > 0 ? `+${t.run_diff}` : `${t.run_diff}`;
@@ -28,6 +28,7 @@ function divisionTableHtml(division) {
           <td>${t.wins}</td>
           <td>${t.losses}</td>
           <td>${t.win_pct.toFixed(3)}</td>
+          <td>${i === 0 ? "—" : t.games_back.toFixed(1)}</td>
           <td style="color:${rdColor}; font-weight:600;">${rdStr}</td>
           <td>${t.one_run_record}</td>
           <td>${t.last_10}</td>
@@ -42,7 +43,7 @@ function divisionTableHtml(division) {
     <table class="data-table division-table" style="margin-bottom:22px;">
       <thead>
         <tr>
-          <th></th><th>Team</th><th>W</th><th>L</th><th>Win%</th><th>Run Diff</th><th>1-Run</th><th>Last 10</th><th>Last 30</th>
+          <th></th><th>Team</th><th>W</th><th>L</th><th>Win%</th><th>GB</th><th>Run Diff</th><th>1-Run</th><th>Last 10</th><th>Last 30</th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>

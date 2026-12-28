@@ -10,9 +10,18 @@ const splitToggle = document.getElementById("split-toggle");
 const splitLabel = document.getElementById("split-label");
 const seasonSelect = createSeasonButtons(document.getElementById("season-buttons"), async (season) => {
   state.season = season;
+  writePlayerUrl();
   await playerSearch.load(state.season);
   await loadPlayer();
 });
+
+// Puts the player on screen in the address bar so it can be shared. Only called when the user picks a
+// player or season: the page's own default changes on every visit and should not become a link.
+function writePlayerUrl() {
+  if (!state.playerId) return;
+  const params = new URLSearchParams({ player_id: state.playerId, role: state.mode, season: state.season });
+  history.replaceState(null, "", `${location.pathname}?${params}`);
+}
 
 function setActiveButton(group, value) {
   [...group.querySelectorAll("button")].forEach((b) => {
@@ -53,7 +62,7 @@ splitToggle.addEventListener("click", async (e) => {
 const playerSearch = createPlayerSearch(
   document.getElementById("player-search-input"),
   document.getElementById("player-search-dropdown"),
-  async (p) => {
+  async (p, byUser) => {
     state.playerId = p.player_id;
     state.mode = p.role;
     // If this player wasn't active in the current season, auto-switch to
@@ -62,6 +71,7 @@ const playerSearch = createPlayerSearch(
       seasonSelect.set(p.latest_season);
       state.season = p.latest_season;
     }
+    if (byUser) writePlayerUrl();
     applyRoleChrome();
     await loadPlayer();
   }
@@ -984,24 +994,23 @@ function buildSwingTiltGauge(value, leagueAvg, pct) {
 
 function buildTunnelingPairsTable(pairs) {
   if (!pairs || !pairs.length) return "";
-  // Display-only: drops Divergence/Break columns and the pitch-type text
-  // labels (dots + "/" only). Capped at the top 8 pairs by composite_score
+  // Display-only: drops the Divergence/Break columns. Capped at the top 8 pairs by composite_score
   // (already sorted desc by the backend), regardless of usage.
   const shown = pairs.slice(0, 8);
   const rows = shown.map((p) => {
-    const dot = (type) => `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${pitchColor(type)};"></span>`;
-    return `<tr>
-      <td style="padding:4px 5px;white-space:nowrap;">${dot(p.type_a)}<span style="margin:0 4px;color:var(--text-muted);">/</span>${dot(p.type_b)}</td>
+    const dot = (type) => `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${pitchColor(type)};"></span>`;
+    return `<tr title="${pitchFullName(p.type_a)} / ${pitchFullName(p.type_b)}">
+      <td style="padding:4px 0;white-space:nowrap;font-size:13px;">${dot(p.type_a)} ${p.type_a}<span style="margin:0 4px;color:var(--text-muted);">/</span>${dot(p.type_b)} ${p.type_b}</td>
       <td style="padding:4px 5px;text-align:right;font-weight:600;">${p.composite_score.toFixed(0)}</td>
     </tr>`;
   }).join("");
   return `
     <div class="tunneling-pairs-widget rubber-widget">
       <div class="pitch-usage-title">TUNNEL+ PAIRS</div>
-      <table style="width:100%;border-collapse:collapse;font-size:18px;">
+      <table style="width:100%;border-collapse:collapse;font-size:16px;">
         <thead>
           <tr style="border-bottom:1px solid var(--border);">
-            <th style="text-align:left;padding:4px 5px;">Pair</th>
+            <th style="text-align:left;padding:4px 0;">Pair</th>
             <th style="text-align:right;padding:4px 5px;" title="Tunnel+ composite score (plus-scale; higher = better tunnel)">Tunnel+</th>
           </tr>
         </thead>
@@ -1783,6 +1792,12 @@ async function showCareerSeasons(playerId, mode) {
   if (playerId === state.playerId && mode === state.mode) seasonSelect.setSeasons(seasons);
 }
 
+// A link to a player who isn't in the database: say so instead of showing empty sections.
+function showPlayerNotFound(missing) {
+  document.querySelectorAll(".page > .section, .page > .caveats").forEach((el) => { el.style.display = missing ? "none" : ""; });
+  if (missing) document.getElementById("player-card-mount").innerHTML = `<div class="card empty-state" style="padding:24px 16px;text-align:center">Player not found. Search for a player above.</div>`;
+}
+
 async function loadPlayer() {
   beginLoad();
   if (state.playerId === null || state.playerId === "") return;
@@ -1806,12 +1821,18 @@ async function loadPlayer() {
           setLoadProgress(true, (evt.index / evt.total) * 100, `${evt.step}... (${evt.index}/${evt.total})`);
         }
       );
+    } catch (err) {
+      if (!/HTTP 404$/.test(err.message)) throw err;
+      if (requestId !== loadPlayerRequestId) return;
+      showPlayerNotFound(true);
+      return;
     } finally {
       if (requestId === loadPlayerRequestId) setLoadProgress(false, 100, "");
     }
     playerDataCache.set(cacheKey, data);
   }
   if (requestId !== loadPlayerRequestId || requestMode !== state.mode) return;
+  showPlayerNotFound(false);
   // Silently warm the OTHER splits for this same player/season in the
   // background now that we know this one's real - by the time someone
   // actually clicks ALL/L/R, it's usually already sitting in memory.
@@ -2181,7 +2202,7 @@ window.addEventListener("resize", () => {
   // top performers, etc.) navigate directly to a specific player by ID.
   const urlParams = new URLSearchParams(window.location.search);
   const urlPlayerId = urlParams.get("player_id");
-  const urlRole = urlParams.get("role");
+  const urlRole = ["pitcher", "batter"].includes(urlParams.get("role")) ? urlParams.get("role") : null;
   const urlSeason = urlParams.get("season");
   if (urlPlayerId) {
     const pid = Number(urlPlayerId);
@@ -2189,17 +2210,22 @@ window.addEventListener("resize", () => {
       state.season = Number(urlSeason);
       seasonSelect.set(state.season);
     }
-    // Load the player list in the background — not needed to render the player
-    // card from URL params (we fall back to the raw param values if the list
-    // isn't ready yet), so don't block the page on it.
-    playerSearch.load(state.season);
-    const fromSearch = playerSearch.selectDefault((p) => p.player_id === pid);
-    const chosen = fromSearch || { player_id: pid, role: urlRole || "pitcher", name: "" };
-    if (fromSearch) playerSearch.setValue(fromSearch);
-    state.playerId = chosen.player_id;
-    state.mode = chosen.role || urlRole || "pitcher";
+    // The card renders from the link right away; the search box and the current player shared with
+    // the other tabs are filled in once the player list arrives. The link's role wins over the
+    // listing's: a two-way player can be listed under one role only.
+    const listed = playerSearch.load(state.season).then(() =>
+      playerSearch.find((p) => p.player_id === pid && p.role === urlRole) || playerSearch.find((p) => p.player_id === pid)
+    ).catch(() => null);
+    state.playerId = pid;
+    state.mode = urlRole || ((await listed) || {}).role || "pitcher";
     applyRoleChrome();
-    await loadPlayer();
+    loadPlayer();
+    const player = await listed;
+    if (player && state.playerId === pid) {
+      const shown = { ...player, role: state.mode };
+      playerSearch.setValue(shown);
+      PlayerContext.setCurrent(shown);
+    }
     return;
   }
 
@@ -2211,7 +2237,7 @@ window.addEventListener("resize", () => {
   // resets to empty on an actual page reload, see player-context.js.
   const remembered = PlayerContext.getCurrent();
   const chosen = remembered
-    ? playerSearch.selectDefault((p) => p.player_id === remembered.player_id) || remembered
+    ? playerSearch.selectDefault((p) => p.player_id === remembered.player_id && p.role === remembered.role) || remembered
     : await defaultPlayer();
   if (chosen) {
     if (remembered) playerSearch.setValue(chosen);

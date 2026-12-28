@@ -105,6 +105,19 @@ BATTER_METRICS = [
     {"key": "n_pa",      "label": "PA",            "category": "Misc", "unit": "", "decimals": 0},
 ]
 
+# Which of a game's denominators ("weights" in each row) a metric is averaged over, so the page can roll
+# several games together properly. Metrics not listed (maximums, percentiles, counts) only make sense per game.
+_WEIGHT_OF = {
+    "avg_ev": "ev", "hard_hit_pct": "ev", "barrel_pct": "ev", "sweet_spot_pct": "ev",
+    "avg_la": "la", "gb_pct": "bip", "xwoba": "xwoba", "k_pct": "pa", "bb_pct": "pa",
+    "whiff_pct": "swings", "chase_pct": "out_zone", "zone_pct": "zoned", "zone_contact_pct": "zone_swings",
+    "swing_pct": "thrown", "csw_pct": "pitches",
+    **{f"{prefix}avg_{m}": f"{prefix}{m}" for prefix in ("fb_", "") for m in ("velo", "spin", "ivb", "hb", "ext")},
+}
+for _m in PITCHER_METRICS + BATTER_METRICS:
+    _m["weight"] = _WEIGHT_OF.get(_m["key"].removeprefix("pt_"))
+_PHYSICAL_COLS = {"velo": "release_speed", "spin": "release_spin_rate", "ivb": "pfx_z", "hb": "hb", "ext": "release_extension"}
+
 
 def _cf(v, decimals=3):
     if v is None:
@@ -198,6 +211,12 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
             "pt_whiff_pct": _cf(pt_whiffs / pt_swings * 100, 1) if pt_swings else None,
             "pt_zone_pct":  _cf(pt_in_z / (pt_in_z + out_z_count) * 100, 1) if pt_in_z + out_z_count else None,
             "pt_csw_pct":   _cf(pt_csw / n * 100, 1),
+            "weights": {
+                "pa": n_pa, "bip": len(bip), "swings": swings, "out_zone": out_z_count,
+                "zoned": in_z + out_z_count, "zone_swings": zone_sw, "pitches": n,
+                **{m: int(grp[col].notna().sum()) for m, col in _PHYSICAL_COLS.items() if col in grp},
+                **{f"fb_{m}": int(fb[col].notna().sum()) for m, col in _PHYSICAL_COLS.items() if col in fb},
+            },
         })
     return rows
 
@@ -272,6 +291,10 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
             "pt_xwoba":          _cf(xwoba_vals.mean(), 3) if len(xwoba_vals) else None,
             "pt_hard_hit_pct":   _cf(hard / n_ev * 100, 1) if n_ev else None,
             "pt_sweet_spot_pct": _cf(sweet_spot / n_ev * 100, 1) if n_ev else None,
+            "weights": {
+                "ev": n_ev, "la": len(la), "bip": len(bip), "xwoba": len(xwoba_vals), "pa": n_pa,
+                "swings": swings, "out_zone": out_z_count, "zone_swings": zone_sw, "thrown": thrown,
+            },
         })
     return rows
 

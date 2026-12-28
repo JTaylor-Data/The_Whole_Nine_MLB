@@ -38,8 +38,8 @@ def _record_str(sub):
 
 def compute_standings(conn, season):
     """Returns a DataFrame, one row per team: name, abbreviation, league,
-    division, wins, losses, win_pct, run_diff, one_run_record, last_10,
-    last_30. Sorted by league/division/win_pct."""
+    division, wins, losses, win_pct, games_back (behind the division leader),
+    run_diff, one_run_record, last_10, last_30. Sorted by league/division/win_pct."""
     games_df = pd.read_sql(
         "SELECT game_date, home_team, away_team, final_score FROM games WHERE season = ?",
         conn, params=(season,),
@@ -67,10 +67,13 @@ def compute_standings(conn, season):
 
     if not rows:
         return pd.DataFrame(columns=["team_id", "name", "abbreviation", "league", "division",
-                                     "wins", "losses", "win_pct", "run_diff",
+                                     "wins", "losses", "win_pct", "games_back", "run_diff",
                                      "one_run_record", "last_10", "last_30", "games_played"])
     standings = pd.DataFrame(rows).merge(teams_df, on="team_id")
-    return standings.sort_values(["league", "division", "win_pct"], ascending=[True, True, False])
+    standings = standings.sort_values(["league", "division", "win_pct"], ascending=[True, True, False])
+    leader = standings.groupby(["league", "division"])[["wins", "losses"]].transform("first")
+    standings["games_back"] = ((leader["wins"] - standings["wins"]) + (standings["losses"] - leader["losses"])) / 2
+    return standings
 
 
 def best_record_team_id(standings_df, league):

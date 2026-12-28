@@ -40,9 +40,57 @@ let state = {
   data: null,
   lgAvgs: null,
   pitchType: null,
-  activeDisplays: [], // [{key, label, unit, decimals, color}]
+  activeDisplays: [], // [{key, label, unit, decimals, weight, color}]
   compatibleUnit: null,
+  rolling: true,         // the "Rolling / Per game" toggle
+  needsDefault: false,   // a player was just loaded: pick a metric for them once the data is in
 };
+
+// The metric a player opens on, and how many games the rolling line covers.
+const DEFAULT_METRIC = { batter: "xwoba", pitcher: "fb_avg_velo" };
+const ROLLING_WINDOW = { batter: 15, pitcher: 5 };
+
+function displayOf(meta, color) {
+  return { key: meta.key, label: meta.label, unit: meta.unit, decimals: meta.decimals ?? 1, weight: meta.weight, color };
+}
+
+function setCategory(cat) {
+  state.activeCat = cat;
+  document.querySelectorAll(".cat-tab").forEach(t => t.classList.toggle("active", t.dataset.cat === cat));
+}
+
+// Opens on the default metric for the role, or the first metric this player has data for.
+function selectDefaultMetric(data) {
+  const hasData = (m) => data.games.some(g => g[m.key] != null);
+  const meta = data.metrics.find(m => m.key === DEFAULT_METRIC[state.role] && hasData(m)) || data.metrics.find(hasData);
+  if (!meta) return;
+  setCategory(meta.category);
+  state.activeDisplays = [displayOf(meta, LINE_COLORS[0])];
+  state.compatibleUnit = meta.unit;
+}
+
+// ── rolling line ──────────────────────────────────────────────────────────
+
+// Replaces each metric that has a denominator with its rolling value: total over the last `window` games,
+// each game counted by its own denominator (a 5 PA game counts more than a 1 PA game), never an average
+// of game averages. Runs on the full list, before the time horizon, and drops the opening games that
+// don't have a full window behind them.
+function rollingGames(games, displays, window) {
+  return games.slice(window - 1).map((game, i) => {
+    const out = { ...game };
+    for (const d of displays) {
+      if (!d.weight) continue;
+      let total = 0, weights = 0;
+      for (const g of games.slice(i, i + window)) {
+        const w = g[d.key] == null ? 0 : g.weights[d.weight] || 0;
+        total += w ? g[d.key] * w : 0;
+        weights += w;
+      }
+      out[d.key] = weights ? total / weights : null;
+    }
+    return out;
+  });
+}
 
 // ── player search ─────────────────────────────────────────────────────────
 
@@ -60,6 +108,8 @@ async function initTrendsSearch(role) {
       b.classList.toggle("active", b.dataset.role === state.role));
     state.activeDisplays = [];
     state.compatibleUnit = null;
+    state.pitchType = null;
+    state.needsDefault = true;
     render();
   }, { roleFilter: role });
   const season = state.season === "all" ? String(latestSeason) : state.season;
@@ -410,7 +460,7 @@ function toggleDisplay(key) {
   if (state.compatibleUnit !== null && meta.unit !== state.compatibleUnit) return;
 
   const color = LINE_COLORS[state.activeDisplays.length % LINE_COLORS.length];
-  state.activeDisplays.push({ key: meta.key, label: meta.label, unit: meta.unit, decimals: meta.decimals ?? 1, color });
+  state.activeDisplays.push(displayOf(meta, color));
   state.compatibleUnit = meta.unit;
 
   buildMetricGrid();
@@ -449,13 +499,13 @@ async function render() {
     state.activeDisplays = state.activeDisplays.filter(d =>
       data.metrics.some(m => m.key === d.key));
     if (!state.activeDisplays.length) state.compatibleUnit = null;
+    if (state.needsDefault && !state.activeDisplays.length) selectDefaultMetric(data);
+    state.needsDefault = false;
 
     // Ensure active category has metrics
     const catMetrics = data.metrics.filter(m => m.category === state.activeCat);
     if (!catMetrics.length) {
-      state.activeCat = data.metrics[0]?.category || "Physical";
-      document.querySelectorAll(".cat-tab").forEach(t =>
-        t.classList.toggle("active", t.dataset.cat === state.activeCat));
+      setCategory(data.metrics[0]?.category || "Physical");
     }
 
     await fetchLgAvg();
@@ -518,11 +568,20 @@ function renderChart() {
     });
   }
 
+  // Rolling or per game. Maximums and counts can't be rolled, so the toggle hides for them.
+  const windowSize = ROLLING_WINDOW[state.role];
+  const canRoll = state.activeDisplays.some(d => d.weight);
+  const enoughGames = state.data.games.length >= windowSize;
+  const rolled = state.rolling && canRoll && enoughGames;
+  document.getElementById("rolling-toggle").style.display = canRoll && enoughGames ? "" : "none";
+  const games = rolled ? rollingGames(state.data.games, state.activeDisplays, windowSize) : state.data.games;
+
   // Title
-  if (state.activeDisplays.length === 1) {
-    titleEl.textContent = `${state.playerName || "Player"} — ${state.activeDisplays[0].label}`;
-  } else if (state.activeDisplays.length > 1) {
-    titleEl.textContent = `${state.playerName || "Player"} — ${state.activeDisplays.map(d => d.label).join(", ")}`;
+  const span = !canRoll ? "" : rolled ? `${windowSize}-game rolling`
+    : enoughGames ? "per game" : `per game (fewer than ${windowSize} games)`;
+  if (state.activeDisplays.length) {
+    const labels = state.activeDisplays.map(d => d.weight || !rolled ? d.label : `${d.label} (per game)`).join(", ");
+    titleEl.textContent = `${state.playerName || "Player"} — ${labels}${span ? `, ${span}` : ""}`;
   } else {
     titleEl.textContent = state.playerName || "";
   }
@@ -535,7 +594,7 @@ function renderChart() {
     return;
   }
 
-  chartMount.innerHTML = buildChart(state.data.games, state.activeDisplays, state.horizon, state.lgAvgs, state.showLgAvg, state.showTrendline);
+  chartMount.innerHTML = buildChart(games, state.activeDisplays, state.horizon, state.lgAvgs, state.showLgAvg, state.showTrendline);
 
   // Legend
   let legendHtml = state.activeDisplays.map(d =>
@@ -592,12 +651,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
-  syncHorizonGroup(); // set correct horizon group on load
-
   // Year select
   document.getElementById("year-select").addEventListener("change", async (e) => {
     state.season = e.target.value;
     state.activeDisplays = []; state.compatibleUnit = null;
+    state.needsDefault = true;
     if (state.playerId) await render();
   });
 
@@ -662,6 +720,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderChart();
   });
 
+  // Rolling / per game toggle
+  document.querySelectorAll("#rolling-toggle .pill-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.rolling = btn.dataset.rolling === "1";
+      document.querySelectorAll("#rolling-toggle .pill-btn").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+      renderChart();
+    });
+  });
+
   // Seed from PlayerContext
   const ctx = typeof PlayerContext !== "undefined" && PlayerContext.getCurrent();
   if (ctx && ctx.player_id) {
@@ -671,10 +738,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.querySelectorAll(".pill-btn[data-role]").forEach(b =>
       b.classList.toggle("active", b.dataset.role === state.role));
   }
+  syncHorizonGroup(); // after the role is known, so a hitter gets the hitter horizons
 
   await initTrendsSearch(state.role);
 
   if (ctx && ctx.player_id && _trendsSearch) {
-    _trendsSearch.selectDefault(p => p.player_id === ctx.player_id);
+    if (!_trendsSearch.selectDefault(p => p.player_id === ctx.player_id)) {
+      // A two-way player can be listed under his other role only: show the one he was opened in.
+      _trendsSearch.setValue(ctx);
+      state.needsDefault = true;
+      render();
+    }
   }
 });

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Trends - MLB Dashboard</title>
-  <link rel="stylesheet" href="css/theme.css?v=63" />
+  <title>Trends - The Whole Nine</title>
+  <link rel="stylesheet" href="css/theme.css?v=66" />
   <style>
     :root {
       --accent: var(--forest-light);
@@ -223,7 +223,7 @@
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png" />
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Trends - MLB Dashboard" />
+  <meta property="og:title" content="Trends - The Whole Nine" />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -231,8 +231,8 @@
   <div id="nav"></div>
   <div id="subnav"></div>
 
-  <div class="page-container" style="padding: 0 24px;">
-    <h1 class="page-title" style="padding-top:20px;">Trend Viewer</h1>
+  <div class="page">
+    <h1>Trend Viewer</h1>
     <div class="loading-bar" id="page-loading"><div class="loading-bar-fill"></div></div>
 
     <div class="trends-page">
@@ -302,6 +302,10 @@
           <div class="trends-chart-panel">
             <div class="chart-top-bar">
               <div id="chart-title"></div>
+              <div class="pill-row" id="rolling-toggle" style="display:none;">
+                <button class="pill-btn" aria-pressed="true" data-rolling="1">Rolling</button>
+                <button class="pill-btn" aria-pressed="false" data-rolling="0">Per game</button>
+              </div>
               <label class="lg-avg-toggle" id="lg-avg-label">
                 <input type="checkbox" id="lg-avg-toggle" checked />
                 League avg
@@ -321,10 +325,10 @@
   </div>
 
   <script src="js/api.js?v=21"></script>
-  <script src="js/player-context.js?v=1"></script>
-  <script src="js/nav.js?v=125"></script>
-  <script src="js/player-search.js?v=25"></script>
-  <script src="js/trends.js?v=12"></script>
+  <script src="js/player-context.js?v=2"></script>
+  <script src="js/nav.js?v=126"></script>
+  <script src="js/player-search.js?v=27"></script>
+  <script src="js/trends.js?v=13"></script>
 </body>
 </html>
 

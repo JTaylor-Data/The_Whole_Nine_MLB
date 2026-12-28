@@ -1,10 +1,4 @@
-// MLB News page — priority-sorted with descriptions
-
-const PRIORITY_LABEL = {
-  2: { label: "Breaking", cls: "priority-high" },
-  1: { label: "", cls: "" },
-  0: { label: "", cls: "priority-low" },
-};
+// MLB News page — newest first, with descriptions
 
 async function loadNews() {
   setPageLoading(true);
@@ -18,7 +12,7 @@ async function loadNews() {
       </div>`;
       return;
     }
-    // Items arrive sorted by priority, not time, so take the newest fetch time.
+    // Items arrive sorted by publication date, not fetch time, so take the newest fetch time.
     const latest = data.items.map((i) => i.fetched_at).filter(Boolean).sort().pop();
     if (latest) {
       const when = new Date(latest.slice(0, 19).replace(" ", "T") + "Z");   // stored as UTC
@@ -47,18 +41,15 @@ async function loadNews() {
 
     const heroBody = itemBody(hero);
     const heroHtml = `<div class="news-hero">
-      <div class="news-eyebrow">Top Story</div>
+      <div class="news-eyebrow">${hero.breaking ? "Breaking" : "Top Story"}</div>
       <a class="news-headline-link" href="${safeUrl(hero.source_url)}" target="_blank" rel="noopener">${decodeHtml(hero.headline)}</a>
       ${heroBody ? `<div class="news-body">${decodeHtml(heroBody)}</div>` : ""}
       ${metaHtml(hero)}
     </div>`;
 
     const gridHtml = rest.map(item => {
-      const p = item.priority ?? 1;
-      const { label: prioLabel, cls: prioCls } = PRIORITY_LABEL[p] || { label: "", cls: "" };
-      const priorityBadge = prioLabel
-        ? `<span class="news-priority-badge ${prioCls}">${prioLabel}</span>`
-        : "";
+      const prioCls = item.breaking ? "priority-high" : item.priority === 0 ? "priority-low" : "";
+      const priorityBadge = item.breaking ? `<span class="news-priority-badge priority-high">Breaking</span>` : "";
       const body = itemBody(item);
       return `<div class="news-item ${prioCls}">
         <div class="news-headline-row">

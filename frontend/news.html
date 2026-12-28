@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>News - MLB Dashboard</title>
-  <link rel="stylesheet" href="css/theme.css?v=63" />
+  <title>News - The Whole Nine</title>
+  <link rel="stylesheet" href="css/theme.css?v=66" />
   <style>
-    .news-feed { max-width: 880px; margin-top: 16px; }
+    .news-feed { margin-top: 16px; }
 
     /* Hero card — first story */
     .news-hero {
@@ -28,8 +28,9 @@
 
     /* Regular cards — grid below hero */
     .news-grid {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
     }
+    @media (max-width: 1099px) { .news-grid { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 660px) { .news-grid { grid-template-columns: 1fr; } }
 
     .news-item {
@@ -71,7 +72,7 @@
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png" />
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="News - MLB Dashboard" />
+  <meta property="og:title" content="News - The Whole Nine" />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -85,8 +86,8 @@
   </div>
 
   <script src="js/api.js?v=21"></script>
-  <script src="js/nav.js?v=125"></script>
-  <script src="js/news.js?v=6"></script>
+  <script src="js/nav.js?v=126"></script>
+  <script src="js/news.js?v=7"></script>
 </body>
 </html>
 

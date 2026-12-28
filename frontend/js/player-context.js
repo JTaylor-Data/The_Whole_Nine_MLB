@@ -45,6 +45,7 @@ const PlayerContext = (() => {
     } catch (err) {
       // ignore (private browsing / storage disabled)
     }
+    document.dispatchEvent(new Event("currentplayerchange"));
   }
 
   function getRecent() {

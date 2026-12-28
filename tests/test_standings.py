@@ -1,0 +1,27 @@
+"""Games back: half the gap in wins plus half the gap in losses to the division leader."""
+import sqlite3
+
+from analytics.standings import compute_standings
+
+
+def _conn(records):
+    """records: {team_id: (division, wins, losses)}. Each result is a game against a filler team."""
+    conn = sqlite3.connect(":memory:")
+    conn.executescript("CREATE TABLE games (season, game_date, home_team, away_team, final_score);"
+                       "CREATE TABLE teams (team_id INTEGER, name, abbreviation, league, division);")
+    for team, (division, wins, losses) in records.items():
+        conn.execute("INSERT INTO teams VALUES (?, ?, ?, 'AL', ?)", (team, f"T{team}", f"T{team}", division))
+        conn.executemany("INSERT INTO games VALUES (2026, '2026-05-01', ?, '99', ?)",
+                         [(str(team), "5-1")] * wins + [(str(team), "1-5")] * losses)
+    return conn
+
+
+def test_games_back_within_each_division():
+    # 1 and 2 have played a different number of games, so the gap can be a half game
+    table = compute_standings(_conn({1: ("Central", 10, 5), 2: ("Central", 9, 5), 3: ("Central", 4, 11),
+                                     4: ("East", 7, 8), 5: ("East", 5, 10)}), 2026)
+    assert dict(zip(table["team_id"], table["games_back"])) == {1: 0.0, 2: 0.5, 3: 6.0, 4: 0.0, 5: 2.0}
+
+
+def test_empty_season_has_the_column():
+    assert "games_back" in compute_standings(_conn({}), 2026).columns
