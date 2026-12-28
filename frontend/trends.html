@@ -302,6 +302,10 @@
           <div class="trends-chart-panel">
             <div class="chart-top-bar">
               <div id="chart-title"></div>
+              <div class="pill-row" id="rolling-toggle" style="display:none;">
+                <button class="pill-btn" aria-pressed="true" data-rolling="1">Rolling</button>
+                <button class="pill-btn" aria-pressed="false" data-rolling="0">Per game</button>
+              </div>
               <label class="lg-avg-toggle" id="lg-avg-label">
                 <input type="checkbox" id="lg-avg-toggle" checked />
                 League avg
@@ -324,7 +328,7 @@
   <script src="js/player-context.js?v=2"></script>
   <script src="js/nav.js?v=126"></script>
   <script src="js/player-search.js?v=27"></script>
-  <script src="js/trends.js?v=12"></script>
+  <script src="js/trends.js?v=13"></script>
 </body>
 </html>
 
