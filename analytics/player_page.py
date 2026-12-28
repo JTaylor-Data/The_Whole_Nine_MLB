@@ -875,11 +875,11 @@ def batter_rolling_xwoba(conn, season, batter_id):
     """
     df = pd.read_sql(
         """
-        SELECT game_date, at_bat_number, pitch_number,
+        SELECT game_date, game_id, at_bat_number, pitch_number,
                events, woba_denom, estimated_woba_using_speedangle
         FROM pitches
         WHERE season = ? AND batter_id = ?
-        ORDER BY game_date, at_bat_number, pitch_number
+        ORDER BY game_date, game_id, at_bat_number, pitch_number
         """,
         conn,
         params=(season, batter_id),
@@ -887,14 +887,8 @@ def batter_rolling_xwoba(conn, season, batter_id):
     if df.empty:
         return []
 
-    # One row per PA (last pitch of the AB)
-    pa = (
-        df[df["events"].notna()]
-        .groupby(["game_date", "at_bat_number"], sort=False)
-        .last()
-        .reset_index()
-    )
-    pa = pa.sort_values(["game_date", "at_bat_number"]).reset_index(drop=True)
+    # One row per PA (last pitch of the AB). By game, not by date: a doubleheader repeats at-bat numbers.
+    pa = df[df["events"].notna()].groupby(["game_id", "at_bat_number"], sort=False).last().reset_index()
 
     # Qualifying PAs for xwOBA (woba_denom == 1 excludes walks/HBPs/Ks
     # that lack a batted-ball xwOBA estimate)

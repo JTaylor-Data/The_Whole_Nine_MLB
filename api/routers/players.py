@@ -30,7 +30,7 @@ from analytics.player_page import (
     field_zone_pcts, format_innings, league_avg_xwoba, league_average_batter_row, league_average_swing_profile,
     movement_plot_data, pitch_usage_by_stand, pitcher_arm_angle,
     pitcher_approach_angle_percentile, pitcher_counting_stats, pitcher_league_avg_row, pitcher_pitch_table, pitcher_rubber_position,
-    outs_on_field, player_last_n_games, similar_arm_angle_movement, swing_profile, team_in_game,
+    PITCH_TYPE_MERGE, outs_on_field, player_last_n_games, similar_arm_angle_movement, swing_profile, team_in_game,
 )
 from analytics.stuff_model import compute_stuff_plus, compute_stuff_plus_by_stand, overall_stuff_plus
 from analytics.wpa import find_walkoff_batter
@@ -1220,6 +1220,8 @@ def get_pitcher_outing(
 
     if pitches_df.empty:
         return {"game_id": game_id, "pitch_types": [], "pitches": []}
+    # Knuckle-curves count as curveballs, as on the player page (and in Stuff+, which has no KC grade).
+    pitches_df["pitch_type"] = pitches_df["pitch_type"].replace(PITCH_TYPE_MERGE)
 
     # ---- per-pitch-type stats ----
     d = pitches_df["description"]
@@ -1231,15 +1233,15 @@ def get_pitcher_outing(
 
     # Season averages + counts in one query (for delta arrows and yr_usage_pct)
     season_agg_df = pd.read_sql(
-        """SELECT pitch_type, COUNT(*) as n_pitches,
+        """SELECT CASE pitch_type WHEN 'KC' THEN 'CU' ELSE pitch_type END AS type, COUNT(*) as n_pitches,
                   AVG(release_speed) as avg_velo, AVG(pfx_x) as avg_hb,
                   AVG(pfx_z) as avg_ivb, AVG(release_spin_rate) as avg_spin
-           FROM pitches WHERE pitcher_id = ? AND season = ? GROUP BY pitch_type""",
+           FROM pitches WHERE pitcher_id = ? AND season = ? GROUP BY type""",
         conn, params=(player_id, season),
     )
     season_total_all = int(season_agg_df["n_pitches"].sum())
-    season_type_counts = dict(zip(season_agg_df["pitch_type"], season_agg_df["n_pitches"].astype(int)))
-    season_avg = {row.pitch_type: row for _, row in season_agg_df.iterrows()}
+    season_type_counts = dict(zip(season_agg_df["type"], season_agg_df["n_pitches"].astype(int)))
+    season_avg = {row.type: row for _, row in season_agg_df.iterrows()}
 
     # Outing-level aggregates
     _ev_col = pitches_df.loc[pitches_df["bb_type"].notna(), "launch_speed"].dropna()  # balls in play, not fouls
