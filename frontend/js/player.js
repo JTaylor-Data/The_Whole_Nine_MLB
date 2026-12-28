@@ -994,24 +994,23 @@ function buildSwingTiltGauge(value, leagueAvg, pct) {
 
 function buildTunnelingPairsTable(pairs) {
   if (!pairs || !pairs.length) return "";
-  // Display-only: drops Divergence/Break columns and the pitch-type text
-  // labels (dots + "/" only). Capped at the top 8 pairs by composite_score
+  // Display-only: drops the Divergence/Break columns. Capped at the top 8 pairs by composite_score
   // (already sorted desc by the backend), regardless of usage.
   const shown = pairs.slice(0, 8);
   const rows = shown.map((p) => {
-    const dot = (type) => `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${pitchColor(type)};"></span>`;
-    return `<tr>
-      <td style="padding:4px 5px;white-space:nowrap;">${dot(p.type_a)}<span style="margin:0 4px;color:var(--text-muted);">/</span>${dot(p.type_b)}</td>
+    const dot = (type) => `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${pitchColor(type)};"></span>`;
+    return `<tr title="${pitchFullName(p.type_a)} / ${pitchFullName(p.type_b)}">
+      <td style="padding:4px 0;white-space:nowrap;font-size:13px;">${dot(p.type_a)} ${p.type_a}<span style="margin:0 4px;color:var(--text-muted);">/</span>${dot(p.type_b)} ${p.type_b}</td>
       <td style="padding:4px 5px;text-align:right;font-weight:600;">${p.composite_score.toFixed(0)}</td>
     </tr>`;
   }).join("");
   return `
     <div class="tunneling-pairs-widget rubber-widget">
       <div class="pitch-usage-title">TUNNEL+ PAIRS</div>
-      <table style="width:100%;border-collapse:collapse;font-size:18px;">
+      <table style="width:100%;border-collapse:collapse;font-size:16px;">
         <thead>
           <tr style="border-bottom:1px solid var(--border);">
-            <th style="text-align:left;padding:4px 5px;">Pair</th>
+            <th style="text-align:left;padding:4px 0;">Pair</th>
             <th style="text-align:right;padding:4px 5px;" title="Tunnel+ composite score (plus-scale; higher = better tunnel)">Tunnel+</th>
           </tr>
         </thead>
