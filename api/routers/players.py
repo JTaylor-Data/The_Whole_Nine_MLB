@@ -18,7 +18,7 @@ from analytics.player_body import body_for
 from analytics.archetypes import ARCHETYPE_DESCRIPTIONS, classify_batter_archetype
 from analytics.boxscore import fetch_boxscore, pitcher_daily_stats
 from analytics.metrics import classify_pitcher_roles
-from analytics.splits import IN_ZONE_CODES, STRIKE_DESCRIPTIONS, SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS
+from analytics.splits import AUTOMATIC_DESCRIPTIONS, IN_ZONE_CODES, STRIKE_DESCRIPTIONS, SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS
 from analytics.percentiles import (
     BATTER_POLARITY, PITCHER_POLARITY, batter_percentile_metrics,
     pitcher_percentile_metrics, player_percentiles, player_percentiles_allow_unqualified,
@@ -1156,7 +1156,7 @@ def get_pitcher_outings(
         SELECT g.game_id, g.game_date,
                COALESCE(ht.abbreviation, CAST(g.home_team AS TEXT)) AS home_abbr,
                COALESCE(at.abbreviation, CAST(g.away_team AS TEXT)) AS away_abbr,
-               COUNT(*) AS n_pitches
+               SUM(p.description NOT IN ('automatic_ball', 'automatic_strike')) AS n_pitches
         FROM pitches p
         JOIN games g ON p.game_id = g.game_id
         LEFT JOIN teams ht ON CAST(g.home_team AS INTEGER) = ht.team_id
@@ -1236,7 +1236,8 @@ def get_pitcher_outing(
         """SELECT CASE pitch_type WHEN 'KC' THEN 'CU' ELSE pitch_type END AS type, COUNT(*) as n_pitches,
                   AVG(release_speed) as avg_velo, AVG(pfx_x) as avg_hb,
                   AVG(pfx_z) as avg_ivb, AVG(release_spin_rate) as avg_spin
-           FROM pitches WHERE pitcher_id = ? AND season = ? GROUP BY type""",
+           FROM pitches WHERE pitcher_id = ? AND season = ?
+             AND description NOT IN ('automatic_ball', 'automatic_strike') GROUP BY type""",
         conn, params=(player_id, season),
     )
     season_total_all = int(season_agg_df["n_pitches"].sum())
@@ -1259,8 +1260,9 @@ def get_pitcher_outing(
     _sides = team_in_game(conn, game_id, "pitcher", pitches_df["inning_topbot"].iloc[0])
     player_team_id = _sides[0] if _sides else None
 
-    # Stat line for the outing
-    # Try to get official IP/R/ER/ERA from the MLB Stats API boxscore
+    # Stat line for the outing. The official box score wins where it has a number: when a pitcher is replaced
+    # during an at-bat, the walk or strikeout can count for either one.
+    _bx_stats = None
     _bx_ip, _bx_r, _bx_er, _bx_era = None, None, None, None
     try:
         _bx = fetch_boxscore(game_id)
@@ -1278,16 +1280,19 @@ def get_pitcher_outing(
     except Exception:
         pass
 
+    events = pitches_df["events"]
+    # Balls and strikes given by rule (pitch clock, intentional walk) were never thrown.
+    n_thrown = int((~d.isin(AUTOMATIC_DESCRIPTIONS)).sum())
     stat_line = {
         "ip": _bx_ip or format_innings(outs_on_field(conn, pitches_df).sum()),
-        "k": int(pitches_df["events"].isin(["strikeout","strikeout_double_play"]).sum()),
-        "bb": int(pitches_df["events"].isin(["walk","intent_walk"]).sum()),
+        "k": _bx_stats["k"] if _bx_stats else int(events.isin(["strikeout", "strikeout_double_play"]).sum()),
+        "bb": _bx_stats["bb"] if _bx_stats else int(events.isin(["walk", "intent_walk"]).sum()),
         "h": int(pitches_df["events"].isin(["single","double","triple","home_run"]).sum()),
         "hr": int(pitches_df["events"].isin(["home_run"]).sum()),
         "r": _bx_r,
         "er": _bx_er,
         "era": _bx_era,
-        "total_pitches": len(pitches_df),
+        "total_pitches": n_thrown,
         "total_whiffs": int(pitches_df["_whiff"].sum()),
         "zone_pct": _zone_pct(pitches_df),
         "first_pitch_strike_pct": round(
@@ -1302,7 +1307,7 @@ def get_pitcher_outing(
         pass
 
     summaries = []
-    total_pitches = len(pitches_df)
+    total_pitches = n_thrown
     for pt, grp in pitches_df.groupby("pitch_type"):
         n = len(grp)
         swings = int(grp["_swing"].sum())

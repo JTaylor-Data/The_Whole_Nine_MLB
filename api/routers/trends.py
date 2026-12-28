@@ -108,7 +108,7 @@ BATTER_METRICS = [
 # Which of a game's denominators ("weights" in each row) a metric is averaged over, so the page can roll
 # several games together properly. Metrics not listed (maximums, percentiles, counts) only make sense per game.
 _WEIGHT_OF = {
-    "avg_ev": "ev", "hard_hit_pct": "ev", "barrel_pct": "ev", "sweet_spot_pct": "ev",
+    "avg_ev": "ev", "hard_hit_pct": "bip", "barrel_pct": "bip", "sweet_spot_pct": "ev",
     "avg_la": "la", "gb_pct": "bip", "xwoba": "xwoba", "k_pct": "pa", "bb_pct": "pa",
     "whiff_pct": "swings", "chase_pct": "out_zone", "zone_pct": "zoned", "zone_contact_pct": "zone_swings",
     "swing_pct": "thrown", "csw_pct": "pitches",
@@ -147,7 +147,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
         ["game_id", "game_date", "season"], sort=False
     ):
         pa = grp[grp["events"].notna()]
-        n = len(grp)
+        n = int((~grp["description"].isin(AUTOMATIC_DESCRIPTIONS)).sum())  # pitches thrown
         swings = int(grp["is_swing"].sum())
         whiffs = int(grp["is_whiff"].sum())
         in_zone = grp["zone"].isin(IN_ZONE_CODES)
@@ -201,7 +201,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
             "k_pct":    _cf(k / n_pa * 100, 1) if n_pa else None,
             "bb_pct":   _cf(bb / n_pa * 100, 1) if n_pa else None,
             "zone_pct": _cf(in_z / (in_z + out_z_count) * 100, 1) if in_z + out_z_count else None,
-            "csw_pct":  _cf(csw / n * 100, 1),
+            "csw_pct":  _cf(csw / n * 100, 1) if n else None,
             "gb_pct":   _cf(gb / len(bip) * 100, 1) if len(bip) else None,
             # Process
             "whiff_pct":        _cf(whiffs / swings * 100, 1) if swings else None,
@@ -210,7 +210,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
             # Pitch Type category results (same values, separate keys for lookup disambiguation)
             "pt_whiff_pct": _cf(pt_whiffs / pt_swings * 100, 1) if pt_swings else None,
             "pt_zone_pct":  _cf(pt_in_z / (pt_in_z + out_z_count) * 100, 1) if pt_in_z + out_z_count else None,
-            "pt_csw_pct":   _cf(pt_csw / n * 100, 1),
+            "pt_csw_pct":   _cf(pt_csw / n * 100, 1) if n else None,
             "weights": {
                 "pa": n_pa, "bip": len(bip), "swings": swings, "out_zone": out_z_count,
                 "zoned": in_z + out_z_count, "zone_swings": zone_sw, "pitches": n,
@@ -263,7 +263,7 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
             "game_id":        int(game_id),
             "game_date":      str(game_date),
             "season":         int(season),
-            "n_pitches":      len(grp),
+            "n_pitches":      thrown,
             # Counting
             "k_count":  k,
             "bb_count": bb,
@@ -273,8 +273,8 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
             "ev_90th":        _cf(ev.quantile(0.9), 1) if n_ev >= 5 else None,
             "avg_la":         _cf(la.mean(), 1) if len(la) else None,
             "sweet_spot_pct": _cf(sweet_spot / n_ev * 100, 1) if n_ev else None,
-            "hard_hit_pct":   _cf(hard / n_ev * 100, 1) if n_ev else None,
-            "barrel_pct":     _cf(barrel / n_ev * 100, 1) if n_ev else None,
+            "hard_hit_pct":   _cf(hard / len(bip) * 100, 1) if n_ev else None,  # of all batted balls, as on Savant
+            "barrel_pct":     _cf(barrel / len(bip) * 100, 1) if n_ev else None,
             "n_pa":           n_pa,
             "xwoba":          _cf(xwoba_vals.mean(), 3) if len(xwoba_vals) else None,
             "whiff_pct":      _cf(whiffs / swings * 100, 1) if swings else None,
@@ -289,7 +289,7 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
             "pt_chase_pct":      _cf(chase_sw / out_z_count * 100, 1) if out_z_count else None,
             "pt_avg_ev":         _cf(ev.mean(), 1) if n_ev else None,
             "pt_xwoba":          _cf(xwoba_vals.mean(), 3) if len(xwoba_vals) else None,
-            "pt_hard_hit_pct":   _cf(hard / n_ev * 100, 1) if n_ev else None,
+            "pt_hard_hit_pct":   _cf(hard / len(bip) * 100, 1) if n_ev else None,
             "pt_sweet_spot_pct": _cf(sweet_spot / n_ev * 100, 1) if n_ev else None,
             "weights": {
                 "ev": n_ev, "la": len(la), "bip": len(bip), "xwoba": len(xwoba_vals), "pa": n_pa,
@@ -404,7 +404,7 @@ def compute_league_averages(conn, role: str, season: int):
             "k_pct":       _cf(t.get("k", 0) / n_pa * 100, 1) if n_pa else None,
             "bb_pct":      _cf(t.get("bb", 0) / n_pa * 100, 1) if n_pa else None,
             "zone_pct":    _cf(t["in_z"] / (t["in_z"] + t["out_z"]) * 100, 1) if n else None,
-            "csw_pct":     _cf(csw / n * 100, 1) if n else None,
+            "csw_pct":     _cf(csw / t["thrown"] * 100, 1) if n else None,
             "whiff_pct":   _cf(whiffs / swings * 100, 1) if swings else None,
             "chase_pct":   _cf(t.get("chase_sw", 0) / t["out_z"] * 100, 1) if t.get("out_z") else None,
             "zone_contact_pct": _cf(t.get("zone_con", 0) / t["zone_sw"] * 100, 1) if t.get("zone_sw") else None,
@@ -437,7 +437,7 @@ def compute_league_averages(conn, role: str, season: int):
             "ev_90th":        _cf(ev.quantile(0.9), 1) if n_ev >= 5 else None,
             "avg_la":         _cf(la.mean(), 1) if len(la) else None,
             "sweet_spot_pct": _cf(sweet_spot / n_ev * 100, 1) if n_ev else None,
-            "hard_hit_pct":   _cf(hard / n_ev * 100, 1) if n_ev else None,
+            "hard_hit_pct":   _cf(hard / t["n_bip"] * 100, 1) if n_ev else None,
             "xwoba":          _cf(xwoba_vals.mean(), 3) if len(xwoba_vals) else None,
             "whiff_pct":      _cf(whiffs / swings * 100, 1) if swings else None,
             "k_pct":          _cf(t.get("k", 0) / n_pa * 100, 1) if n_pa else None,

@@ -146,7 +146,7 @@ def pitcher_daily_stats(boxscore, player_id):
     season = p.get("seasonStats", {}).get("pitching", {})
     return dict(
         ip=daily.get("inningsPitched", "0.0"), k=daily.get("strikeOuts", 0),
-        h=daily.get("hits", 0), hr=daily.get("homeRuns", 0),
+        bb=daily.get("baseOnBalls", 0), h=daily.get("hits", 0), hr=daily.get("homeRuns", 0),
         r=daily.get("runs", 0), er=daily.get("earnedRuns", 0),
         season_era=season.get("era", "-"),
     )
