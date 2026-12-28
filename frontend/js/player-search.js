@@ -6,8 +6,12 @@
  * name, team_id, role} back to the caller on selection - the caller no
  * longer manages a separate "mode" state, the selected player carries
  * their own role.
+ *
+ * Only a player the user picks goes into recent searches; selectDefault()
+ * (the page choosing one) does not. setsCurrent: false keeps a page's picks
+ * from changing the current player shared across tabs (Compare uses it).
  */
-function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter } = {}) {
+function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCurrent = true } = {}) {
   let allPlayers = [];
   let matches = [];
   let activeIndex = -1;
@@ -72,7 +76,7 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter } = {}) 
     [...dropdownEl.querySelectorAll(".player-search-item")].forEach((el) => {
       el.addEventListener("mousedown", (e) => {
         e.preventDefault();
-        select(matches[Number(el.dataset.index)]);
+        userSelect(matches[Number(el.dataset.index)]);
       });
     });
   }
@@ -86,11 +90,13 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter } = {}) 
   function select(p) {
     inputEl.value = `${p.name} (${roleTag(p)})`;
     dropdownEl.style.display = "none";
-    if (typeof PlayerContext !== "undefined") {
-      PlayerContext.recordRecent(p);
-      PlayerContext.setCurrent(p);
-    }
+    if (setsCurrent && typeof PlayerContext !== "undefined") PlayerContext.setCurrent(p);
     onSelect(p);
+  }
+
+  function userSelect(p) {
+    if (typeof PlayerContext !== "undefined") PlayerContext.recordRecent(p);
+    select(p);
   }
 
   // Named (not inline-arrow) so destroy() below can actually remove them -
@@ -110,7 +116,7 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter } = {}) 
       updateActive();
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (activeIndex >= 0) select(matches[activeIndex]);
+      if (activeIndex >= 0) userSelect(matches[activeIndex]);
     } else if (e.key === "Escape") {
       dropdownEl.style.display = "none";
     }
@@ -127,6 +133,9 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter } = {}) 
       const players = await resp.json();
       const filtered = roleFilter ? players.filter((p) => p.role === roleFilter) : players;
       allPlayers = filtered.map((p) => ({ ...p, _folded: fold(p.name) }));
+    },
+    find(predicate) {
+      return allPlayers.find(predicate);
     },
     selectDefault(predicate) {
       const found = predicate ? allPlayers.find(predicate) : allPlayers[0];
