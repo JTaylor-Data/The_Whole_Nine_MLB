@@ -81,7 +81,7 @@ RAW_QUERY_COLUMNS = [
    # every caller.
 
 
-def load_pitches(conn, season, pitcher_id=None):
+def load_pitches(conn, season, pitcher_id=None, pitcher_ids=None, game_ids=None):
     """Same shape as v1's load_pitcher_pitches, plus effective_speed (for
     fastest-fastball classification) and arm_angle (for
     arm_angle_consistency_score) - and the PO/UN/EP exclusion applied here,
@@ -92,6 +92,11 @@ def load_pitches(conn, season, pitcher_id=None):
     if pitcher_id is not None:
         where += " AND pitcher_id = ?"
         params.append(pitcher_id)
+    for column, values in (("pitcher_id", pitcher_ids), ("game_id", game_ids)):
+        if values is not None:
+            # "+season" keeps SQLite on the game / pitcher index instead of reading the whole season.
+            where = where.replace("WHERE season", "WHERE +season") + f" AND {column} IN ({','.join('?' * len(values))})"
+            params.extend(values)
     chunks = list(pd.read_sql(f"""
         SELECT {', '.join(RAW_QUERY_COLUMNS)}
         FROM pitches

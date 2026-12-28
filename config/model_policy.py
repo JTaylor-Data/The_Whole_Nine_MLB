@@ -66,7 +66,7 @@ LOCATION_PLUS = {
 }
 
 TUNNELING_PLUS = {
-    # MIN_SEASON_PITCHES = 100 in analytics/tunneling_v2_model.py:36
+    # MIN_SEASON_PITCHES = 100 in analytics/tunneling_v2_model.py
     "min_pitches_scoring": 100,
     "min_pitches_leaderboard": 100,
     "available_seasons": list(range(2015, 2027)),
@@ -76,10 +76,9 @@ TUNNELING_PLUS = {
         "100 raw pitches (before lag-pair exclusion) required before scoring."
     ),
     "notes": (
-        "Threshold applied in analytics/tunneling_v2_model.py:_raw_predictions() before "
-        "the lag-feature pipeline. A pitcher also needs a commit-point entry "
-        "(qualifying FF/SI/FC pitch) to appear in the commit table; without one they "
-        "produce no rows. Live scorer is tunneling_v2_model.py (promoted 2026-09-21); "
+        "Threshold applied in analytics/tunneling_v2_model.py before the lag-feature "
+        "pipeline. A pitcher also needs a qualifying FF/SI/FC pitch that season to get a "
+        "commit point; without one they produce no rows. Live scorer is tunneling_v2_model.py (promoted 2026-09-21); "
         "router URLs still say /v3/."
     ),
 }

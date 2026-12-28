@@ -162,7 +162,7 @@ def _raw_predictions(conn, season):
     # before falling back to live LightGBM scoring below - lets a season
     # warmup didn't eagerly inject still load fast, on whichever request
     # actually needs it, instead of needing every season pre-warmed.
-    from analytics.score_parquet_cache import try_load_parquet
+    from analytics.score_parquet_cache import pitcher_batches, try_load_parquet
     parquet_df = try_load_parquet(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
     if parquet_df is not None:
         _raw_predictions_cache[cache_key] = (parquet_df, time.monotonic())
@@ -170,19 +170,23 @@ def _raw_predictions(conn, season):
 
     from analytics.stuff_features import RAW_QUERY_COLUMNS
     from config.qualifiers import regular_season_filter
-    df = pd.read_sql(f"""
-        SELECT {', '.join(RAW_QUERY_COLUMNS)} FROM pitches
-        WHERE season = ? AND delta_run_exp IS NOT NULL {regular_season_filter()}
-    """, conn, params=(season,))
-    if df.empty:
-        out = pd.DataFrame(columns=["pitcher_id", "pitch_type", "stand", "pred"])
-        _raw_predictions_cache[cache_key] = (out, time.monotonic())
-        return out
-    feat = _prepare_features(df)
     model, meta = _load()
-    preds = model.predict(feat[meta["all_features"]])
-    out = feat[["pitcher_id", "pitch_type", "stand"]].copy()
-    out["pred"] = preds
+    parts = []
+    # Every feature is built from one pitcher's own pitches, so scoring in batches changes nothing.
+    for ids in pitcher_batches(conn, season):
+        df = pd.read_sql(f"""
+            SELECT {', '.join(RAW_QUERY_COLUMNS)} FROM pitches
+            WHERE season = ? AND pitcher_id IN ({','.join('?' * len(ids))})
+              AND delta_run_exp IS NOT NULL {regular_season_filter()}
+        """, conn, params=(season, *ids))
+        if df.empty:
+            continue
+        feat = _prepare_features(df)
+        if feat.empty:  # 2015 has no usable release data
+            continue
+        parts.append(feat[["pitcher_id", "pitch_type", "stand"]].assign(pred=model.predict(feat[meta["all_features"]])))
+    out = (pd.concat(parts, ignore_index=True) if parts
+           else pd.DataFrame(columns=["pitcher_id", "pitch_type", "stand", "pred"]))
     _raw_predictions_cache[cache_key] = (out, time.monotonic())
     return out
 
@@ -285,16 +289,16 @@ def _to_stuff_plus(values, norm_mean, norm_std):
     return to_plus_scale(values, norm_mean, norm_std)
 
 
-def compute_stuff_plus(conn, season):
-    """DataFrame indexed by (pitcher_id, pitch_type) with columns:
-    n_pitches, stuff_plus - blended across both batter sides. Small
-    samples are shrunk toward the pitch type's league mean (see
 def _empty_table(levels):
     """The table of a season with no scores (2015, or before Opening Day), indexed like any other."""
     return pd.DataFrame(columns=["n_pitches", "stuff_plus"],
                         index=pd.MultiIndex.from_arrays([[]] * len(levels), names=levels))
 
 
+def compute_stuff_plus(conn, season):
+    """DataFrame indexed by (pitcher_id, pitch_type) with columns:
+    n_pitches, stuff_plus - blended across both batter sides. Small
+    samples are shrunk toward the pitch type's league mean (see
     `_shrinkage_params`) before converting to the Stuff+ scale.
     Scores are normalized league-wide (all pitch types pooled) so that
     cross-type differences in average value remain visible in the output."""

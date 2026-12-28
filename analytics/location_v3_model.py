@@ -193,7 +193,7 @@ def _raw_predictions(conn, season):
 
     # Try the pre-scored parquet before falling back to live scoring below
     # - see analytics/score_parquet_cache.py's docstring.
-    from analytics.score_parquet_cache import try_load_parquet
+    from analytics.score_parquet_cache import pitcher_batches, try_load_parquet
     parquet_df = try_load_parquet(f"location_plus_v3_{season}.parquet")
     if parquet_df is not None:
         _cache[key] = (parquet_df, time.monotonic())
@@ -205,17 +205,6 @@ def _raw_predictions(conn, season):
     hbp_rate = meta.get("hbp_rate_no_swing", 0.00514) if meta else 0.00514
 
     from config.qualifiers import regular_season_filter
-    df = pd.read_sql(
-        f"SELECT {', '.join(_QUERY_COLS)} FROM pitches "
-        f"WHERE season = ? AND delta_run_exp IS NOT NULL {regular_season_filter()}",
-        conn, params=(season,),
-    )
-    if df.empty:
-        out = pd.DataFrame(columns=["pitcher_id", "xrv"])
-        _cache[key] = (out, time.monotonic())
-        return out
-
-    # Handle 2020: average predictions using season=2019 and season=2021
     cat_lv = _cat_levels(conn)
     rv_count, bip_classes, rv_arrays = _rv()
     if rv_arrays is None:
@@ -224,25 +213,24 @@ def _raw_predictions(conn, season):
     rv_hb = _cache.get("rv_hb", 0.36)
     bip_rv_matrix = _cache.get("bip_rv_matrix")
 
-    if season == 2020:
-        out_parts = []
-        for fake_season in ["2019", "2021"]:
-            df_s = df.copy()
-            df_s["season"] = fake_season
-            df_s_prep = _prep(df_s, cat_lv, feat_cols, meta.get("cat_cols") if meta else None)
-            xrv = _combine_xrv(df_s_prep, _models(), rv_count, rv_arrays, rv_hb,
-                                bip_classes, bip_rv_matrix, hbp_rate, feat_cols)
-            out_parts.append(xrv)
-        xrv_arr = (out_parts[0] + out_parts[1]) / 2
-        df_prep = _prep(df, cat_lv, feat_cols, meta.get("cat_cols") if meta else None)
-        out = df_prep[["pitcher_id"]].copy()
-        out["xrv"] = xrv_arr
-    else:
-        df_prep = _prep(df, cat_lv, feat_cols, meta.get("cat_cols") if meta else None)
-        xrv_arr = _combine_xrv(df_prep, _models(), rv_count, rv_arrays, rv_hb,
-                                bip_classes, bip_rv_matrix, hbp_rate, feat_cols)
-        out = df_prep[["pitcher_id"]].copy()
-        out["xrv"] = xrv_arr
+    cat_cols = meta.get("cat_cols") if meta else None
+    # 2020 was left out of training: its score is the average of scoring it as 2019 and as 2021.
+    score_as = [2019, 2021] if season == 2020 else [season]
+    parts = []
+    for ids in pitcher_batches(conn, season):
+        df = pd.read_sql(
+            f"SELECT {', '.join(_QUERY_COLS)} FROM pitches "
+            f"WHERE season = ? AND pitcher_id IN ({','.join('?' * len(ids))}) "
+            f"AND delta_run_exp IS NOT NULL {regular_season_filter()}",
+            conn, params=(season, *ids),
+        )
+        if df.empty:
+            continue
+        preps = [_prep(df.assign(season=s), cat_lv, feat_cols, cat_cols) for s in score_as]
+        xrv = sum(_combine_xrv(p, _models(), rv_count, rv_arrays, rv_hb,
+                               bip_classes, bip_rv_matrix, hbp_rate, feat_cols) for p in preps) / len(preps)
+        parts.append(preps[0][["pitcher_id"]].assign(xrv=xrv))
+    out = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["pitcher_id", "xrv"])
 
     _cache[key] = (out, time.monotonic())
     return out
