@@ -225,9 +225,21 @@ CREATE TABLE IF NOT EXISTS prospects (
     FOREIGN KEY (team_id) REFERENCES teams(team_id)
 );
 
--- 20-80 scouting grades + scouting report blurb per prospect, from Baseball
--- Savant's player page (which embeds MLB Pipeline's scouting write-ups -
--- Pipeline's own site has none of this, only bio/ranking info). Grade tool
+-- One row per season and level for every ranked prospect (MLB Stats API), for the
+-- table on their card. line_json holds the batting or pitching stats listed in
+-- pull_prospects.py.
+CREATE TABLE IF NOT EXISTS prospect_stats (
+    mlb_id     INTEGER,
+    season     INTEGER,
+    level      TEXT,
+    line_json  TEXT,
+    updated_at TEXT,
+    PRIMARY KEY (mlb_id, season, level)
+);
+
+-- 20-80 scouting grades per prospect, from Baseball Savant's player page. The
+-- written report beside them is MLB Pipeline's work, so it is not stored: the
+-- site links to it instead. Grade tool
 -- names vary by role (Hit/Power/Run/Arm/Field for hitters, Fastball/
 -- Curveball/Slider/Changeup/Control for pitchers, and pitch-mix names vary
 -- pitcher to pitcher), so grades are kept as a JSON object rather than fixed
@@ -238,7 +250,6 @@ CREATE TABLE IF NOT EXISTS prospect_scouting (
     report_label  TEXT,       -- e.g. '2026', or 'international' if that's all that exists yet
     grades_json   TEXT,       -- {"Hit": 60, "Power": 60, ...} or {"Fastball": 60, ...}
     overall_grade INTEGER,
-    report_text   TEXT,       -- report paragraphs joined with blank lines
     video_url     TEXT,
     updated_at    TEXT
 );

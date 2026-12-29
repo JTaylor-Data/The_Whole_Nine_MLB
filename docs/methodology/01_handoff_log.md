@@ -548,12 +548,11 @@ daily at 6 AM. The frontend's "Refresh data" button triggers a manual pull.
   of the Day feature.
 - **Top Performers** (`top-performers.html`): pitchers and batters toggled separately. Separate top
   10 pitchers AND top 10 batters. Walk-Off panel above the leaderboard.
-- **News** (`news.html`): 8 articles ranked by priority + recency. AI summarization with
-  claude-haiku-4-5-20251001 when `ANTHROPIC_API_KEY` is set; fallback to scraped og:description.
+- **News** (`news.html`): the newest MLB.com headlines, each linking to its story there.
 - **Team Cards** (`teams.html`): season + trailing-30-day OPS/ERA/FIP/bullpen ERA, park factor with
   rank, remaining strength of schedule.
 - **Prospects** (`prospects.html`): MLB Pipeline Top 100 + org Top 30, real season stats, 20-80
-  scouting grades, Farm Rankings score.
+  scouting grades, stats by season and level, Farm Rankings score.
 - **Playoffs** (`playoffs.html`, `playoffs-bracket.html`, `playoffs-roster.html`): bracket and rosters.
 - **Tunneling 3D** (`tunnel3d.html`): Three.js 3D visualization of pitch tunneling.
 - **Location Model** (`location-model.html`): Location+ visualization.

@@ -1,7 +1,8 @@
 """
-Pulls 20-80 scouting grades + a scouting report blurb for every prospect
-already in the prospects table (run pull_prospects.py first), into
-prospect_scouting.
+Pulls 20-80 scouting grades for every prospect already in the prospects
+table (run pull_prospects.py first), into prospect_scouting. The written
+report next to the grades is MLB Pipeline's work and is not stored; the site
+links to it instead.
 
 MLB Pipeline's own site has none of this - the rankings pages are bio/rank
 only. Baseball Savant's player page (baseballsavant.mlb.com/savant-player/
@@ -68,7 +69,7 @@ def _parse_blocks(soup):
 
     parsed = []
     for b in blocks:
-        grades, report_paras, video_url = {}, [], None
+        grades, video_url = {}, None
         for p in b["paragraphs"]:
             text = p.get_text(" ", strip=True)
             if text.startswith("Scouting grades"):
@@ -77,13 +78,8 @@ def _parse_blocks(soup):
             elif "Video scouting report" in text:
                 a = p.find("a")
                 video_url = a.get("href") if a else None
-            else:
-                report_paras.append(text)
         if grades:  # skip stray non-report blocks (shouldn't normally happen)
-            parsed.append({
-                "label": b["label"], "grades": grades,
-                "report": "\n\n".join(report_paras), "video_url": video_url,
-            })
+            parsed.append({"label": b["label"], "grades": grades, "video_url": video_url})
     return parsed
 
 
@@ -136,22 +132,22 @@ def run():
                 continue
             rows.append((
                 mlb_id, latest["label"], json.dumps(latest["grades"]),
-                latest["grades"].get("Overall"), latest["report"], latest["video_url"], now,
+                latest["grades"].get("Overall"), latest["video_url"], now,
             ))
 
     conn.executemany(
         "INSERT INTO prospect_scouting (mlb_id, report_label, grades_json, overall_grade, "
-        "report_text, video_url, updated_at) VALUES (?,?,?,?,?,?,?) "
+        "video_url, updated_at) VALUES (?,?,?,?,?,?) "
         "ON CONFLICT(mlb_id) DO UPDATE SET "
         "report_label=excluded.report_label, grades_json=excluded.grades_json, "
-        "overall_grade=excluded.overall_grade, report_text=excluded.report_text, "
+        "overall_grade=excluded.overall_grade, "
         "video_url=excluded.video_url, updated_at=excluded.updated_at",
         rows,
     )
     conn.commit()
     conn.close()
 
-    print(f"\nUpserted {len(rows)} scouting reports.")
+    print(f"\nUpserted grades for {len(rows)} prospects.")
     print(f"  {len(no_report)} prospect(s) had no scouting report on the page yet.")
     if failures:
         print(f"  WARNING: {len(failures)} request(s) failed: {failures[:10]}")

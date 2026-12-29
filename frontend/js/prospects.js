@@ -248,6 +248,28 @@ function gradeRowHtml(label, value) {
   `;
 }
 
+// Every season and level played, newest first. ops, avg, era and whip arrive as MLB formats them.
+const STAT_COLUMNS = {
+  batter: [["g", "G"], ["ab", "AB"], ["h", "H"], ["2b", "2B"], ["3b", "3B"], ["hr", "HR"], ["rbi", "RBI"], ["sb", "SB"], ["bb", "BB"], ["k", "K"], ["avg", "AVG"], ["ops", "OPS"]],
+  pitcher: [["g", "G"], ["gs", "GS"], ["ip", "IP"], ["w", "W"], ["l", "L"], ["sv", "SV"], ["h", "H"], ["hr", "HR"], ["bb", "BB"], ["k", "K"], ["era", "ERA"], ["whip", "WHIP"]],
+};
+
+function prospectStatsHtml(p, stats) {
+  if (!stats.rows.length) return `<div class="empty-state">No professional stats yet.</div>`;
+  const columns = STAT_COLUMNS[p.is_pitcher ? "pitcher" : "batter"];
+  const cells = (line) => columns.map(([key]) => `<td>${line[key] ?? "-"}</td>`).join("");
+  const rows = stats.rows.map((r) => `<tr><td>${r.season}</td><td>${r.level === "A(Short)" ? "A-" : r.level}</td>${cells(r)}</tr>`).join("");
+  const total = stats.minors_total ? `<tr class="total"><td colspan="2">Minors</td>${cells(stats.minors_total)}</tr>` : "";
+  return `
+    <div class="prospect-stats">
+      <table>
+        <thead><tr><th>Year</th><th>Lvl</th>${columns.map(([, label]) => `<th>${label}</th>`).join("")}</tr></thead>
+        <tbody>${rows}${total}</tbody>
+      </table>
+    </div>
+  `;
+}
+
 function scoutingCardHtml(p, data) {
   const logo = `https://www.mlbstatic.com/team-logos/${p.team_id}.svg`;
   // One close button, in the shared header every entry point (league/Top
@@ -267,8 +289,9 @@ function scoutingCardHtml(p, data) {
     </div>
   `;
 
-  if (!data.has_report) {
-    return `<div class="card scouting-card">${header}<div class="empty-state" style="margin-top:14px;">No scouting report available yet for this player.</div></div>`;
+  const stats = prospectStatsHtml(p, data.stats);
+  if (!data.has_grades) {
+    return `<div class="card scouting-card">${header}${stats}<div class="empty-state" style="margin-top:14px;">No scouting grades available yet for this player.</div></div>`;
   }
 
   const overall = data.grades.Overall ?? data.overall_grade;
@@ -276,25 +299,21 @@ function scoutingCardHtml(p, data) {
     .filter(([k]) => k !== "Overall")
     .map(([k, v]) => gradeRowHtml(k, v))
     .join("");
-  const report = (data.report_text || "")
-    .split("\n\n")
-    .filter(Boolean)
-    .map((para) => `<p>${escHtml(para)}</p>`)
-    .join("");
   const video = /^https?:\/\//i.test(data.video_url || "")
-    ? `<a href="${escHtml(data.video_url)}" target="_blank" rel="noreferrer" class="scouting-video-link">Watch scouting video &rarr;</a>`
+    ? `<a href="${escHtml(data.video_url)}" target="_blank" rel="noreferrer" class="scouting-link">Watch scouting video &rarr;</a>`
     : "";
 
   return `
     <div class="card scouting-card">
       ${header}
+      ${stats}
       <div class="scouting-overall">
         <div class="badge"><div class="badge-label">Overall (20-80)</div><div class="badge-value">${overall ?? "-"}</div></div>
       </div>
       <div class="grade-panel">${gradeRows}</div>
-      <div class="scouting-report-text">${report}</div>
+      <a href="https://baseballsavant.mlb.com/savant-player/${p.mlb_id}" target="_blank" rel="noreferrer" class="scouting-link">Read the scouting report on Baseball Savant &rarr;</a>
       ${video}
-      <div class="muted" style="font-size:11px; margin-top:10px;">Report: ${data.report_label} &middot; MLB Pipeline scouting write-up via Baseball Savant</div>
+      <div class="muted" style="font-size:11px; margin-top:10px;">Grades: ${data.report_label} &middot; MLB Pipeline via Baseball Savant</div>
     </div>
   `;
 }
@@ -313,7 +332,7 @@ async function selectProspect(mlbId) {
 
   const p = state.prospects.find((x) => x.mlb_id === mlbId);
   if (!p) return;
-  detailMount.innerHTML = `<div class="card scouting-card"><div class="empty-state">Loading scouting report...</div></div>`;
+  detailMount.innerHTML = `<div class="card scouting-card"><div class="empty-state">Loading...</div></div>`;
   let html;
   try {
     html = scoutingCardHtml(p, await getJSON(`/api/prospects/${mlbId}/scouting`));
