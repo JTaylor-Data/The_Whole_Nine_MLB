@@ -10,10 +10,12 @@ import json
 from pathlib import Path
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from analytics.player_page import add_season_teams
 from analytics.score_parquet_cache import score_path
 from api.cache import ttl_cache_all_args
+from api.db import get_conn
 from config.model_policy import CURRENT_SEASON, DECEPTION_ACTIVE_VERSION
 
 router = APIRouter(prefix="/api/deception")
@@ -119,8 +121,8 @@ def get_meta():
 
 
 @router.get("/leaderboard")
-def get_leaderboard(season: str = None):
-    """Top pitchers by Deception+ for a given season."""
+def get_leaderboard(season: str = None, n: int = Query(None, ge=1, le=50), conn=Depends(get_conn)):
+    """Pitchers by Deception+ for a given season: all of them, or the top n with names and teams."""
     version = DECEPTION_ACTIVE_VERSION
     df = _load_scores(version)
     if df.empty:
@@ -140,13 +142,13 @@ def get_leaderboard(season: str = None):
     keep_cols = ["pitcher_id", score_col, "n_pitches"]
     if "percentile" in sub.columns:
         keep_cols.append("percentile")
-    return {
-        "season": season,
-        "available_seasons": available,
-        "pitchers": sub[keep_cols].rename(
-            columns={score_col: "deception_plus"}
-        ).to_dict("records"),
-    }
+    pitchers = sub[keep_cols].head(n or len(sub)).rename(columns={score_col: "deception_plus"}).to_dict("records")
+    if n:
+        for p in pitchers:
+            name = conn.execute("SELECT name FROM players WHERE player_id = ?", (p["pitcher_id"],)).fetchone()
+            p["name"] = name[0] if name else None
+        add_season_teams(conn, int(season), pitchers)
+    return {"season": season, "available_seasons": available, "pitchers": pitchers}
 
 
 # ---------------------------------------------------------------------------
