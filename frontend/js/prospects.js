@@ -218,10 +218,7 @@ async function loadProspectTopPerformers() {
   // lookup succeeds when a performer row is clicked - the click delegation
   // in prospectsMount's listener below is role-agnostic (.prospect-row +
   // data-mlb-id, same as every other view), it just didn't have anything
-  // to find before. These entries are missing team_name/position (fields
-  // scoutingCardHtml also reads) since /api/prospects/top-performers
-  // doesn't carry them - the header renders with a blank team name/
-  // position for a performer-view selection rather than fabricating them.
+  // to find before.
   state.prospects = data.entries;
   if (!data.entries.length) {
     prospectsMount.innerHTML = `<div class="empty-state">No qualifying prospect performances found for ${day}.</div>`;
@@ -250,20 +247,29 @@ function gradeRowHtml(label, value) {
 
 // Every season and level played, newest first. ops, avg, era and whip arrive as MLB formats them.
 const STAT_COLUMNS = {
-  batter: [["g", "G"], ["ab", "AB"], ["h", "H"], ["2b", "2B"], ["3b", "3B"], ["hr", "HR"], ["rbi", "RBI"], ["sb", "SB"], ["bb", "BB"], ["k", "K"], ["avg", "AVG"], ["ops", "OPS"]],
+  batter: [["g", "G"], ["ab", "AB"], ["h", "H"], ["2b", "2B"], ["hr", "HR"], ["rbi", "RBI"], ["sb", "SB"], ["bb", "BB"], ["k", "K"], ["avg", "AVG"], ["ops", "OPS"]],
   pitcher: [["g", "G"], ["gs", "GS"], ["ip", "IP"], ["w", "W"], ["l", "L"], ["sv", "SV"], ["h", "H"], ["hr", "HR"], ["bb", "BB"], ["k", "K"], ["era", "ERA"], ["whip", "WHIP"]],
 };
+// Columns with a line to their right.
+const GROUP_ENDS = new Set(["ab", "sb", "ip", "sv", "k"]);
 
 function prospectStatsHtml(p, stats) {
   if (!stats.rows.length) return `<div class="empty-state">No professional stats yet.</div>`;
   const columns = STAT_COLUMNS[p.is_pitcher ? "pitcher" : "batter"];
-  const cells = (line) => columns.map(([key]) => `<td>${line[key] ?? "-"}</td>`).join("");
+  const lines = [...stats.rows, ...(stats.minors_total ? [stats.minors_total] : [])];
+  const digits = Object.fromEntries(columns.map(([key]) => [key, Math.max(...lines.map((l) => String(l[key] ?? "-").length))]));
+  const cell = (tag, key, html) => `<${tag}${GROUP_ENDS.has(key) ? ' class="group-end"' : ""}>${html}</${tag}>`;
+  // Columns are centered so a line sits midway between two of them; hidden zeros keep each column's digits lined up.
+  const cells = (line) => columns.map(([key]) => {
+    const text = String(line[key] ?? "-");
+    return cell("td", key, `<i>${"0".repeat(digits[key] - text.length)}</i>${text}`);
+  }).join("");
   const rows = stats.rows.map((r) => `<tr><td>${r.season}</td><td>${r.level === "A(Short)" ? "A-" : r.level}</td>${cells(r)}</tr>`).join("");
   const total = stats.minors_total ? `<tr class="total"><td colspan="2">Minors</td>${cells(stats.minors_total)}</tr>` : "";
   return `
     <div class="prospect-stats">
-      <table>
-        <thead><tr><th>Year</th><th>Lvl</th>${columns.map(([, label]) => `<th>${label}</th>`).join("")}</tr></thead>
+      <table style="--columns:${columns.length + 2}">
+        <thead><tr><th>Year</th><th>Lvl</th>${columns.map(([key, label]) => cell("th", key, label)).join("")}</tr></thead>
         <tbody>${rows}${total}</tbody>
       </table>
     </div>
@@ -284,7 +290,8 @@ function scoutingCardHtml(p, data) {
       <img class="scouting-headshot" src="${p.headshot_url}" onerror="this.style.visibility='hidden'" />
       <div>
         <div class="prospect-name">${p.name}</div>
-        <div class="prospect-sub"><img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name || ""}</span> &nbsp;&#183;&nbsp; ${p.position || ""}</div>
+        <div class="prospect-sub"><img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name}</span> &nbsp;&#183;&nbsp; ${p.position}</div>
+        <div class="prospect-sub">Age ${p.age} &nbsp;&#183;&nbsp; ${escHtml(p.height_weight).replace(" / ", " &nbsp;&#183;&nbsp; ")} &nbsp;&#183;&nbsp; B/T ${p.bats}/${p.throws}</div>
       </div>
     </div>
   `;
@@ -306,11 +313,11 @@ function scoutingCardHtml(p, data) {
   return `
     <div class="card scouting-card">
       ${header}
-      ${stats}
       <div class="scouting-overall">
         <div class="badge"><div class="badge-label">Overall (20-80)</div><div class="badge-value">${overall ?? "-"}</div></div>
       </div>
       <div class="grade-panel">${gradeRows}</div>
+      ${stats}
       <a href="https://baseballsavant.mlb.com/savant-player/${p.mlb_id}" target="_blank" rel="noreferrer" class="scouting-link">Read the scouting report on Baseball Savant &rarr;</a>
       ${video}
       <div class="muted" style="font-size:11px; margin-top:10px;">Grades: ${data.report_label} &middot; MLB Pipeline via Baseball Savant</div>
