@@ -1,4 +1,4 @@
-// MLB News page — newest first, with descriptions
+// MLB News page — newest first: the headline, which links to the story on MLB.com, and its date
 
 async function loadNews() {
   setPageLoading(true);
@@ -22,14 +22,6 @@ async function loadNews() {
       }
     }
 
-    function itemBody(item) {
-      const desc    = (item.description || "").trim();
-      const summary = (item.summary    || "").trim();
-      return item.summarized && summary && summary !== item.headline
-        ? summary
-        : (desc && desc !== item.headline ? desc : "");
-    }
-
     function metaHtml(item) {
       return `<div class="news-meta">
         <span>${item.pub_date ? escHtml(formatDate(item.pub_date)) : ""}</span>
@@ -39,24 +31,20 @@ async function loadNews() {
 
     const [hero, ...rest] = data.items;
 
-    const heroBody = itemBody(hero);
     const heroHtml = `<div class="news-hero">
       <div class="news-eyebrow">${hero.breaking ? "Breaking" : "Top Story"}</div>
       <a class="news-headline-link" href="${safeUrl(hero.source_url)}" target="_blank" rel="noopener">${decodeHtml(hero.headline)}</a>
-      ${heroBody ? `<div class="news-body">${decodeHtml(heroBody)}</div>` : ""}
       ${metaHtml(hero)}
     </div>`;
 
     const gridHtml = rest.map(item => {
       const prioCls = item.breaking ? "priority-high" : item.priority === 0 ? "priority-low" : "";
       const priorityBadge = item.breaking ? `<span class="news-priority-badge priority-high">Breaking</span>` : "";
-      const body = itemBody(item);
       return `<div class="news-item ${prioCls}">
         <div class="news-headline-row">
           ${priorityBadge}
           <a class="news-headline-link" href="${safeUrl(item.source_url)}" target="_blank" rel="noopener">${decodeHtml(item.headline)}</a>
         </div>
-        ${body ? `<div class="news-body">${decodeHtml(body)}</div>` : ""}
         ${metaHtml(item)}
       </div>`;
     }).join("");

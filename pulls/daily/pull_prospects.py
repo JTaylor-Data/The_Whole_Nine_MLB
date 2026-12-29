@@ -1,7 +1,8 @@
 """
 Pulls MLB Pipeline prospect rankings (overall Top 100 + each org's Top 30)
-into the prospects table, then attaches a real season stat line (GP, K%,
-BB%, OPS/ERA) from the official MLB Stats API for each prospect.
+into the prospects table, then attaches real stats from the official MLB
+Stats API for each prospect: this season's line (GP, K%, BB%, OPS/ERA) on the
+list, and one row per season and level in prospect_stats for the player card.
 
 There's no official rankings API, but each MLB Pipeline rankings page
 (mlb.com/milb/prospects/<team-slug>) ships its full list inside the HTML: a
@@ -10,10 +11,10 @@ There's no official rankings API, but each MLB Pipeline rankings page
 30 - or 100 - are in that JSON). So a plain HTTP GET per page is enough; no
 browser is needed, which is what lets this run on the hosted machine.
 
-Each prospect's MLBAM person id comes with the ranking entry. That id is
-then used to pull real season stats from statsapi.mlb.com at the sportId
-matching their Pipeline-listed level (AAA/AA/A+/A/ROK) - genuinely official
-numbers, not scraped off the rankings page (which has none).
+Each prospect's MLBAM person id comes with the ranking entry. One request per
+prospect to statsapi.mlb.com returns every season and level they have played;
+the list's line is the row for their Pipeline-listed level (AAA/AA/A+/A/ROK).
+These are official numbers, not scraped off the rankings page (which has none).
 
 Usage:
     python pulls/daily/pull_prospects.py [SEASON]   # defaults to 2026
@@ -74,9 +75,17 @@ TEAM_SLUGS = {
     "Washington Nationals": "nationals",
 }
 
-# MLB Stats API sportId for each Pipeline-listed level. Includes MLB (1) -
-# some Top 30 prospects are rookie-eligible call-ups already in the majors.
-LEVEL_TO_SPORT_ID = {"AAA": 11, "AA": 12, "A+": 13, "A": 14, "ROK": 16, "MLB": 1}
+# Highest first. Includes MLB: some Top 30 prospects are rookie-eligible call-ups.
+# The Stats API's "Minors" rows (a season's levels added together) are not a level and are skipped.
+LEVELS = ("MLB", "AAA", "AA", "A+", "A", "A(Short)", "ROK")
+
+# Stats kept for the player card: name on the site -> Stats API field.
+BATTING = {"g": "gamesPlayed", "ab": "atBats", "h": "hits", "2b": "doubles", "3b": "triples", "hr": "homeRuns",
+           "rbi": "rbi", "sb": "stolenBases", "bb": "baseOnBalls", "k": "strikeOuts", "hbp": "hitByPitch",
+           "sf": "sacFlies", "tb": "totalBases", "avg": "avg", "ops": "ops"}
+PITCHING = {"g": "gamesPlayed", "gs": "gamesStarted", "ip": "inningsPitched", "w": "wins", "l": "losses",
+            "sv": "saves", "h": "hits", "er": "earnedRuns", "hr": "homeRuns", "bb": "baseOnBalls",
+            "k": "strikeOuts", "outs": "outs", "era": "era", "whip": "whip"}
 
 RANKINGS_URL = "https://www.mlb.com/milb/prospects"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -163,44 +172,36 @@ def scrape_rankings(season):
     return rows, top100_ranks
 
 
-def fetch_stat_line(session, mlb_id, level, is_pitcher, season):
-    """Returns (gp, k_pct, bb_pct, ops, era) from statsapi at the sportId
-    matching the prospect's Pipeline-listed level, or all-None if the level
-    isn't recognized or the player has no season stats there (e.g. injured
-    all year, just signed). Returns None when the request itself failed, so the
-    caller can keep the stat line it already has instead of blanking it."""
-    sport_id = LEVEL_TO_SPORT_ID.get(level)
-    if sport_id is None:
-        return None, None, None, None, None
-
-    group = "pitching" if is_pitcher else "hitting"
-    url = f"{STATSAPI_BASE}/people/{mlb_id}/stats"
-    params = {"stats": "season", "group": group, "season": season, "sportId": sport_id}
+def fetch_splits(session, mlb_id, is_pitcher):
+    """Every regular season a prospect has played, as {(season, level): stats}. A season split between
+    two teams at one level has a combined row, which is the one kept. Returns None when the request
+    failed, so the caller can keep the stats it already has instead of blanking them."""
+    params = {"stats": "yearByYear", "group": "pitching" if is_pitcher else "hitting", "leagueListId": "mlb_milb"}
     try:
-        resp = session.get(url, params=params, timeout=15)
+        resp = session.get(f"{STATSAPI_BASE}/people/{mlb_id}/stats", params=params, timeout=15)
         resp.raise_for_status()
-        data = resp.json()
+        splits = (resp.json().get("stats") or [{}])[0].get("splits") or []
     except Exception:
         return None
 
-    splits = (data.get("stats") or [{}])[0].get("splits") or []
-    if not splits:
-        return None, None, None, None, None
-    stat = splits[0]["stat"]
+    seasons = {}
+    for s in splits:
+        key = (int(s["season"]), (s.get("sport") or {}).get("abbreviation"))
+        if key[1] in LEVELS and (key not in seasons or s.get("numTeams")):
+            seasons[key] = s["stat"]
+    return seasons
 
-    gp = stat.get("gamesPlayed")
-    if is_pitcher:
-        bf = stat.get("battersFaced") or 0
-        k_pct = round(100 * stat["strikeOuts"] / bf, 1) if bf else None
-        bb_pct = round(100 * stat["baseOnBalls"] / bf, 1) if bf else None
-        era = float(stat["era"]) if stat.get("era") not in (None, "-.--") else None
-        return gp, k_pct, bb_pct, None, era
-    else:
-        pa = stat.get("plateAppearances") or 0
-        k_pct = round(100 * stat["strikeOuts"] / pa, 1) if pa else None
-        bb_pct = round(100 * stat["baseOnBalls"] / pa, 1) if pa else None
-        ops = float(stat["ops"]) if stat.get("ops") not in (None, "-.--") else None
-        return gp, k_pct, bb_pct, ops, None
+
+def season_line(stat, is_pitcher):
+    """(gp, k_pct, bb_pct, ops, era) for the list; all None for a prospect with no stats at that level."""
+    if not stat:
+        return None, None, None, None, None
+    faced = stat.get("battersFaced" if is_pitcher else "plateAppearances") or 0
+    k_pct = round(100 * stat["strikeOuts"] / faced, 1) if faced else None
+    bb_pct = round(100 * stat["baseOnBalls"] / faced, 1) if faced else None
+    rate = stat.get("era" if is_pitcher else "ops")
+    rate = None if rate in (None, "-.--", ".---") else float(rate)
+    return (stat.get("gamesPlayed"), k_pct, bb_pct, *((None, rate) if is_pitcher else (rate, None)))
 
 
 def run(season: int):
@@ -223,6 +224,7 @@ def run(season: int):
     now = datetime.now(timezone.utc).isoformat()
     unmatched_teams = set()
     unmapped_levels = set()
+    history = []
 
     stored_stats = {row[0]: row[1:] for row in conn.execute(
         "SELECT mlb_id, gp, k_pct, bb_pct, ops, era FROM prospects WHERE season = ?", (season,))}
@@ -230,11 +232,14 @@ def run(season: int):
 
     def fetch_one(mlb_id, r):
         is_pitcher = _is_pitcher(r["position"])
-        stat_line = fetch_stat_line(session, mlb_id, r["level"], is_pitcher, season)
-        if stat_line is None:
+        seasons = fetch_splits(session, mlb_id, is_pitcher)
+        if seasons is None:
             stat_failures.append(mlb_id)
-            stat_line = stored_stats.get(mlb_id, (None, None, None, None, None))
-        return mlb_id, r, is_pitcher, stat_line
+            return mlb_id, r, is_pitcher, stored_stats.get(mlb_id, (None, None, None, None, None))
+        fields = PITCHING if is_pitcher else BATTING
+        history.extend((mlb_id, year, level, json.dumps({k: stat.get(f) for k, f in fields.items()}), now)
+                       for (year, level), stat in seasons.items())
+        return mlb_id, r, is_pitcher, season_line(seasons.get((season, r["level"])), is_pitcher)
 
     results = {}
     with ThreadPoolExecutor(10) as pool:
@@ -252,7 +257,7 @@ def run(season: int):
         team_id = team_ids.get(r["team_name"])
         if team_id is None:
             unmatched_teams.add(r["team_name"])
-        if r["level"] not in LEVEL_TO_SPORT_ID:
+        if r["level"] not in LEVELS:
             unmapped_levels.add(r["level"])
 
         headshot = f"https://img.mlbstatic.com/mlb-photos/image/upload/c_fill,g_auto/w_360/v1/people/{mlb_id}/headshot/milb/current"
@@ -279,10 +284,13 @@ def run(season: int):
         "updated_at=excluded.updated_at",
         db_rows,
     )
+    conn.executemany("INSERT OR REPLACE INTO prospect_stats (mlb_id, season, level, line_json, updated_at) "
+                     "VALUES (?,?,?,?,?)", history)
     # Anyone not on a list anymore (graduated, traded off, dropped) still has a row from an earlier
     # run, with a rank that now belongs to someone else. Every list was read in full above, so
     # whatever this run did not touch is no longer ranked.
     dropped = conn.execute("DELETE FROM prospects WHERE season = ? AND updated_at < ?", (season, now)).rowcount
+    conn.execute("DELETE FROM prospect_stats WHERE mlb_id NOT IN (SELECT mlb_id FROM prospects)")
     conn.commit()
     conn.close()
 
@@ -291,11 +299,11 @@ def run(season: int):
           f"{have_stats} with a season stat line).")
     print(f"Removed {dropped} prospect(s) no longer on any list.")
     if stat_failures:
-        print(f"  WARNING: {len(stat_failures)} stat-line request(s) failed; those prospects keep the stat line already stored.")
+        print(f"  WARNING: {len(stat_failures)} stat-line request(s) failed; those prospects keep the stats already stored.")
     if unmatched_teams:
         print(f"  WARNING: {len(unmatched_teams)} team name(s) didn't match the teams table: {sorted(unmatched_teams)}")
     if unmapped_levels:
-        print(f"  WARNING: {len(unmapped_levels)} level string(s) had no sportId mapping (stats skipped): {sorted(unmapped_levels)}")
+        print(f"  WARNING: {len(unmapped_levels)} unknown level string(s) (stats skipped): {sorted(unmapped_levels)}")
 
 
 if __name__ == "__main__":

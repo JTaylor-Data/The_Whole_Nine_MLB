@@ -109,17 +109,54 @@ def _farm_rankings(conn, season):
 @ttl_cache()
 def _scouting(conn, mlb_id):
     row = conn.execute(
-        "SELECT report_label, grades_json, overall_grade, report_text, video_url "
+        "SELECT report_label, grades_json, overall_grade, video_url "
         "FROM prospect_scouting WHERE mlb_id = ?",
         (mlb_id,),
     ).fetchone()
     if row is None:
         return None
-    report_label, grades_json, overall_grade, report_text, video_url = row
+    report_label, grades_json, overall_grade, video_url = row
     return {
         "report_label": report_label, "grades": json.loads(grades_json) if grades_json else {},
-        "overall_grade": overall_grade, "report_text": report_text, "video_url": video_url,
+        "overall_grade": overall_grade, "video_url": video_url,
     }
+
+
+# Highest level first, the order the card's table lists a season's rows in.
+_LEVELS = ("MLB", "AAA", "AA", "A+", "A", "A(Short)", "ROK")
+
+
+def _rounded(numerator, denominator, scale):
+    """numerator / denominator in whole units of 1 / scale, halves rounded up as MLB does."""
+    return (2 * scale * numerator + denominator) // (2 * denominator)
+
+
+def _minors_total(lines):
+    """Several seasons or levels added together, with the rates worked out again from the sums."""
+    total = {k: sum(line.get(k) or 0 for line in lines) for k in lines[0] if k not in ("ip", "avg", "ops", "era", "whip")}
+    if "outs" in total:
+        outs = total["outs"]
+        total["ip"] = f"{outs // 3}.{outs % 3}"
+        total["era"] = f"{_rounded(27 * total['er'], outs, 100) / 100:.2f}" if outs else None
+        total["whip"] = f"{_rounded(3 * (total['h'] + total['bb']), outs, 100) / 100:.2f}" if outs else None
+        return total
+    ab, on_base = total["ab"], total["h"] + total["bb"] + total["hbp"]
+    chances = ab + total["bb"] + total["hbp"] + total["sf"]
+    # MLB's OPS is the rounded OBP plus the rounded SLG.
+    avg = _rounded(total["h"], ab, 1000) if ab else None
+    ops = _rounded(on_base, chances, 1000) + _rounded(total["tb"], ab, 1000) if ab else None
+    total["avg"], total["ops"] = (None if r is None else f"{r / 1000:.3f}".removeprefix("0") for r in (avg, ops))
+    return total
+
+
+@ttl_cache()
+def _stats(conn, mlb_id):
+    """A prospect's seasons, newest first, and their minor league total when there is more than one row to add."""
+    rows = [{"season": season, "level": level, **json.loads(line)} for season, level, line in conn.execute(
+        "SELECT season, level, line_json FROM prospect_stats WHERE mlb_id = ?", (mlb_id,))]
+    rows.sort(key=lambda r: (-r["season"], _LEVELS.index(r["level"])))
+    minors = [{k: v for k, v in r.items() if k not in ("season", "level")} for r in rows if r["level"] != "MLB"]
+    return {"rows": rows, "minors_total": _minors_total(minors) if len(minors) > 1 else None}
 
 
 @ttl_cache()
@@ -140,9 +177,7 @@ def get_farm_rankings(season: int = Query(CURRENT_SEASON, ge=2015, le=2030), con
 @router.get("/prospects/{mlb_id}/scouting")
 def get_prospect_scouting(mlb_id: int, conn=Depends(get_conn)):
     scouting = _scouting(conn, mlb_id)
-    if scouting is None:
-        return {"mlb_id": mlb_id, "has_report": False}
-    return {"mlb_id": mlb_id, "has_report": True, **scouting}
+    return {"mlb_id": mlb_id, "has_grades": scouting is not None, **(scouting or {}), "stats": _stats(conn, mlb_id)}
 
 
 @router.get("/prospects/top100")

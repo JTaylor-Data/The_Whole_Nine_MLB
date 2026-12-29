@@ -27,8 +27,8 @@ def test_priority_matches_whole_words(headline, priority):
 
 def _news(*stories):
     conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE news_items (id INTEGER PRIMARY KEY, headline, source_url, pub_date, summary,"
-                 " description, priority, summarized, fetched_at)")
+    conn.execute("CREATE TABLE news_items (id INTEGER PRIMARY KEY, headline, source_url, pub_date,"
+                 " priority, fetched_at)")
     conn.executemany("INSERT INTO news_items (headline, pub_date, priority) VALUES (?, ?, ?)", stories)
     return news.get_news(limit=10, conn=conn)["items"]
 

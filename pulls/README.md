@@ -14,7 +14,7 @@ Scripts that pull data into `mlb_data.db`. Run from the repo root.
 | `pull_injuries.py` | Injured list snapshot (`il_status`) |
 | `pull_awards.py` | Awards (All-Star, MVP, Cy Young, ...) |
 | `refresh_mlb_stats.py` | Rosters, schedule, news |
-| `pull_prospects.py`, `pull_prospect_scouting.py` | Prospect rankings and scouting (weekly: Mondays, or when the stored rankings are over 7 days old) |
+| `pull_prospects.py`, `pull_prospect_scouting.py` | Prospect rankings, stats by season and level, and scouting grades (weekly: Mondays, or when the stored rankings are over 7 days old) |
 
 ## annual/ (manual: run by hand during or after each season)
 

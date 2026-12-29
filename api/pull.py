@@ -298,7 +298,7 @@ AUDIT_TIMEOUT_SECONDS = 20 * 60
 
 
 def _refresh_prospects(season):
-    """Rankings, then scouting reports. Each runs as its own process with a time limit, so a hang or
+    """Rankings and stats, then scouting grades. Each runs as its own process with a time limit, so a hang or
     crash cannot stall or take down the site, and its memory is returned when it exits. Each script
     writes its table in one transaction at the very end, so a run that fails or is stopped leaves the
     data already stored untouched. Scouting still runs when rankings failed (it works from the

@@ -28,9 +28,11 @@ _ensure_wal()
 
 
 def add_missing_columns():
-    """Adds the columns newer than the stored database, empty, so the pages can read them before the next pull."""
+    """Adds the columns and tables newer than the stored database, empty, so the pages can read them before the next pull."""
     conn = sqlite3.connect(DB_PATH)
     try:
+        conn.execute("CREATE TABLE IF NOT EXISTS prospect_stats (mlb_id INTEGER, season INTEGER, level TEXT, "
+                     "line_json TEXT, updated_at TEXT, PRIMARY KEY (mlb_id, season, level))")
         for table, column, kind in (("games", "game_number", "INTEGER"),
                                     ("player_advanced_stats", "games_batting", "REAL")):
             existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}

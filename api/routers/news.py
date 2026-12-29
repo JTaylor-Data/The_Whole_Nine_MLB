@@ -37,8 +37,7 @@ def _ensure_table(conn):
             headline    TEXT,
             source_url  TEXT UNIQUE,
             pub_date    TEXT,
-            summary     TEXT,
-            summarized  INTEGER DEFAULT 0,
+            priority    INTEGER DEFAULT 1,
             fetched_at  TEXT
         )
     """)
@@ -50,10 +49,7 @@ def get_news(limit: int = Query(10, ge=1, le=50), conn=Depends(get_conn)):
     """Latest MLB news, newest-first. Populated by pulls/daily/refresh_mlb_stats.py."""
     _ensure_table(conn)
     rows = conn.execute(
-        """SELECT id, headline, source_url, pub_date, summary,
-                  COALESCE(description, '') as description,
-                  COALESCE(priority, 1) as priority,
-                  summarized, fetched_at
+        """SELECT id, headline, source_url, pub_date, COALESCE(priority, 1), fetched_at
            FROM news_items
            ORDER BY id DESC"""
     ).fetchall()
@@ -69,12 +65,9 @@ def get_news(limit: int = Query(10, ge=1, le=50), conn=Depends(get_conn)):
                 "headline": r[1],
                 "source_url": r[2],
                 "pub_date": r[3],
-                "summary": r[4],
-                "description": r[5],
-                "priority": r[6],
-                "breaking": _is_breaking(r[6], published, now),
-                "summarized": bool(r[7]),
-                "fetched_at": r[8],
+                "priority": r[4],
+                "breaking": _is_breaking(r[4], published, now),
+                "fetched_at": r[5],
             }
             for published, r in dated[:limit]
         ]
