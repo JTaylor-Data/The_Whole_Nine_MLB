@@ -122,14 +122,16 @@ def top_prospect_performers(conn, date_str, n=10):
     # of them unfamiliar; this leaderboard should only ever surface names
     # you'd actually recognize.
     prospect_rows = conn.execute(
-        "SELECT mlb_id, name, is_pitcher, team_id, headshot_url, level, ops, era "
-        "FROM prospects WHERE season = ? AND top100_rank IS NOT NULL",
+        "SELECT p.mlb_id, p.name, p.is_pitcher, p.team_id, p.headshot_url, p.level, p.ops, p.era, "
+        "t.name, p.position, p.age, p.height_weight, p.bats, p.throws "
+        "FROM prospects p JOIN teams t ON t.team_id = p.team_id WHERE p.season = ? AND p.top100_rank IS NOT NULL",
         (CURRENT_SEASON,),
     ).fetchall()
     prospects_by_id = {
         r[0]: {
             "name": r[1], "is_pitcher": bool(r[2]), "team_id": r[3], "headshot_url": r[4],
-            "level": r[5], "season_ops": r[6], "season_era": r[7],
+            "level": r[5], "season_ops": r[6], "season_era": r[7], "team_name": r[8], "position": r[9],
+            "age": r[10], "height_weight": r[11], "bats": r[12], "throws": r[13],
         }
         for r in prospect_rows
     }
@@ -175,10 +177,7 @@ def top_prospect_performers(conn, date_str, n=10):
                         "rbi": stat.get("rbi", 0), "sb": stat.get("stolenBases", 0), "r": stat.get("runs", 0),
                     }
                 found.append({
-                    "mlb_id": pid, "name": info["name"], "team_id": info["team_id"],
-                    "headshot_url": info["headshot_url"], "is_pitcher": info["is_pitcher"],
-                    "level": info["level"], "season_ops": info["season_ops"], "season_era": info["season_era"],
-                    "points": pts, "line": line, "opponent": _team_label(game, is_home),
+                    "mlb_id": pid, **info, "points": pts, "line": line, "opponent": _team_label(game, is_home),
                 })
         return found
 
