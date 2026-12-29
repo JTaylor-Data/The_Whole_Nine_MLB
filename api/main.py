@@ -49,6 +49,7 @@ from api.routers import roster_board  # roster board page - remove with its incl
 from api import visits  # morning visit email - remove with its lines below to unplug
 from api.routers import spring_games  # spring training Games tab - unplug with its include line below
 from api.routers import winter_leagues  # offseason Games tab - see docs/architecture/winter_leagues.md to unplug
+from api.routers import home  # homepage clips and moves - unplug with its include line below
 from api.warmup import warm_cache_background
 from config import season_calendar
 from config.model_policy import CURRENT_SEASON
@@ -210,6 +211,7 @@ app.include_router(career.router)
 app.include_router(roster_board.router)  # roster board page - unplug here
 app.include_router(spring_games.router)  # spring training Games tab - unplug here
 app.include_router(winter_leagues.router)  # offseason Games tab - unplug here
+app.include_router(home.router)  # homepage clips and moves - unplug here
 app.include_router(visits.router)  # morning visit email - unplug here
 
 
@@ -220,11 +222,12 @@ app.include_router(visits.router)  # morning visit email - unplug here
 # for what it caught. Enforcement is a separate follow-up.
 CSP_REPORT_ONLY_POLICY = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline'; "
+    "script-src 'self' 'unsafe-inline' https://www.youtube.com; "  # homepage winter clips
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src 'self' https://fonts.gstatic.com; "
     "img-src 'self' data: https://img.mlbstatic.com https://www.mlbstatic.com https://midfield.mlbstatic.com; "
-    "connect-src 'self'; "
+    "connect-src 'self' https://www.youtube.com; "  # homepage winter clips
+    "frame-src https://streamable.com https://www.youtube-nocookie.com; "  # homepage clips
     "object-src 'none'; "
     "base-uri 'self'; "
     "frame-ancestors 'none'"
@@ -317,10 +320,11 @@ frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
 
 @app.get("/", include_in_schema=False)
 def landing():
-    """The site opens on the Research page. With that page deleted (see docs/architecture/research_page.md)
-    "/" serves the player page as it used to."""
-    if (frontend_dir / "research.html").exists():
-        return RedirectResponse("/research.html")
+    """The site opens on the homepage. With that page deleted it opens on the Articles page, and with
+    both deleted "/" serves the player page (see api/routers/home.py and docs/architecture/research_page.md)."""
+    for page in ("home.html", "research.html"):
+        if (frontend_dir / page).exists():
+            return RedirectResponse(f"/{page}")
     return FileResponse(frontend_dir / "index.html")
 
 

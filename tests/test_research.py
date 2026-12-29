@@ -27,7 +27,8 @@ def test_preview_tables_are_complete():
 
 def test_nothing_else_depends_on_the_page():
     """It can be unplugged by deleting its own files and one menu line."""
-    own = {"research.html", "research.css", "research.js", "test_research.py", "docx_to_article.py", "research_page.md"}
+    # home.js shows the newest article and leaves that card out if the file is gone
+    own = {"home.js", "research.html", "research.css", "research.js", "test_research.py", "docx_to_article.py", "research_page.md"}
     root = FRONTEND.parent
     users = []
     for pattern in ("frontend/*.html", "frontend/js/*.js", "frontend/css/*.css", "api/**/*.py", "config/*.py"):
@@ -37,15 +38,18 @@ def test_nothing_else_depends_on_the_page():
     assert sorted(users) == ["main.py", "nav.js"]  # main.py: "/" opens the page if it exists, else the player page
 
 
-def test_site_opens_on_the_research_page(monkeypatch, tmp_path):
+def test_site_opens_on_the_homepage_then_articles_then_player(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     from api import main
     client = TestClient(main.app, follow_redirects=False)
-    resp = client.get("/")
-    assert resp.status_code == 307 and resp.headers["location"] == "/research.html"
-    (tmp_path / "index.html").write_text("player page")
-    monkeypatch.setattr(main, "frontend_dir", tmp_path)  # unplugged: no research.html there
-    assert client.get("/").text == "player page"
+    assert client.get("/").headers["location"] == "/home.html"
+    for name in ("home.html", "research.html", "index.html"):
+        (tmp_path / name).write_text(name)
+    monkeypatch.setattr(main, "frontend_dir", tmp_path)
+    (tmp_path / "home.html").unlink()  # homepage unplugged
+    assert client.get("/").headers["location"] == "/research.html"
+    (tmp_path / "research.html").unlink()  # Articles page unplugged too
+    assert client.get("/").text == "index.html"
 
 
 def test_link_blocks_are_safe_web_links():

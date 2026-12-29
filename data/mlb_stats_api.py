@@ -177,7 +177,9 @@ def schedule(start_date: str, end_date: str, sport_id: int = 1,
             # gameDate is full ISO UTC datetime e.g. "2026-09-01T17:05:00Z"
             game_datetime = g.get("gameDate", "")
             game_time_et = ""
-            if game_datetime:
+            if g.get("status", {}).get("startTimeTBD"):
+                game_time_et = "Time TBD"  # MLB fills in a made-up time, such as 3:33 AM
+            elif game_datetime:
                 try:
                     dt_utc = datetime.fromisoformat(game_datetime.replace("Z", "+00:00"))
                     dt_et = dt_utc.astimezone(ZoneInfo("America/Toronto"))
