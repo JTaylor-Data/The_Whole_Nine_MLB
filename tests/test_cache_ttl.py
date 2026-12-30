@@ -41,14 +41,5 @@ def test_clear_modules_clears_only_the_named_modules():
     data_page(None, 1)
     other(None, 1)
     C.clear_modules(("api.routers.prospects",))
-    assert not _store_or_empty(data_page)
-    assert _store_or_empty(other)
-
-
-def _store_or_empty(fn):
-    for cell in fn.__closure__:
-        c = cell.cell_contents
-        if isinstance(c, dict) and (not c or all(isinstance(v, tuple) for v in c.values())):
-            if c or "store" in str(fn.__code__.co_freevars):
-                return c
-    return {}
+    assert not data_page.store
+    assert other.store

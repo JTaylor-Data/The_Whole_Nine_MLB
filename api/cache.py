@@ -11,6 +11,7 @@ forever, plus a manual /api/admin/refresh-cache endpoint (wired to a
 """
 import threading
 import time
+from contextlib import contextmanager
 from functools import wraps
 
 # Current-season entries live one day: the 4 AM refresh clears and rebuilds them, so nothing is ever
@@ -32,13 +33,21 @@ DEFAULT_MAX_ENTRIES = 5000
 _registry = []
 
 
-def _get_lock(locks, locks_mu, key):
+@contextmanager
+def _key_lock(locks, locks_mu, key):
+    """One lock per key, dropped once nobody holds or waits for it. Every waiter is counted before it
+    waits, so the key never has two locks in use at once."""
     with locks_mu:
-        lock = locks.get(key)
-        if lock is None:
-            lock = threading.Lock()
-            locks[key] = lock
-        return lock
+        entry = locks.setdefault(key, [threading.Lock(), 0])
+        entry[1] += 1
+    try:
+        with entry[0]:
+            yield
+    finally:
+        with locks_mu:
+            entry[1] -= 1
+            if not entry[1]:
+                del locks[key]
 
 
 def _store_set(store, key, value, max_entries):
@@ -101,8 +110,7 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES):
                 value, expires_at = store[key]
                 if now < expires_at:
                     return value
-            lock = _get_lock(locks, locks_mu, key)
-            with lock:
+            with _key_lock(locks, locks_mu, key):
                 # Re-check: whoever held the lock just before us may have
                 # already built this key while we were waiting for it.
                 now = time.monotonic()
@@ -148,8 +156,7 @@ def ttl_cache_all_args(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_
                 value, expires_at = store[key]
                 if now < expires_at:
                     return value
-            lock = _get_lock(locks, locks_mu, key)
-            with lock:
+            with _key_lock(locks, locks_mu, key):
                 now = time.monotonic()
                 if key in store:
                     value, expires_at = store[key]

@@ -87,6 +87,14 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
 
 
+@app.exception_handler(OverflowError)
+def _id_too_large(request: Request, exc: OverflowError):
+    """An id too long for SQLite's integers names nothing: a 404 on every route, not a 500."""
+    if "SQLite INTEGER" not in str(exc):
+        raise exc
+    return JSONResponse({"detail": "Not Found"}, status_code=404)
+
+
 @app.on_event("startup")
 def _refresh_on_startup():
     # Pulls fresh data AND warms the cache (not just the cache-only warm

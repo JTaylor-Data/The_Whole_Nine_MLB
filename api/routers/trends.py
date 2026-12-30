@@ -8,7 +8,7 @@ from typing import Optional
 
 import numpy as np
 import pandas as pd
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from analytics.metrics import GAME_NUMBER_SQL, compute_barrel, primary_fastball
 from analytics.player_page import _add_flags, _add_arm_side_hb
@@ -18,10 +18,21 @@ from analytics.splits import (
 )
 from api import past_season_snapshot
 from api.cache import ttl_cache
-from api.db import get_conn
+from api.db import available_seasons, get_conn
 from config.model_policy import CURRENT_SEASON
 
 router = APIRouter(prefix="/api")
+
+_ROLE = "^(pitcher|batter)$"
+_SEASON = r"^(all|\d{4})$"
+
+
+def _one_season(conn, season):
+    """The requested season as a number; only seasons the site has, so a made-up one never starts a scan."""
+    year = int(season)
+    if year != CURRENT_SEASON and year not in available_seasons(conn):
+        raise HTTPException(422, "No data for that season.")
+    return year
 
 
 _PITCHER_SELECT = """
@@ -304,8 +315,8 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
 @router.get("/players/{player_id}/trends")
 def get_player_trends(
     player_id: int,
-    role: str = Query("pitcher"),
-    season: str = Query(str(CURRENT_SEASON), pattern=r"^(all|\d{4})$"),
+    role: str = Query("pitcher", pattern=_ROLE),
+    season: str = Query(str(CURRENT_SEASON), pattern=_SEASON),
     pitch_type: Optional[str] = Query(None),
     conn=Depends(get_conn),
 ):
@@ -318,10 +329,7 @@ def get_player_trends(
             ).fetchall()
         ]
     else:
-        try:
-            seasons = [int(season)]
-        except ValueError:
-            seasons = [CURRENT_SEASON]
+        seasons = [_one_season(conn, season)]
 
     metrics = PITCHER_METRICS if role == "pitcher" else BATTER_METRICS
     if not seasons:
@@ -453,12 +461,9 @@ def compute_league_averages(conn, role: str, season: int):
 
 @router.get("/trends/league-averages")
 def get_league_averages(
-    role: str = Query("pitcher"),
-    season: str = Query(str(CURRENT_SEASON), pattern=r"^(all|\d{4})$"),
+    role: str = Query("pitcher", pattern=_ROLE),
+    season: str = Query(str(CURRENT_SEASON), pattern=_SEASON),
     conn=Depends(get_conn),
 ):
-    try:
-        s = int(season)
-    except ValueError:
-        s = CURRENT_SEASON
+    s = CURRENT_SEASON if season == "all" else _one_season(conn, season)
     return _league_averages_cached(conn, role, s)
