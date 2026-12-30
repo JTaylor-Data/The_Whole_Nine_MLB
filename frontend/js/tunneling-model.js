@@ -76,10 +76,15 @@ async function loadPitcherDetail(playerId, name, season) {
 let reportRequestId = 0;
 async function loadReport(season) {
   const requestId = ++reportRequestId;
-  const report = await getJSON(`/api/tunneling/v3/report?season=${season}`);
-  if (requestId !== reportRequestId) return report;
-  renderLeaderboard(report);
-  return report;
+  try {
+    const report = await getJSON(`/api/tunneling/v3/report?season=${season}`);
+    if (requestId === reportRequestId) renderLeaderboard(report);
+  } catch (err) {
+    // Handled here so a failed leaderboard can't stop the search being set up.
+    if (requestId !== reportRequestId) return;
+    document.getElementById("tn-top-table").innerHTML = `<tbody><tr><td>${LOAD_ERROR}</td></tr></tbody>`;
+    document.getElementById("tn-bottom-table").innerHTML = "";
+  }
 }
 
 async function init() {

@@ -96,3 +96,16 @@ def test_career_totals_clear_while_the_next_player_loads():
       c.run("careerState.playerId = 2; renderCareer()");
       assert.equal(el("career-summary").style.display, "none");
     """)
+
+
+def test_failed_leaderboard_does_not_stop_the_model_pages():
+    run_js("""
+      const fail = { getJSON: () => Promise.reject(new Error("down")), LOAD_ERROR: "failed", console: { error() {} } };
+      const tn = load(["js/tunneling-model.js"], fail);
+      await tn.loadReport(2026);
+      assert.match(tn.document.getElementById("tn-top-table").innerHTML, /failed/);
+
+      const dc = load(["js/deception-model.js"], { ...fail, getLatestSeason: () => new Promise(() => {}) });
+      assert.equal(await dc.showLeaderboard(2026), null);
+      assert.match(dc.document.getElementById("dc-lb-top").innerHTML, /failed/);
+    """)

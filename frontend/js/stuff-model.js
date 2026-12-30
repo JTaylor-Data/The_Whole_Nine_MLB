@@ -15,14 +15,6 @@ const PT_LABELS = {
 };
 function ptLabel(pt) { return PT_LABELS[pt] || pt; }
 
-// pitch-type colors (CSS-safe)
-const PT_COLORS = {
-  FF:"#e63946", SI:"#f4a261", FC:"#2a9d8f", SL:"#457b9d", ST:"#6a0572",
-  CU:"#264653", CH:"#43aa8b", FS:"#f77f00", KN:"#8d99ae", SV:"#a8dadc",
-  SC:"#c77dff", FA:"#adb5bd", AB:"#6c757d", CS:"#dee2e6", FO:"#ffe066",
-};
-function ptColor(pt) { return PT_COLORS[pt] || "#8d99ae"; }
-
 // ──────────────────────────────────────────────────────────── URL query state
 const params = new URLSearchParams(location.search);
 function setParam(k, v) {
@@ -152,7 +144,7 @@ function renderPitchTypeTable(breakdown) {
       const velo = d.velo != null ? d.velo.toFixed(1) : "—";
       const ivb  = d.ivb  != null ? d.ivb.toFixed(1)  : "—";
       const hb   = d.hb   != null ? d.hb.toFixed(1)   : "—";
-      const swatch = `<span class="sp-pt-swatch" style="background:${ptColor(pt)}"></span>`;
+      const swatch = `<span class="sp-pt-swatch" style="background:${pitchColor(pt)}"></span>`;
       return `<tr>
         <td>${swatch}<b>${pt}</b> <span class="muted" style="font-size:11.5px;">${ptLabel(pt).replace(/^.*?\(/, "").replace(")", "")}</span></td>
         <td>${usage.toLocaleString()}</td>

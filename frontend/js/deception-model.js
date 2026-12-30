@@ -103,6 +103,21 @@ function renderLeaderboard(lb) {
   cap.textContent = `${lb.season} • ${sorted.length} qualified pitchers (≥300 pitches)`;
 }
 
+// A failure is shown here and returns null, so it can't stop the rest of the page.
+async function showLeaderboard(season) {
+  try {
+    const lb = await loadLeaderboard(season);
+    renderLeaderboard(lb);
+    return lb;
+  } catch (e) {
+    console.error("Deception+ leaderboard load failed:", e);
+    document.getElementById("dc-lb-top").innerHTML = `<div class="dc-lookup-status">${LOAD_ERROR}</div>`;
+    document.getElementById("dc-lb-bot").innerHTML = "";
+    document.getElementById("dc-lb-caption").textContent = "";
+    return null;
+  }
+}
+
 // ──────────────────────────────────────────────────────── season selector
 function buildSeasonSelector(available, current, selId, onChange) {
   const sel = document.getElementById(selId);
@@ -237,24 +252,15 @@ async function wirePlayerSearch() {
   loadVersionMeta();
 
   // Load leaderboard
-  let lb;
-  try {
-    lb = await loadLeaderboard(getParam("season"));
-  } catch(e) {
-    console.error("Deception+ leaderboard load failed:", e);
-    return;
-  }
+  const lb = await showLeaderboard(getParam("season"));
+  const available = lb ? lb.available_seasons || [lb.season] : [];
+  _currentSeason = lb ? lb.season : null;
 
-  const available = lb.available_seasons || [lb.season];
-  _currentSeason = lb.season;
-
-  buildSeasonSelector(available, _currentSeason, "dc-season-sel", async (s) => {
+  buildSeasonSelector(available, _currentSeason, "dc-season-sel", (s) => {
     _currentSeason = s;
     setParam("season", s);
-    const newLb = await loadLeaderboard(s);
-    renderLeaderboard(newLb);
+    showLeaderboard(s);
   });
-  renderLeaderboard(lb);
 
   // Also wire pitcher lookup season selector initially
   buildSeasonSelector(available, _currentSeason, "dc-pitcher-season-sel", (s) => {
