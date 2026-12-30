@@ -13,7 +13,10 @@ missing). The file records when it was built and each season's pitch-row count
 at that time under "_meta", so a stale snapshot can be spotted by comparing
 those counts with the database.
 
-    python tools/precompute_career_aggregates.py
+    python tools/precompute_career_aggregates.py           # every complete season
+    python tools/precompute_career_aggregates.py 2026      # add or replace only these, keeping the rest
+
+The site reads nothing saved for the current season, so a season can be added as soon as it is over.
 """
 import json
 import os
@@ -35,11 +38,13 @@ from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
 OUT = REPO / "parquets" / "career_season_aggregates.json"
 
 
-def main():
+def main(seasons):
     db_path = os.environ.get("DB_PATH", str(REPO / "mlb_data.db"))
     conn = sqlite3.connect(db_path)
     snap = {"pitcher_k": {}, "batter_hr": {}, "pitcher_scores": {}, "pitcher_arsenal": {}}
-    for season in range(EARLIEST_SEASON, CURRENT_SEASON):
+    if seasons:
+        snap.update(json.loads(OUT.read_text()))
+    for season in seasons or range(EARLIEST_SEASON, CURRENT_SEASON):
         t0 = time.time()
         snap["pitcher_k"][str(season)] = [int(c) for c in _compute_season_pitcher_k_counts(conn, season)]
         snap["batter_hr"][str(season)] = [int(c) for c in _compute_season_batter_hr_counts(conn, season)]
@@ -53,8 +58,9 @@ def main():
         print(f"{season}: {len(snap['pitcher_k'][str(season)])} pitchers, "
               f"{len(snap['batter_hr'][str(season)])} batters, "
               f"{len(snap['pitcher_scores'][str(season)])} scored pitchers, {time.time() - t0:.1f}s", flush=True)
-    counts = dict(conn.execute("SELECT season, COUNT(*) FROM pitches WHERE season < ? GROUP BY season",
-                               (CURRENT_SEASON,)).fetchall())
+    wanted = [int(s) for s in snap["pitcher_k"]]
+    counts = dict(conn.execute(f"SELECT season, COUNT(*) FROM pitches WHERE season IN ({','.join('?' * len(wanted))}) "
+                               "GROUP BY season", wanted).fetchall())
     snap["_meta"] = {
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "pitch_rows_by_season": {str(k): int(v) for k, v in sorted(counts.items())},
@@ -65,4 +71,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main([int(a) for a in sys.argv[1:]])

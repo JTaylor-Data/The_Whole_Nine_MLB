@@ -16,7 +16,7 @@ in `DB_PATH` (or `mlb_data.db`). Each file's first lines explain its options.
 
 | Script | When |
 |---|---|
-| `precompute_career_aggregates.py` | Before Opening Day, or after correcting a past season: the Career page's league tables |
+| `precompute_career_aggregates.py` | Before Opening Day, or after correcting a past season: the Career page's league tables. Name seasons to redo only those |
 | `precompute_past_season_pitcher_page.py` | Same: the player and Trends pages' league tables |
 | `build_percentile_pools.py`, `build_unqualified_pools.py` | Same: percentile pools of finished seasons. Files already up to date are skipped |
 | `maintenance/build_season_clips.py` | After the World Series: the homepage's clips for the winter |

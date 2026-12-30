@@ -130,7 +130,7 @@ By hand, on the laptop with a current copy of the database, then deploy:
 | November | `tools/maintenance/build_season_clips.py <season>`: the homepage's clips for the winter |
 | November | The full Savant re-read (a reminder is emailed) |
 | Winter | Decide how Stuff+ and Location+ treat the new year ([open decisions](../methodology/02_open_decisions.md)) |
-| Before Opening Day | `tools/precompute_career_aggregates.py` and `tools/precompute_past_season_pitcher_page.py`. They hold finished seasons only, and which season is finished changes on Opening Day. Both must include the season that just ended, or its pages fall back to slow live scans |
+| Before Opening Day | `tools/precompute_career_aggregates.py` and `tools/precompute_past_season_pitcher_page.py`. The site reads only finished seasons from them, and which season is finished changes on Opening Day. Both must include the season that just ended (`... .py 2026` adds it alone; a run with no season leaves it out until then), or its pages fall back to slow live scans. 2026 is in; run it again if 2026 is rescored or a formula changes |
 | Before Opening Day | `tools/build_percentile_pools.py` and `tools/build_unqualified_pools.py` for the season that just ended |
 | Before Opening Day | Check that `tunneling_pairs_<season>.parquet` and `tunneling_totals_<season>.parquet` of the season that just ended are in `parquets/` |
 | During the season | Add the year to `WOBA_WEIGHTS` (`analytics/splits.py`); the year before is used until then |
