@@ -27,7 +27,7 @@ two weeks each time. The tab reads `/api/roster-board/teams/{id}/moves`.
   two API calls. Runs as its own step in the nightly pull (`api/pull.py`).
 - `analytics/ages.py`: `ages_for(conn, ids)` returns `{player_id: age}`.
   Returns nothing if the table doesn't exist yet, so pages just omit age.
-- Used by the player page header (`api/routers/players.py`, `player.js`)
+- Used by the player page header (`api/routers/players.py`, `player-card.js`)
   and the roster board cards.
 - Table also listed in `schema.sql`.
 
@@ -40,7 +40,7 @@ First run after merging (optional; the nightly run does it otherwise):
   nothing stored; the weekly run also re-reads everyone on a roster, since weights change. Its own step
   in the nightly pull (`api/pull.py`).
 - `analytics/player_body.py`: `body_for(conn, id)` gives `{"height": "6'7\"", "weight": 282}`, empty if
-  nothing is stored. The player card header (`player.js`) leaves out whatever is missing.
+  nothing is stored. The player card header (`player-card.js`) leaves out whatever is missing.
 - `/api/players/{id}/career-seasons?role=`: the seasons a player has pitch data in as that role. The
   player page's year buttons (`js/season-buttons.js`) show only those years: the two newest, then a
   third year with its own arrow that lists the older ones. The other pages keep `season-select.js`.

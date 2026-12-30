@@ -148,7 +148,7 @@ A pitch type needs 100 pitches in the season (`MIN_PITCHES_PER_TYPE`).
 
 ### Frontend
 
-`buildTunnelingPairsTable(pairs)` in `frontend/js/player.js`: a "Tunnel+ pairs" box with the top 8 pairs and their
+`buildTunnelingPairsTable(pairs)` in `frontend/js/player-movement.js`: a "Tunnel+ pairs" box with the top 8 pairs and their
 composite score.
 
 ---
@@ -274,5 +274,5 @@ The evidence supports **real variance** as the dominant explanation for CU-pair 
 - `analytics/tunneling_pair_composite.py`: the score
 - `tools/precompute_tunneling_pairs.py`: saves a season
 - `api/routers/players.py`, `api/routers/tunneling_report.py`: serve it
-- `frontend/js/player.js`: the pairs box
+- `frontend/js/player-movement.js`: the pairs box
 - Validation script and its output: in the local `Archive/`
