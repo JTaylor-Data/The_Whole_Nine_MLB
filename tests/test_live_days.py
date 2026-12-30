@@ -1,4 +1,5 @@
 """Nothing from a game that isn't over is kept."""
+import time
 import types
 from datetime import date, timedelta
 
@@ -35,5 +36,6 @@ def test_a_leaderboard_is_kept_once_the_day_is_over(mlb, monkeypatch, state, day
     top_performers._leaderboard.clear()
     day = (date.today() - timedelta(days=days_ago)).isoformat()
     top_performers._leaderboard(None, day)
-    assert bool(top_performers._leaderboard.store) == kept
+    (_, expires_at), = top_performers._leaderboard.store.values()
+    assert (expires_at - time.monotonic() > 60) == kept  # an unfinished day is only held for a minute
     top_performers._leaderboard.clear()

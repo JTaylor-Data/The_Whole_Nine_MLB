@@ -1,6 +1,6 @@
 """
 /api/top-performers - the day's best hitters and pitchers, from wpa.py and boxscore.py. Cached per date, but only once the
-day is over and every game on it is final; until then each request reads the box scores again.
+day is over and every game on it is final; until then a board is kept for a minute.
 
 Ranking is a per-day weighted box-score score, not WPA (WPA is still
 computed and displayed, just no longer what determines the top 10 - it

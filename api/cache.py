@@ -70,6 +70,9 @@ def _is_past_season_key(key, current_season):
     return bool(seasons) and all(x < current_season for x in seasons)
 
 
+UNFINISHED_TTL_SECONDS = 60  # a day still being played: see keep in ttl_cache
+
+
 def _ttl_for(key, ttl_seconds):
     """Longer lifetime for entries that only involve finished seasons (see PAST_SEASON_TTL_SECONDS)."""
     from config.model_policy import CURRENT_SEASON
@@ -97,7 +100,7 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES, 
     long-running process can't accumulate an unbounded number of cached
     player/season/split combinations.
 
-    keep(value), when given, says whether a result may be stored at all.
+    keep(value), when given, says whether a result is finished; an unfinished one is stored for a minute only.
     """
     def decorator(fn):
         store = {}
@@ -121,8 +124,8 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES, 
                     if now < expires_at:
                         return value
                 value = fn(conn, *args, **kwargs)
-                if keep is None or keep(value):
-                    _store_set(store, key, (value, time.monotonic() + _ttl_for(key, ttl_seconds)), max_entries)
+                ttl = _ttl_for(key, ttl_seconds) if keep is None or keep(value) else UNFINISHED_TTL_SECONDS
+                _store_set(store, key, (value, time.monotonic() + ttl), max_entries)
             return value
 
         def clear():
