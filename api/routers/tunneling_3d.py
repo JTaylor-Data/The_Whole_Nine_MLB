@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, Query
 
 from api.cache import ttl_cache
 from api.db import get_conn
-from analytics.tunneling_model import DECISION_POINT_Y, Y0, position_at_y
+from analytics.tunneling_model import DECISION_POINT_Y, position_at_y, position_at_y0
 
 router = APIRouter(prefix="/api/tunneling")
 
@@ -73,18 +73,14 @@ def _build_split(df, stand):
         vx0, vy0, vz0 = group["vx0"].mean(), group["vy0"].mean(), group["vz0"].mean()
         ax, ay, az = group["ax"].mean(), group["ay"].mean(), group["az"].mean()
 
-        # Sample the curve using the SAME solve the validated model uses
-        # (position_at_y, Y0=50) - t=0 at Y0 itself reproduces (rx, rz)
-        # exactly, matching the model's own release_pos_x/z-at-Y0
-        # simplification rather than introducing a second one.
-        ys = np.linspace(Y0, 0.0, N_SAMPLES + 1)
-        xs, zs = position_at_y(np.full(N_SAMPLES + 1, rx), np.full(N_SAMPLES + 1, rz),
-                                np.full(N_SAMPLES + 1, vx0), np.full(N_SAMPLES + 1, vy0), np.full(N_SAMPLES + 1, vz0),
-                                np.full(N_SAMPLES + 1, ax), np.full(N_SAMPLES + 1, ay), np.full(N_SAMPLES + 1, az), ys)
+        # The path measured by Statcast: the start is solved back from where the pitch crossed the plate.
+        x0, z0 = position_at_y0(group["plate_x"].mean(), group["plate_z"].mean(), vx0, vy0, vz0, ax, ay, az)
+        ys = np.linspace(ry, 0.0, N_SAMPLES + 1)
+        xs, zs = position_at_y(x0, z0, vx0, vy0, vz0, ax, ay, az, ys)
         points = [{"x": round(float(x), 4), "y": round(float(y), 4), "z": round(float(z), 4)}
                   for x, y, z in zip(xs, ys, zs)]
 
-        dx, dz = position_at_y(rx, rz, vx0, vy0, vz0, ax, ay, az, DECISION_POINT_Y)
+        dx, dz = position_at_y(x0, z0, vx0, vy0, vz0, ax, ay, az, DECISION_POINT_Y)
         decision_point = {"x": round(float(dx), 4), "y": DECISION_POINT_Y, "z": round(float(dz), 4)}
 
         velo_mph = float((vx0 ** 2 + vy0 ** 2 + vz0 ** 2) ** 0.5) / 1.4667
