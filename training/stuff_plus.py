@@ -144,6 +144,10 @@ def validate(trees=400, learning_rate=0.12):
             others = ["k_bb"] + (["xfip"] if target == "next_xfip" else [])
             print(f"{name:<22} {label}: Stuff+ {d['score'].corr(d[target]):+.3f}  "
                   + "  ".join(f"{o} {d[o].corr(d[target]):+.3f}" for o in others) + f"  (n={len(d)})", flush=True)
+        if len(test_on) > 1:
+            years = scored[["pitcher_id", "season", "score"]]
+            pairs = years.merge(years.assign(season=years["season"] - 1), on=["pitcher_id", "season"])
+            print(f"{name:<22} score, year to year: {pairs['score_x'].corr(pairs['score_y']):.3f}  (n={len(pairs)})", flush=True)
 
 
 def fit(version):

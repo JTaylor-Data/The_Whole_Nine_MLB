@@ -42,7 +42,7 @@ POOL_COLUMNS = {  # saved percentile pool column -> player_advanced_stats column
 # saved percentile pool column -> the same rate on Savant's custom leaderboard
 SAVANT_RATES = {"k_pct": "k_percent", "bb_pct": "bb_percent", "whiff_pct": "whiff_percent",
                 "chase_pct": "oz_swing_percent", "zone_pct": "in_zone_percent"}
-MODEL_FILES = {"Stuff+": "stuff_plus_v4", "Location+": "location_plus_v3"}
+MODEL_FILES = {"Stuff+": "stuff_plus_v5", "Location+": "location_plus_v3"}
 # table -> (timestamp column, the pull step that writes it). il_status is left out: it is empty all winter.
 REFRESHED_BY = {
     "ingested_dates": ("ingested_at", "checking for new pitch data"),

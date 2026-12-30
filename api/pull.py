@@ -64,6 +64,8 @@ from config.model_policy import CURRENT_SEASON
 from api import transitions, visits
 from analytics import score_parquet_cache
 from analytics.score_parquet_cache import LIVE_DIR
+from analytics.location_v3_model import LOCATION_ACTIVE_VERSION
+from analytics.stuff_model import STUFF_ACTIVE_VERSION
 from tools import audit_known
 from config import pull_schedule, season_calendar
 
@@ -100,7 +102,7 @@ _PULL_STATE_FILE = Path(DB_PATH).resolve().parent / "pull_state.json"
 _REBUILD_PENDING_FILE = Path(DB_PATH).resolve().parent / "rebuild_pending.json"
 # Leaves room for the pull and the warm-up inside the longest closure (refresh_window.MAX_WINDOW_SECONDS).
 RESCORE_TIMEOUT_SECONDS = 90 * 60
-RESCORED_WEEKLY = ("stuff_plus_v4", "location_plus_v3")
+RESCORED_WEEKLY = (f"stuff_plus_{STUFF_ACTIVE_VERSION}", f"location_plus_{LOCATION_ACTIVE_VERSION}")
 # Non-zero so Fly restarts the machine under either restart policy ("always" or "on-failure").
 RESTART_EXIT_CODE = 3
 

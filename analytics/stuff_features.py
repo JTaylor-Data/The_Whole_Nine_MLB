@@ -1,10 +1,9 @@
 """
-Stuff+ - shared feature engineering. The live model is v4: the v3 features described below plus
+Stuff+ - shared feature engineering. The live model is v5: the v3 features described below plus
 `haa_residual` (horizontal approach angle). Full write-up: `docs/methodology/04_stuff_plus_v4_methodology.html`;
 the v3 reports are in `docs/methodology/archive/`.
 
-The training scripts are not in this repo (they are in the owner's local archive, `training_scripts/`) but
-they import this file. The functions that only training calls: `fit_vaa_expectation`,
+The training script, `training/stuff_plus.py`, imports this file. The functions that only training calls: `fit_vaa_expectation`,
 `fit_vaa_expectations_per_type`, `fit_v3_calibrations`, and the feature lists `NUMERIC_FEATURES` and
 `ALL_FEATURES`. Nothing on the site calls them; keep them for the next retrain.
 
@@ -62,7 +61,7 @@ categoricals.
 """
 import numpy as np
 
-from analytics.metrics import compute_vaa
+from analytics.metrics import VAA_Y0, VAA_YF, compute_vaa
 from analytics.spin_physics import add_axis_differential, fit_spin_axis_calibration
 from config.qualifiers import MODEL_EXCLUDED
 
@@ -169,10 +168,10 @@ RAW_QUERY_COLUMNS_V3 = [
     "release_speed", "effective_speed", "release_spin_rate", "spin_axis",
     "pfx_x", "pfx_z", "plate_z", "vy0", "vz0", "ay", "az", "delta_run_exp",
 ]
-# v4 query columns — adds vx0, ax, plate_x, release_pos_x for HAA residual
+# v4 and v5 query columns — adds vx0, ax, plate_x, release_pos_x for HAA residual
 RAW_QUERY_COLUMNS_V4 = RAW_QUERY_COLUMNS_V3 + ["vx0", "ax", "plate_x", "release_pos_x"]
 
-# Default: v4 (the promoted version). Callers that need v3 can import RAW_QUERY_COLUMNS_V3.
+# Default: the live version. Callers that need v3 can import RAW_QUERY_COLUMNS_V3.
 RAW_QUERY_COLUMNS = RAW_QUERY_COLUMNS_V4
 
 
@@ -359,24 +358,13 @@ def fit_v3_calibrations(df, fit_per_type=True):
 
 
 def compute_haa(df):
-    """Horizontal approach angle (degrees, arm-side mirrored).
-    Uses vx0/vy0/ax/ay — same physics as VAA uses vz0/vy0/az/ay.
-    Mirrors sign by p_throws so LHP and RHP angles are comparable
-    (arm-side positive).  Requires columns: vx0, vy0, ax, ay, p_throws."""
-    vy0 = df["vy0"].to_numpy(dtype=float)
-    vx0 = df["vx0"].to_numpy(dtype=float)
-    ay = df["ay"].to_numpy(dtype=float)
-    ax = df["ax"].to_numpy(dtype=float)
-    y_front = 17.0 / 12.0
-    y_release = -60.5
-    delta_y = y_front - y_release
-    vy_front_sq = np.maximum(vy0 ** 2 + 2 * ay * delta_y, 0.01)
-    vy_front = -np.sqrt(vy_front_sq)
-    t = (vy_front - vy0) / ay
-    vx_front = vx0 + ax * t
-    haa_raw = np.degrees(np.arctan2(vx_front, -vy_front))
-    sign = np.where(df["p_throws"].to_numpy() == "R", -1.0, 1.0)
-    return (haa_raw * sign).astype("float32")
+    """Horizontal approach angle at the front of the plate, in degrees, arm-side positive for both hands. The same
+    flight-time solve as compute_vaa, with x in place of z."""
+    vy0, vx0, ay, ax = (df[c].to_numpy(dtype=float) for c in ("vy0", "vx0", "ay", "ax"))
+    with np.errstate(invalid="ignore"):
+        vy_front = -np.sqrt(vy0 ** 2 - 2 * ay * (VAA_Y0 - VAA_YF))
+        vx_front = vx0 + ax * (vy_front - vy0) / ay
+    return (np.degrees(np.arctan2(vx_front, -vy_front)) * _arm_side_sign(df["p_throws"])).astype("float32")
 
 
 def add_haa_residual(df, haa_coefs):

@@ -19,7 +19,7 @@ were given count, pitch type, batter handedness. Does NOT measure pitch
 shape, delivery, or sequencing.
 
 Scale: 100 = league mean, 10 points = 1 SD. A pitcher at 110 has location
-one SD better than average. Same plus-scale convention as Stuff+ v4,
+one SD better than average. Same plus-scale convention as Stuff+,
 Tunneling+ v2, Deception+ v1.
 """
 import json
