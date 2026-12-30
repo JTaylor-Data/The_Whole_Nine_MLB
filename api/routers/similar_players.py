@@ -20,7 +20,7 @@ from api.cache import ttl_cache
 from config.model_policy import CURRENT_SEASON
 from api.db import available_seasons, get_conn
 from api.routers.career import _past_season_snapshot
-from api.routers.players import _batter_pool, _pitcher_pool, _team_for_season
+from api.player_data import _batter_pool, _pitcher_pool, _team_for_season
 
 router = APIRouter(prefix="/api")
 

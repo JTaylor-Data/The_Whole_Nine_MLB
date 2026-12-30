@@ -14,7 +14,7 @@ from analytics.ages import ages_for
 from config.season_calendar import il_shows
 from api.cache import ttl_cache
 from api.db import get_conn
-from api.routers.players import _pitcher_roles, _stuff_plus_table
+from api.player_data import _pitcher_roles, _stuff_plus_table
 
 router = APIRouter(prefix="/api/roster-board")
 

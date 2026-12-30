@@ -142,7 +142,7 @@ Both CIs exclude zero. Higher composite (better geometric tunneling) predicts lo
 
 The pairs come from their own endpoint, `/api/player/{id}/tunneling-pairs`, so the rest of the player page does not
 wait for them. They are read from `parquets/tunneling_pairs_<season>.parquet`, and computed only when a season has no
-file (`_tunneling_pair_season` in `api/routers/players.py`).
+file (`_tunneling_pair_season` in `api/player_data.py`).
 
 A pitch type needs 100 pitches in the season (`MIN_PITCHES_PER_TYPE`).
 

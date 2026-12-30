@@ -19,7 +19,7 @@ from analytics.player_page import format_innings
 from analytics.stuff_model import pitcher_overall
 from analytics.location_v3_model import qualified_scores
 from api.routers.deception_report import _raw_predictions_table as _dec_scores_table
-from api.routers.players import _tunneling_plus_badge
+from api.player_data import _tunneling_plus_badge
 
 from api.cache import ttl_cache, ttl_cache_all_args
 from api.dates import SiteDate

@@ -45,9 +45,9 @@ from api import boot_watch, cache, pull, scheduler  # boot watch: unplug here
 from api.auth import require_admin as _require_admin
 from api.db import add_missing_columns, available_seasons, get_conn
 from api.routers import (
-    analysis, career, deception_report, heatmaps, hitzones, location_report, players, playoffs,
-    prospects, similar_players, splits, standings, stuff_model_report, team_card, top_performers,
-    trends, tunneling_report, tunneling_3d, probable_pitchers, news,
+    analysis, career, deception_report, heatmaps, hitzones, location_report, news, outings, players, playoffs,
+    probable_pitchers, prospects, similar_players, splits, standings, stuff_model_report, team_card, top_performers,
+    trends, tunneling_3d, tunneling_report,
 )
 from api.routers import roster_board  # roster board page - remove with its include_router line to unplug
 from api import visits  # morning visit email - remove with its lines below to unplug
@@ -211,6 +211,7 @@ def cache_stats(request: Request, _=Depends(_require_admin)):
 
 app.include_router(admin_router)
 app.include_router(players.router)
+app.include_router(outings.router)
 app.include_router(standings.router)
 app.include_router(top_performers.router)
 app.include_router(prospects.router)

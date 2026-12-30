@@ -95,6 +95,7 @@ def _warm_featured_players(conn, season, n_by_war=0, n_performers=1):
     locations / hit zones, rolling xwOBA. They are today's top performers (the page opens on the
     first) and the leaders in WAR. Bounded (only the landing player by default: warming 14 players ran the 1 GB production machine out of memory) so it cannot
     threaten the 1 GB machine; each player is guarded so one failure doesn't stop the rest."""
+    from api import player_data as _pd
     from api.routers import heatmaps as _hm, hitzones as _hz, players as _pl, similar_players as _sp
     from api.routers.top_performers import _leaderboard
 
@@ -103,7 +104,7 @@ def _warm_featured_players(conn, season, n_by_war=0, n_performers=1):
     if latest:
         for e in (_leaderboard(conn, latest).get("entries") or [])[:n_performers]:
             wanted.append((int(e["player_id"]), e.get("role")))
-    roles = _pl._pitcher_roles(conn, season)
+    roles = _pd._pitcher_roles(conn, season)
     for col, role in (("war_batting", "batter"), ("war_pitching", "pitcher")):
         rows = conn.execute(
             f"SELECT player_id FROM player_advanced_stats WHERE season = ? AND {col} IS NOT NULL "
@@ -120,7 +121,7 @@ def _warm_featured_players(conn, season, n_by_war=0, n_performers=1):
             for split in ("ALL", "L", "R"):
                 for _ in _pl._build_player_steps(conn, pid, role, split, season):
                     pass
-            _pl._last_5_games(conn, season, pid, role)
+            _pd._last_5_games(conn, season, pid, role)
             _sp.get_similar_players(pid, role=role, season=season, top_n=3, conn=conn)
             if role == "pitcher":
                 for hand in ("L", "R"):
@@ -148,11 +149,12 @@ def _warm(conn, full):
     refresh paying for splits that may not get viewed at all this session."""
     failed = []
     from api.routers.heatmaps import _league_command_pool
-    from api.routers.players import (
-        _all_players, _all_pitcher_arm_angles, _approach_angle_pool, _offseason_picks, _peer_movement_table, _batter_pool, _league_avg_batter_row,
+    from api.player_data import (
+        _all_pitcher_arm_angles, _approach_angle_pool, _peer_movement_table, _batter_pool, _league_avg_batter_row,
         _pitcher_league_avg_row, _pitcher_pool, _pitcher_pool_unqualified, _pitcher_roles, _stuff_plus_by_stand_table, _stuff_plus_table,
         _tunneling_plus_season,
     )
+    from api.routers.players import _all_players, _offseason_picks
     from api.routers.deception_report import REPORT_SEASON as DECEPTION_REPORT_SEASON, _raw_predictions_table as _deception_raw_predictions_table
     from api.routers.similar_players import (
         _pitcher_arsenal_pool, _pitcher_hands, _similarity_pool_hitters, _similarity_pool_pitchers,
@@ -174,7 +176,7 @@ def _warm(conn, full):
         from api.routers.career import (
             _season_batter_hr_counts, _season_pitcher_k_counts,
         )
-        from api.routers.players import _league_avg_xwoba, _league_swing_profile
+        from api.player_data import _league_avg_xwoba, _league_swing_profile
         from api.routers.prospects import _farm_rankings, _teams_with_prospects, _top100
         from api.routers.roster_board import _boards as _roster_boards
         from api.routers.stuff_model_report import _stuff_leaderboard_overall

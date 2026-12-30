@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from api.routers import players
+from api.routers import outings
 
 PITCHER = 1
 COLUMNS = ("season, game_id, pitcher_id, pitch_type, release_speed, release_spin_rate, pfx_x, pfx_z, release_extension, "
@@ -29,11 +29,11 @@ def _outing(monkeypatch, throws):
     def no_boxscore(game_id):
         raise OSError("offline")
 
-    monkeypatch.setattr(players, "fetch_boxscore", no_boxscore)
-    monkeypatch.setattr(players, "outs_on_field", lambda conn, df: df["outs_when_up"])
-    monkeypatch.setattr(players, "team_in_game", lambda *args: None)
-    monkeypatch.setattr(players, "_stuff_plus_table", lambda conn, season: None)
-    return players.get_pitcher_outing(PITCHER, 10, 2026, conn)["pitch_types"]
+    monkeypatch.setattr(outings, "fetch_boxscore", no_boxscore)
+    monkeypatch.setattr(outings, "outs_on_field", lambda conn, df: df["outs_when_up"])
+    monkeypatch.setattr(outings, "team_in_game", lambda *args: None)
+    monkeypatch.setattr(outings, "_stuff_plus_table", lambda conn, season: None)
+    return outings.get_pitcher_outing(PITCHER, 10, 2026, conn)["pitch_types"]
 
 
 @pytest.mark.parametrize("throws", ["R", "L"])

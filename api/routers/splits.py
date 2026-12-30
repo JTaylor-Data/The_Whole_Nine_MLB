@@ -22,7 +22,7 @@ def _cached_pitcher_archetype(conn, season):
     """classify_pitcher_archetype is a real, uncached league-wide pitch
     scan (see its own module) - was being recomputed from scratch on every
     single 'archetype' split request for any batter. Cached here, at the
-    router layer, same convention as api/routers/players.py's own wrappers
+    router layer, same convention as api/player_data.py's own wrappers
     around analytics functions."""
     return classify_pitcher_archetype(conn, season)
 

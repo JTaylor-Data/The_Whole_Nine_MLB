@@ -10,7 +10,7 @@ from analytics.player_page import (
 from analytics.wpa import find_walkoff_batter
 from api.db import DB_PATH
 from api.routers.location_report import get_pitcher_breakdown
-from api.routers.players import get_pitcher_outing
+from api.routers.outings import get_pitcher_outing
 
 pytestmark = pytest.mark.needs_data
 

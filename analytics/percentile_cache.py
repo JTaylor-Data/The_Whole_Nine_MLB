@@ -170,7 +170,7 @@ def get_or_build_pool(conn: sqlite3.Connection, season: int, player_type: str,
     """Load from disk if available, otherwise build once (single-flight) and persist.
 
     This is the entry point called by the modified _pitcher_pool / _batter_pool wrappers
-    in api/routers/players.py for complete (past) seasons.
+    in api/player_data.py for complete (past) seasons.
 
     min_override: passed through to the percentile_metrics function if set
     (used for the threshold=0 unqualified pools which are NOT persisted).

@@ -229,7 +229,7 @@ def get_player_career(
 @ttl_cache()
 def _pitcher_career(conn, player_id):
     """Career table of a pitcher: one row per season, plus the column list the page draws it from."""
-    from api.routers.players import _tunneling_plus_badge  # players.py imports this module
+    from api.player_data import _tunneling_plus_badge  # player_data.py imports this module
     df = pd.read_sql("""
         SELECT season, game_id, inning_topbot,
                p_throws, pitch_type, pfx_z,

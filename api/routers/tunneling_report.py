@@ -5,7 +5,7 @@ a trained ML model - no SHAP, no lag slots, no per-request scoring of a
 fitted estimator. The exact same module (and, via _cached_season_pairs()
 below, the exact same cached per-season pair table) that already feeds the
 per-pitch-type-pair comparison on each pitcher's Overview page
-(api/routers/players.py's _tunneling_pair_season), so the model page and the
+(api/player_data.py's _tunneling_pair_season), so the model page and the
 player page are guaranteed to agree.
 
 /api/tunneling/pitcher/{id} (no /v3/) is a SEPARATE, older, no-longer-
@@ -58,7 +58,7 @@ def get_pitcher_detail(pitcher_id: int, season: int):
 @ttl_cache()
 def _cached_season_pairs(conn, season):
     """Every pitcher's pitch pairs for a season, with their scores: the same table the player page reads."""
-    from api.routers.players import _tunneling_pair_season
+    from api.player_data import _tunneling_pair_season
     return _tunneling_pair_season(conn, season)
 
 
@@ -71,7 +71,7 @@ def _v3_leaderboard(conn, season):
 
 
 def compute_v3_leaderboard(conn, season):
-    from api.routers.players import _tunneling_totals_season
+    from api.player_data import _tunneling_totals_season
     return composite_leaderboard(conn, season, all_pairs_df=_cached_season_pairs(conn, season),
                                  total_pitches=_tunneling_totals_season(conn, season))
 

@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 os.environ.setdefault("SKIP_WARMUP", "1")
 
-from api.routers.players import _pitcher_pool_unqualified  # noqa: E402
+from api.player_data import _pitcher_pool_unqualified  # noqa: E402
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
 
 

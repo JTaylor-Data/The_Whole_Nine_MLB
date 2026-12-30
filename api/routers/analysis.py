@@ -13,7 +13,7 @@ from config.model_policy import CURRENT_SEASON
 from api.presentation import (
     BATTER_FMT, BATTER_GROUPS, BATTER_LABELS, PITCHER_FMT, PITCHER_GROUPS, PITCHER_LABELS,
 )
-from api.routers.players import _batter_pool, _norm_split, _percentile_groups, _pitcher_pool, _team_for_season
+from api.player_data import _batter_pool, _norm_split, _percentile_groups, _pitcher_pool, _team_for_season
 
 router = APIRouter(prefix="/api")
 

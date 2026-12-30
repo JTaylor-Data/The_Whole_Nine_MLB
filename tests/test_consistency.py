@@ -90,12 +90,13 @@ def test_splits_pitch_types_leave_out_junk_and_rare_ones(base_url):
 @pytest.mark.parametrize("season", [2024, 2026])
 def test_every_page_shows_the_same_stuff_and_location(season):
     """A page left on an older model version, or a stale saved table, would differ by several points."""
-    from api.routers import career, players, probable_pitchers
+    from api import player_data
+    from api.routers import career, probable_pitchers
 
     conn = sqlite3.connect(DB_PATH)
     try:
-        stuff = overall_stuff_plus(players._stuff_plus_table(conn, season), COLE)  # the player page
-        location = players._location_plus_badge(conn, season, COLE)
+        stuff = overall_stuff_plus(player_data._stuff_plus_table(conn, season), COLE)  # the player page
+        location = player_data._location_plus_badge(conn, season, COLE)
         career_row = next(r for r in career._pitcher_career(conn, COLE)["rows"] if r["season"] == season)
         probable = probable_pitchers._pitcher_scores(conn, season, COLE)
     finally:
@@ -162,7 +163,7 @@ def test_db_pitches_are_regular_season_only():
 def test_player_page_deception_uses_its_own_season():
     """Tarik Skubal has a score in 2025 and 2026: each season's page must show that season's number."""
     from api.routers.deception_report import _bracket
-    from api.routers.players import _deception_plus_badge
+    from api.player_data import _deception_plus_badge
 
     scores = {season: _bracket(669373, season)["deception_plus"] for season in ("2025", "2026")}
     assert scores["2025"] != scores["2026"]
