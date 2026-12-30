@@ -106,12 +106,10 @@ def pitcher_scores(df, pred, min_pitches=100):
     """Stuff+ per pitcher and season, through the same shrinkage and scale as the site."""
     out = []
     for season, d in df.assign(pred=pred).groupby("season"):
-        by_type, k, means = sm._shrinkage_params(d)
-        g = sm._shrunk_group_means(d, ["pitcher_id", "pitch_type"], by_type, k, means)
-        g["score"] = sm._to_stuff_plus(g["shrunk_mean"], d["pred"].mean(), d["pred"].std())
-        g = g.assign(w=g["score"] * g["n_pitches"]).groupby("pitcher_id")[["w", "n_pitches"]].sum()
-        out.append(pd.DataFrame({"season": int(season), "score": g["w"] / g["n_pitches"],
-                                 "n": g["n_pitches"]})[g["n_pitches"] >= min_pitches].reset_index())
+        t = sm._score_table(d)
+        t = t[(t["pitch_type"] == "ALL") & (t["n_pitches"] >= min_pitches)]
+        out.append(t[["pitcher_id", "n_pitches", "stuff_plus"]].set_axis(["pitcher_id", "n", "score"], axis=1)
+                   .assign(season=int(season)))
     return pd.concat(out)
 
 

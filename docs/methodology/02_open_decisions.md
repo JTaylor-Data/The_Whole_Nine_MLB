@@ -6,9 +6,10 @@ What still needs the owner's judgment. Settled items, and the full notes behind 
 ## Before the 2027 season
 
 **Stuff+ and Location+ have never seen "2027"** (ND-01). Both use the season as an input and were trained through
-2026. LightGBM treats an unknown season as a missing value, which is not a choice anyone made. Options: retrain both
-with 2026 data each winter, or score a new season as the latest known one (Location+ already does something like this
-for 2020, which it was not trained on). Deception+ and Tunneling+ do not use the season.
+2026, so 2027 is an unknown season to them. Tested for Stuff+ on 2023 to 2025 with models trained only on earlier
+seasons: leaving the season unknown tracked same-season xFIP best (r = -0.25, against -0.19 when the new season was
+passed off as the latest known one and -0.21 with no season input at all). Nothing needs to change on Opening Day;
+train both again after the season. Deception+ and Tunneling+ do not use the season.
 
 **2027's wOBA weights.** `WOBA_WEIGHTS` in `analytics/splits.py` has no 2027 row, so the site uses 2026's until one
 is added. Add it once MLB's numbers settle.
