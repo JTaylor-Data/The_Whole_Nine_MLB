@@ -9,7 +9,7 @@ from analytics.player_page import (
 )
 from analytics.wpa import find_walkoff_batter
 from api.db import DB_PATH
-from api.routers.location_report import _pitcher_breakdown_cached
+from api.routers.location_report import get_pitcher_breakdown
 from api.routers.players import get_pitcher_outing
 
 pytestmark = pytest.mark.needs_data
@@ -54,7 +54,7 @@ def test_usage_shares_leave_out_pitches_without_a_type(conn):
 
 
 def test_location_page_uses_the_short_seasons_minimum(conn):
-    page = _pitcher_breakdown_cached(conn, 2020, 605388)  # 219 pitches; a full season needs 300
+    page = get_pitcher_breakdown(605388, 2020, conn)  # 219 pitches; a full season needs 300
     assert page["score"] == pytest.approx(pitcher_score(conn, 2020, 605388), abs=0.1)
 
 

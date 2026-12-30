@@ -23,7 +23,6 @@ one SD better than average. Same plus-scale convention as Stuff+ v4,
 Tunneling+ v2, Deception+ v1.
 """
 import json
-import time
 from pathlib import Path
 
 import numpy as np
@@ -31,8 +30,9 @@ import pandas as pd
 
 from analytics.location_features import to_plus_scale
 from analytics.player_page import add_season_teams
+from analytics.score_parquet_cache import pitcher_batches, season_table
 from analytics.stuff_features import merge_pitch_type, exclude_junk_pitch_types
-from config.qualifiers import MODEL_EXCLUDED
+from config.qualifiers import MODEL_EXCLUDED, regular_season_filter
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 DIAG_DIR = Path(__file__).resolve().parent.parent / "diagnostics" / "location_v3"
@@ -41,7 +41,6 @@ RV_PATH = DIAG_DIR / "count_rv_table.json"
 
 MIN_PITCHES = 300
 MIN_PITCHES_2020 = 111
-_TTL = 7 * 24 * 3600  # cleared explicitly by the weekly rescore; was 600
 _cache = {}
 
 _QUERY_COLS = ["pitcher_id", "plate_x", "plate_z", "balls", "strikes",
@@ -192,23 +191,9 @@ def _combine_xrv(df, models, rv_count, rv_arrays, rv_hb, bip_classes, bip_rv_mat
     return p_sw * xrv_swing + (1.0 - p_sw) * xrv_no_swing
 
 
-def _raw_predictions(conn, season):
+def _score_season(conn, season):
     """Expected run value of every pitch in a season: columns pitcher_id and xrv (lower is better for the
-    pitcher). Read from the saved file when there is one; otherwise the model scores the season, pitchers in
-    batches so memory stays low."""
-    key = f"raw_v3_{season}"
-    entry = _cache.get(key)
-    if entry is not None and (time.monotonic() - entry[1]) < _TTL:
-        return entry[0]
-
-    # Try the pre-scored parquet before falling back to live scoring below
-    # - see analytics/score_parquet_cache.py's docstring.
-    from analytics.score_parquet_cache import pitcher_batches, try_load_parquet
-    parquet_df = try_load_parquet(f"location_plus_v3_{season}.parquet")
-    if parquet_df is not None:
-        _cache[key] = (parquet_df, time.monotonic())
-        return parquet_df
-
+    pitcher). Pitchers are scored in batches so memory stays low."""
     meta = _meta()
     feat_cols = meta["feat_cols"] if meta else [
         "plate_x", "plate_z", "balls", "strikes", "pitch_type", "stand", "season"]
@@ -240,52 +225,41 @@ def _raw_predictions(conn, season):
         xrv = sum(_combine_xrv(p, _models(), rv_count, rv_arrays, rv_hb,
                                bip_classes, bip_rv_matrix, hbp_rate, feat_cols) for p in preps) / len(preps)
         parts.append(preps[0][["pitcher_id"]].assign(xrv=xrv))
-    out = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["pitcher_id", "xrv"])
-
-    _cache[key] = (out, time.monotonic())
-    return out
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["pitcher_id", "xrv"])
 
 
-def raw_predictions_if_cached(season):
-    """Return cached raw predictions if available and fresh, else None. Non-blocking.
-    Used by the Career page, which must not start a season's scoring."""
-    key = f"raw_v3_{season}"
-    entry = _cache.get(key)
-    if entry is not None and (time.monotonic() - entry[1]) < _TTL:
-        return entry[0]
-    return None
-
-
-def clear_cache():
-    _cache.clear()
+def _score_table(raw):
+    """A season's small table from its per-pitch predictions: pitcher_id, mean_xrv, n_pitches."""
+    return raw.astype({"xrv": "float64"}).groupby("pitcher_id").agg(
+        mean_xrv=("xrv", "mean"), n_pitches=("xrv", "size")
+    ).reset_index()
 
 
 def _min_pitches(season):
     return MIN_PITCHES_2020 if season == 2020 else MIN_PITCHES
 
 
-def leaderboard(conn, season, min_pitches=None, top_n=15):
-    """Best and worst pitchers of a season. The scale is set by qualified pitchers: average 100, 10 points per SD."""
-    if min_pitches is None:
-        min_pitches = _min_pitches(season)
-    league = _raw_predictions(conn, season)
-    if league.empty:
-        return {"n_qualified": 0, "top": [], "bottom": [],
-                "model_version": LOCATION_ACTIVE_VERSION, "season": season,
-                "min_pitches": int(min_pitches or _min_pitches(season))}
-
-    g = league.groupby("pitcher_id").agg(
-        mean_xrv=("xrv", "mean"), n_pitches=("xrv", "size")
-    ).reset_index()
-    q = g[g["n_pitches"] >= min_pitches].copy()
+def qualified_scores(conn, season):
+    """The season's qualified pitchers: pitcher_id, mean_xrv, n_pitches and score. The scale is set by them:
+    average 100, 10 points per SD. Empty when nobody qualifies. With conn=None it never scores a season: the
+    result is then None when there is no saved file."""
+    g = season_table(f"location_plus_{LOCATION_ACTIVE_VERSION}", season, _score_table,
+                     None if conn is None else lambda: _score_season(conn, season))
+    if g is None:
+        return None
+    q = g[g["n_pitches"] >= _min_pitches(season)]
     if q.empty or q["mean_xrv"].std() == 0:
-        return {"n_qualified": 0, "top": [], "bottom": [],
-                "model_version": LOCATION_ACTIVE_VERSION, "season": season,
-                "min_pitches": int(min_pitches)}
+        q = q.iloc[:0]
+    return q.assign(score=to_plus_scale(q["mean_xrv"], q["mean_xrv"].mean(), q["mean_xrv"].std()))
 
-    lm = q["mean_xrv"].mean()
-    ls = q["mean_xrv"].std()
-    q["score"] = to_plus_scale(q["mean_xrv"], lm, ls)
+
+def leaderboard(conn, season, top_n=15):
+    """Best and worst pitchers of a season."""
+    q = qualified_scores(conn, season)
+    out = {"n_qualified": int(len(q)), "top": [], "bottom": [],
+           "model_version": LOCATION_ACTIVE_VERSION, "season": season, "min_pitches": _min_pitches(season)}
+    if q.empty:
+        return out
 
     ids = q["pitcher_id"].astype(int).tolist()
     names = pd.read_sql(
@@ -303,63 +277,31 @@ def leaderboard(conn, season, min_pitches=None, top_n=15):
                  season_flag=season_flag)
             for r in d.itertuples()
         ]
-    top = merged.sort_values("score", ascending=False).head(top_n)
-    bottom = merged.sort_values("score", ascending=True).head(top_n)
-    top, bottom = _rows(top), _rows(bottom)
-    add_season_teams(conn, season, top + bottom)
-    return {"n_qualified": int(len(q)), "top": top, "bottom": bottom,
-            "model_version": LOCATION_ACTIVE_VERSION,
-            "season": season, "min_pitches": int(min_pitches)}
+    out["top"] = _rows(merged.sort_values("score", ascending=False).head(top_n))
+    out["bottom"] = _rows(merged.sort_values("score", ascending=True).head(top_n))
+    add_season_teams(conn, season, out["top"] + out["bottom"])
+    return out
 
 
-def pitcher_score(conn, season, pitcher_id, league_raw=None, min_pitches=None):
+def pitcher_score(conn, season, pitcher_id):
     """One pitcher's Location+, on the same scale as leaderboard(). None below the pitch minimum."""
-    if min_pitches is None:
-        min_pitches = _min_pitches(season)
-    if league_raw is None:
-        league_raw = _raw_predictions(conn, season)
-    if league_raw.empty:
-        return None
-    g = league_raw.groupby("pitcher_id").agg(
-        mean_xrv=("xrv", "mean"), n=("xrv", "size")
-    ).reset_index()
-    qualified = g[g["n"] >= min_pitches]
-    row = qualified[qualified["pitcher_id"] == pitcher_id]
-    if row.empty or qualified["mean_xrv"].std() == 0:
-        return None
-    return float(to_plus_scale(
-        row["mean_xrv"].iloc[0],
-        qualified["mean_xrv"].mean(),
-        qualified["mean_xrv"].std(),
-    ))
+    q = qualified_scores(conn, season)
+    row = q[q["pitcher_id"] == pitcher_id]
+    return None if row.empty else float(row["score"].iloc[0])
 
 
-def pitcher_breakdown(conn, season, pitcher_id, league_raw=None, min_pitches=None):
+def pitcher_breakdown(conn, season, pitcher_id):
     """Per-pitcher Location+ v3 score with event component breakdown."""
-    if min_pitches is None:
-        min_pitches = _min_pitches(season)
-    if league_raw is None:
-        league_raw = _raw_predictions(conn, season)
-    if league_raw.empty:
+    q = qualified_scores(conn, season)
+    row = q[q["pitcher_id"] == pitcher_id]
+    if row.empty:
         return None
-
-    g = league_raw.groupby("pitcher_id").agg(
-        mean_xrv=("xrv", "mean"), n_pitches=("xrv", "size")
-    ).reset_index()
-    qualified = g[g["n_pitches"] >= min_pitches]
-    row = qualified[qualified["pitcher_id"] == pitcher_id]
-    if row.empty or qualified["mean_xrv"].std() == 0:
-        return None
-
-    lm = qualified["mean_xrv"].mean()
-    ls = qualified["mean_xrv"].std()
-    score = float(to_plus_scale(row["mean_xrv"].iloc[0], lm, ls))
-    percentile = float((qualified["mean_xrv"] > row["mean_xrv"].iloc[0]).mean() * 100)
+    percentile = float((q["mean_xrv"] > row["mean_xrv"].iloc[0]).mean() * 100)
 
     meta = _meta()
     return dict(
         n_pitches=int(row["n_pitches"].iloc[0]),
-        score=round(score, 1),
+        score=round(float(row["score"].iloc[0]), 1),
         percentile=round(percentile, 1),
         season_flag="60-game season" if season == 2020 else "",
         model_version=LOCATION_ACTIVE_VERSION,

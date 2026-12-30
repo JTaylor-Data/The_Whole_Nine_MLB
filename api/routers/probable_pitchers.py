@@ -12,14 +12,12 @@ frontend can display it visibly.
 import logging
 from datetime import date as calendar_date
 
-import numpy as np
 import requests
 from fastapi import APIRouter, Depends, Query
 
 from analytics.player_page import format_innings
-from analytics.stuff_model import compute_stuff_plus, overall_stuff_plus
-from analytics.location_v3_model import _raw_predictions as _loc_raw
-from analytics.location_features import to_plus_scale
+from analytics.stuff_model import pitcher_overall
+from analytics.location_v3_model import qualified_scores
 from api.routers.deception_report import _raw_predictions_table as _dec_scores_table
 from api.routers.players import _tunneling_plus_badge
 
@@ -27,7 +25,6 @@ from api.cache import ttl_cache, ttl_cache_all_args
 from api.dates import SiteDate
 from api.db import DB_PATH, get_conn
 from config.model_policy import CURRENT_SEASON
-from config.qualifiers import LOCATION_MIN_PITCHES_2020, LOCATION_MIN_PITCHES_LEADERBOARD
 from api.routers.deception_report import REPORT_SEASON as DECEPTION_REPORT_SEASON
 
 log = logging.getLogger(__name__)
@@ -41,30 +38,14 @@ router = APIRouter(prefix="/api")
 
 @ttl_cache()
 def _stuff_dict(conn, season):
-    tbl = compute_stuff_plus(conn, season)
-    out = {}
-    for pid in tbl.index.get_level_values("pitcher_id").unique():
-        v = overall_stuff_plus(tbl, pid)
-        if v is not None and not (isinstance(v, float) and np.isnan(v)):
-            out[int(pid)] = round(float(v), 0)
-    return out
+    overall = pitcher_overall(conn, season)["stuff_plus"].dropna()
+    return {int(pid): round(float(v), 0) for pid, v in overall.items()}
 
 
 @ttl_cache()
 def _location_dict(conn, season):
-    # location_v3_model uses "xrv" column; plus-scale: 100 - 10*(v-mu)/sigma
-    min_pitches = LOCATION_MIN_PITCHES_2020 if season == 2020 else LOCATION_MIN_PITCHES_LEADERBOARD
-    raw = _loc_raw(conn, season)
-    if raw.empty:
-        return {}
-    g = raw.groupby("pitcher_id").agg(mean_xrv=("xrv", "mean"), n=("xrv", "size")).reset_index()
-    q = g[g["n"] >= min_pitches]
-    if q.empty or q["mean_xrv"].std() == 0:
-        return {}
-    mean, std = q["mean_xrv"].mean(), q["mean_xrv"].std()
-    q = q.copy()
-    q["score"] = to_plus_scale(q["mean_xrv"], mean, std)
-    return {int(r.pitcher_id): round(float(r.score), 1) for r in q.itertuples()}
+    q = qualified_scores(conn, season)
+    return {int(pid): round(float(v), 1) for pid, v in zip(q["pitcher_id"], q["score"])}
 
 
 @ttl_cache()

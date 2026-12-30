@@ -69,17 +69,17 @@ def test_hit_zone_cells_count_plate_appearances_and_name_the_side_batted_from():
 
 
 def test_career_location_plus_is_the_player_page_score(monkeypatch):
-    from analytics.location_v3_model import pitcher_score
+    from analytics import location_v3_model
     from api.routers import career
     # two qualified pitchers and one far below the pitch minimum
     raw = pd.DataFrame({"pitcher_id": [1] * 300 + [2] * 300 + [3] * 10,
                         "xrv": [-0.01, 0.05] * 150 + [0.01, 0.07] * 150 + [0.0] * 10})
-    monkeypatch.setattr(career, "_loc_raw_if_cached", lambda season: raw)
-    monkeypatch.setattr(career, "compute_stuff_plus_if_cached", lambda season: None)
-    shown = career._pitcher_scores_live(1, 2026)["location_plus"]
-    assert shown == round(pitcher_score(None, 2026, 1, league_raw=raw), 1)
+    monkeypatch.setattr(location_v3_model, "season_table", lambda model, season, summarise, score=None: summarise(raw))
+    monkeypatch.setattr(career, "pitcher_overall", lambda conn, season: None)
+    shown = career._pitcher_scores(1, 2026)["location_plus"]
+    assert shown == round(location_v3_model.pitcher_score(None, 2026, 1), 1)
     assert shown > 105
-    assert career._pitcher_scores_live(3, 2026)["location_plus"] is None
+    assert career._pitcher_scores(3, 2026)["location_plus"] is None
 
 
 def test_xba_and_xslg_are_per_at_bat():

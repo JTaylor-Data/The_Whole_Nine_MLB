@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from analytics.stuff_model import (
     STUFF_ACTIVE_VERSION, _MODEL_FILES,
-    _raw_predictions, compute_stuff_plus, compute_stuff_plus_if_cached,
+    compute_stuff_plus, pitcher_overall,
 )
 from analytics.player_page import add_season_teams, pitcher_pitch_table
 
@@ -86,18 +86,7 @@ def _pitcher_breakdown_cached(conn, season, pitcher_id):
 @ttl_cache()
 def _stuff_leaderboard_overall(conn, season, n=15):
     """Top/bottom N pitchers by usage-weighted overall Stuff+ for a season."""
-    table = compute_stuff_plus(conn, season)
-    if table.empty:
-        return {"top": [], "bottom": [], "season": season, "pitch_type": None}
-
-    g = table.reset_index()
-    overall = g.groupby("pitcher_id").apply(
-        lambda d: pd.Series({
-            "stuff_plus": float(np.average(d["stuff_plus"], weights=d["n_pitches"])),
-            "n_pitches": int(d["n_pitches"].sum()),
-        }),
-        include_groups=False,
-    ).reset_index()
+    overall = pitcher_overall(conn, season).reset_index()
     overall = overall[overall["n_pitches"] >= LEADERBOARD_MIN_PITCHES]
     if overall.empty:
         return {"top": [], "bottom": [], "season": season, "pitch_type": None}
@@ -245,26 +234,15 @@ def _stuff_pitcher_career_cached(conn, pitcher_id):
     rows = []
     for season in range(2016, CURRENT_SEASON + 1):
         try:
-            # Use cached-only path first; fall back to full compute only for
-            # seasons already cached from leaderboard/other calls. Computing
-            # every season cold is expensive; new seasons load on demand.
-            table = compute_stuff_plus_if_cached(season)
-            if table is None:
-                table = compute_stuff_plus(conn, season)
-            if table.empty:
+            overall = pitcher_overall(conn, season)
+            if pitcher_id not in overall.index:
                 continue
-            g = table.reset_index()
-            sub = g[g["pitcher_id"] == pitcher_id]
-            if sub.empty:
-                continue
-            n_total = int(sub["n_pitches"].sum())
-            stuff_overall = float(np.average(sub["stuff_plus"], weights=sub["n_pitches"]))
-            qualified = n_total >= LEADERBOARD_MIN_PITCHES
+            n_total = int(overall.at[pitcher_id, "n_pitches"])
             row = {
                 "season": season,
-                "stuff_plus": round(stuff_overall, 1),
+                "stuff_plus": round(float(overall.at[pitcher_id, "stuff_plus"]), 1),
                 "n_pitches": n_total,
-                "qualified": qualified,
+                "qualified": n_total >= LEADERBOARD_MIN_PITCHES,
             }
             if season == 2020:
                 row["season_asterisk"] = True
@@ -288,27 +266,17 @@ def get_pitcher_career(pitcher_id: int, conn=Depends(get_conn)):
 @router.get("/pitcher/{pitcher_id}/summary")
 def get_pitcher_summary(pitcher_id: int, season: int, conn=Depends(get_conn)):
     """Overall Stuff+ summary for one pitcher/season: score, percentile, qualified status."""
-    table = compute_stuff_plus(conn, season)
-    if table.empty:
+    overall = pitcher_overall(conn, season)
+    if overall.empty:
         raise HTTPException(404, f"No data for season {season}")
-    g = table.reset_index()
-    sub = g[g["pitcher_id"] == pitcher_id]
-    if sub.empty:
+    if pitcher_id not in overall.index:
         raise HTTPException(404, f"No pitches for pitcher {pitcher_id} in {season}")
-    n_total = int(sub["n_pitches"].sum())
-    stuff_overall = float(np.average(sub["stuff_plus"], weights=sub["n_pitches"]))
+    n_total = int(overall.at[pitcher_id, "n_pitches"])
+    stuff_overall = float(overall.at[pitcher_id, "stuff_plus"])
     qualified = n_total >= LEADERBOARD_MIN_PITCHES
 
     # Percentile among qualified pitchers that season
-    all_pitchers = (
-        g.groupby("pitcher_id")
-         .apply(lambda d: pd.Series({
-             "stuff_plus": float(np.average(d["stuff_plus"], weights=d["n_pitches"])),
-             "n_pitches": int(d["n_pitches"].sum()),
-         }), include_groups=False)
-         .reset_index()
-    )
-    qualified_pool = all_pitchers[all_pitchers["n_pitches"] >= LEADERBOARD_MIN_PITCHES]
+    qualified_pool = overall[overall["n_pitches"] >= LEADERBOARD_MIN_PITCHES]
     if len(qualified_pool) > 0 and qualified:
         pct_rank = float((qualified_pool["stuff_plus"] < stuff_overall).sum()) / len(qualified_pool) * 100
     else:

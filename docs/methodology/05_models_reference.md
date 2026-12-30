@@ -63,7 +63,7 @@ built test (the pairs were not consecutive seasons); see `archive/33_of_42_close
 **Features:** plate_x, plate_z, balls, strikes, pitch_type, stand, season  
 **Unit:** pitcher-season (mean=100, sd=10 across the season's qualified pitchers)  
 **Min pitches:** 300 (hard cutoff for qualification)  
-**Inference:** `analytics/location_v3_model.py` → `_raw_predictions()`
+**Inference:** `analytics/location_v3_model.py` → `_score_season()`
 
 ### Validation
 
@@ -125,17 +125,18 @@ Scores are saved as files, not in the database:
 
 | Model | Saved as |
 |---|---|
-| Stuff+, Location+ | per-pitch predictions, `parquets/<model>_<season>.parquet` |
+| Stuff+, Location+ | per-pitch predictions, `parquets/<model>_<season>.parquet`, and the pitcher scores made from them, `<model>_scores_<season>.parquet` |
 | Deception+ | `diagnostics/deception_v2/deception_v2b_scores.parquet`, plus one file per rescored season in `parquets/` |
 | Tunneling+ | `parquets/tunneling_pairs_<season>.parquet` and `tunneling_totals_<season>.parquet` |
 
 `tools/maintenance/rescore_models.py` writes the first three: in the Sunday 4 AM refresh and once when the regular season ends
 (`api/pull.py`), or by hand after a retrain (`--force` for finished seasons). `tools/precompute_tunneling_pairs.py`
 writes Tunneling+ when new pitches arrive. On the server new files go next to the database and win over the deployed
-ones. Pages turn the saved predictions into scores.
+ones. Pages read only the small `_scores_` tables. A table that is missing, or was made from another per-pitch file, is
+made again on first use; after changing how scores are computed from predictions, delete the tables and run the
+rescore to make them again.
 
-Nothing writes the `pitcher_model_scores` table any more. The career page still reads it, only for a season that has
-no score file.
+Nothing writes or reads the `pitcher_model_scores` table any more.
 
 ---
 

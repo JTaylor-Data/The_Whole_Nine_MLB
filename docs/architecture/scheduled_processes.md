@@ -76,7 +76,7 @@ so the season opens with its team stats, season stats and prospects already ther
 
 Builds, for `CURRENT_SEASON`, the things the first visitor would otherwise wait
 for: Stuff+ tables (overall and by batter stand), pitcher roles, league HR/FB, Deception+,
-Location+ raw predictions (injected from score parquets), Tunneling+ per pitcher, qualified
+Location+, Tunneling+ per pitcher, qualified
 percentile pools (plus the unqualified pitcher pools) for ALL/L/R, league-average rows, the similar-players
 pools (which span all seasons but read each past season's pool from disk), the
 pitcher arsenal pool, season-wide pitcher-page tables (arm angles, peer movement,
@@ -95,7 +95,7 @@ and cached.
 | `parquets/past_season_pitcher_page.json` | `tools/precompute_past_season_pitcher_page.py` | arm angles, peer movement, approach-angle pools, league batter/pitcher rows, swing profile, wOBA/xwOBA, Trends league averages, per past season | pitcher page, player page, Trends |
 | `parquets/percentile_pools/<season>/*.parquet` | built lazily on first request, or `tools/build_percentile_pools.py` / `tools/build_unqualified_pools.py` | qualified percentile pools and unqualified pitcher pools (version hash includes the season's row count, so a changed season rebuilds itself) | every percentile on the player page |
 | `parquets/tunneling_pairs_*.parquet`, `tunneling_totals_*.parquet` | `tools/precompute_tunneling_pairs.py` (also run by the daily pull when new pitches arrive) | per-pitcher tunneling pair tables | Tunneling+ on every page |
-| `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions + normalization params | skips live LightGBM scoring at boot |
+| `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, their `_scores_<season>.parquet` tables, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions, one small table per model and season made from them, normalization params | the pages read the small tables; no live LightGBM scoring |
 | `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | Deception+: `rescore_models.py --model deception`; its weekly rescore writes `deception_plus_v2b_<season>.parquet`, which replaces that season. Location+: model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
 
 Every current-season number in the database is refreshed by the daily pull (4 AM).

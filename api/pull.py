@@ -62,6 +62,7 @@ from api.db import DB_PATH
 from api.warmup import warm_cache_sync
 from config.model_policy import CURRENT_SEASON
 from api import transitions, visits
+from analytics import score_parquet_cache
 from analytics.score_parquet_cache import LIVE_DIR
 from tools import audit_known
 from config import pull_schedule, season_calendar
@@ -557,10 +558,8 @@ def _run(full_warmup, restart_after=False):
         # Finished seasons are untouched (unchanged, and slow to rebuild on the small machine), as are
         # the percentile pools persisted on disk.
         if full_warmup:
-            from analytics import stuff_model
-
             cache.clear_current_season(CURRENT_SEASON)
-            stuff_model.clear_cache(CURRENT_SEASON)
+            score_parquet_cache.clear(CURRENT_SEASON)
             boxscore.clear_cache()
         elif not full_warmup and new_pitches > 0:
             # Manual refresh button, and something actually changed: only

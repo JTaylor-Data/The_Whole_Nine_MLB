@@ -61,8 +61,8 @@ At the project root: `Dockerfile`, `fly.toml` and `start.sh` build and run the s
 
 | Model | Version | Code | Saved scores | Minimum |
 |---|---|---|---|---|
-| Stuff+ | v4 | `analytics/stuff_model.py` | `parquets/stuff_plus_v4_<season>.parquet` | 200 pitches for the leaderboards |
-| Location+ | v3 | `analytics/location_v3_model.py` | `parquets/location_plus_v3_<season>.parquet` | 300 pitches (111 in 2020) |
+| Stuff+ | v4 | `analytics/stuff_model.py` | `parquets/stuff_plus_v4_<season>.parquet` (per pitch) and `stuff_plus_v4_scores_<season>.parquet` (what pages read) | 200 pitches for the leaderboards |
+| Location+ | v3 | `analytics/location_v3_model.py` | `parquets/location_plus_v3_<season>.parquet` and `location_plus_v3_scores_<season>.parquet` | 300 pitches (111 in 2020) |
 | Tunneling+ | pair composite | `analytics/tunneling_pair_composite.py` | `parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | two pitch types, 100 each |
 | Deception+ | v2b | `api/routers/deception_report.py` (scored by `tools/maintenance/rescore_models.py`) | `diagnostics/deception_v2/deception_v2b_scores.parquet` | 300 pitches |
 

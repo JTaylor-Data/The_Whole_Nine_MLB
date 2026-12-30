@@ -13,7 +13,7 @@ def conn(monkeypatch):
     c.execute("CREATE TABLE pitches (season, pitcher_id, batter_id)")
     c.execute("INSERT INTO pitches VALUES (2026, 1, 2)")
     monkeypatch.setattr(players, "_pitcher_roles", lambda conn, season: None)
-    for cached in (players._last_5_basic, players._last_5_highlighted, players._location_plus_score):
+    for cached in (players._last_5_basic, players._last_5_highlighted):
         cached.clear()
     yield c
     c.close()
@@ -57,11 +57,10 @@ def test_a_failed_leaderboard_keeps_the_games_and_is_retried(conn, monkeypatch):
 
 
 def test_location_plus_is_retried_after_a_failed_read(conn, monkeypatch):
-    def fail(conn, season):
+    def fail(conn, season, player_id):
         raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr(players, "_location_raw_predictions_table", fail)
+    monkeypatch.setattr(players, "location_v3_pitcher_score", fail)
     assert players._location_plus_badge(conn, 2026, 1) is None
-    monkeypatch.setattr(players, "_location_raw_predictions_table", lambda conn, season: type("T", (), {"empty": False}))
     monkeypatch.setattr(players, "location_v3_pitcher_score", lambda *args: 104.0)
     assert players._location_plus_badge(conn, 2026, 1) == 104.0

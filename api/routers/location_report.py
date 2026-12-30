@@ -14,8 +14,8 @@ back to v2 automatically — LOCATION_ACTIVE_VERSION in location_v3_model.py
 reflects the live version. Rollback: delete or rename location_plus_v3_*.txt
 and the module falls back to v2.
 
-Leaderboard / pitcher endpoints scored live per season via
-analytics/location_v3_model.py so future seasons work without retraining.
+Leaderboard / pitcher endpoints read each season's saved scores through
+analytics/location_v3_model.py, which scores a season that has none.
 Static validation artefacts served from diagnostics/location_v3/
 (gate_results.json, validation_results.json, scoring_config.json).
 """
@@ -24,11 +24,9 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from api.cache import ttl_cache
 from api.db import get_conn
 from analytics.location_v3_model import (
     LOCATION_ACTIVE_VERSION,
-    _raw_predictions,
     leaderboard as location_leaderboard,
     pitcher_breakdown,
     model_meta,
@@ -38,23 +36,6 @@ router = APIRouter(prefix="/api/location")
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 DIAG_V3 = ROOT / "diagnostics" / "location_v3"
-
-
-@ttl_cache()
-def _raw_predictions_table(conn, season):
-    """League-wide raw predictions for one season — cached because scoring
-    a full season is the expensive part; leaderboard and per-pitcher
-    endpoints reuse this result."""
-    return _raw_predictions(conn, season)
-
-
-@ttl_cache()
-def _pitcher_breakdown_cached(conn, season, pitcher_id):
-    """Per-pitcher Location+ breakdown — cached."""
-    league = _raw_predictions_table(conn, season)
-    if league.empty:
-        return None
-    return pitcher_breakdown(conn, season, pitcher_id, league)
 
 
 @router.get("/meta")
@@ -111,7 +92,7 @@ def get_leaderboard(season: int, n: int = 10, conn=Depends(get_conn)):
 @router.get("/pitcher/{pitcher_id}")
 def get_pitcher_breakdown(pitcher_id: int, season: int, conn=Depends(get_conn)):
     """One pitcher's Location+ v3 score and event-component breakdown."""
-    breakdown = _pitcher_breakdown_cached(conn, season, pitcher_id)
+    breakdown = pitcher_breakdown(conn, season, pitcher_id)
     if not breakdown:
         raise HTTPException(
             404,

@@ -1,23 +1,21 @@
 """
-Shared helper for reading a model's pre-scored parquet file directly,
-on demand, instead of requiring api/warmup.py to have eagerly injected it
-into the model's in-process cache first.
+The score files of Stuff+ and Location+, and the small tables the site reads.
 
-Why this exists: warmup.py used to eagerly load Stuff+/
-Location+ raw predictions for the current season AND every prior season
-(2021-current) into memory at boot - about 230MB retained for the rest of
-the process's life, every single boot, even for seasons nobody looks at
-that session. Each model's own _raw_predictions() only ever checked its
-in-process cache and fell back to live LightGBM scoring on a miss - it had
-no way to read the parquet itself. This function gives it that fallback,
-so a cold cache for ANY season (not just ones warmup pre-injected) is
-still fast - read a file, not re-run the model - and past seasons can be
-loaded lazily, on whichever request actually needs them, instead of all
-at once at boot.
+`<model>_<season>.parquet` holds one prediction per pitch (written by tools/maintenance/rescore_models.py).
+Beside it, `<model>_scores_<season>.parquet` holds what the site shows of it: one row per pitcher (and pitch type
+and batter side for Stuff+). A season of per-pitch rows takes tens of MB in memory, too much for the 1 GB server
+to keep for every season; a small table takes well under 1 MB.
+
+A small table records which per-pitch file it was made from. When it is missing or was made from another file
+(the server's own weekly scores can be newer than the deployed tables), it is made again from the per-pitch file.
 """
+import hashlib
 import logging
 import os
+import tempfile
 from pathlib import Path
+
+import pandas as pd
 
 log = logging.getLogger("score_parquet_cache")
 
@@ -43,15 +41,60 @@ def pitcher_batches(conn, season, size=100):
     return [ids[i:i + size] for i in range(0, len(ids), size)]
 
 
-def try_load_parquet(filename: str):
-    """Returns a DataFrame if the score file exists and loads cleanly, else None (missing file, or any
-    read error - never raises, callers should treat None exactly like a cache miss)."""
-    path = score_path(filename)
-    if not path.exists():
-        return None
+def write_parquet(df, dest: Path, **options):
+    """Writes to a temp file first, then renames, so a reader never sees a half-written file."""
+    dest.parent.mkdir(exist_ok=True)
+    handle, tmp = tempfile.mkstemp(dir=dest.parent, suffix=".tmp.parquet")
+    os.close(handle)
     try:
-        import pandas as pd
-        return pd.read_parquet(path)
-    except Exception as e:
-        log.warning("parquet load failed for %s: %s", filename, e)
+        df.to_parquet(tmp, index=False, **options)
+        os.replace(tmp, dest)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+_tables = {}  # (model, season) -> small table, kept: all seasons of a model are a few MB
+
+
+def season_table(model, season, summarise, score=None):
+    """The small table of one model and season, where `model` is the file stem with its version ("stuff_plus_v4")
+    and `summarise` makes the table from per-pitch predictions. With no per-pitch file, `score()` makes the
+    predictions (the next rescore saves them); without `score`, the answer is None."""
+    table = _tables.get((model, season))
+    if table is not None:
+        return table
+    pitches = score_path(f"{model}_{season}.parquet")
+    if pitches.exists():
+        table = _saved_table(model, season, pitches, summarise)
+    elif score is not None:
+        table = summarise(score())
+    else:
         return None
+    _tables[(model, season)] = table
+    return table
+
+
+def _saved_table(model, season, pitches, summarise):
+    name = f"{model}_scores_{season}.parquet"
+    with open(pitches, "rb") as f:
+        source = hashlib.file_digest(f, "md5").hexdigest()
+    try:
+        table = pd.read_parquet(score_path(name))
+        if (table.pop("source") == source).all():
+            return table
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        log.warning("score table %s unreadable, making it again: %s", name, e)
+    table = summarise(pd.read_parquet(pitches))
+    try:
+        write_parquet(table.assign(source=source), LIVE_DIR / name, compression="zstd")
+    except OSError as e:
+        log.warning("score table %s not saved: %s", name, e)
+    return table
+
+
+def clear(season):
+    """Forgets a season's tables, after a pull lands new pitches. Finished seasons never change."""
+    for key in [k for k in _tables if k[1] == season]:
+        _tables.pop(key, None)

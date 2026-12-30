@@ -21,7 +21,7 @@ def _pitches(pitcher_id, pitch_type, preds):
 
 def _stuff(monkeypatch, *groups):
     raw = pd.concat(groups, ignore_index=True)
-    monkeypatch.setattr(stuff_model, "_raw_predictions", lambda conn, season: raw)
+    monkeypatch.setattr(stuff_model, "season_table", lambda model, season, summarise, score=None: summarise(raw))
     return raw, stuff_model.compute_stuff_plus(None, 2026)
 
 
@@ -64,14 +64,15 @@ def _location_league():
                          "xrv": [-0.01] * 300 + [0.01] * 300 + [-0.5] * 299})
 
 
-def test_location_plus_pitcher_score():
+def test_location_plus_pitcher_score(monkeypatch):
     """Scaled by qualified pitchers only (average 100, 10 per SD); allowing fewer runs scores higher."""
     league = _location_league()
+    monkeypatch.setattr(location_v3_model, "season_table", lambda model, season, summarise, score=None: summarise(league))
     one_sd = pd.Series([-0.01, 0.01]).std()
-    assert location_v3_model.pitcher_score(None, 2026, 1, league) == pytest.approx(100 + 10 * 0.01 / one_sd)
-    assert location_v3_model.pitcher_score(None, 2026, 2, league) == pytest.approx(100 - 10 * 0.01 / one_sd)
-    assert location_v3_model.pitcher_score(None, 2026, 3, league) is None
-    assert location_v3_model.pitcher_score(None, 2020, 3, league) > 100  # 2020's minimum is 111
+    assert location_v3_model.pitcher_score(None, 2026, 1) == pytest.approx(100 + 10 * 0.01 / one_sd)
+    assert location_v3_model.pitcher_score(None, 2026, 2) == pytest.approx(100 - 10 * 0.01 / one_sd)
+    assert location_v3_model.pitcher_score(None, 2026, 3) is None
+    assert location_v3_model.pitcher_score(None, 2020, 3) > 100  # 2020's minimum is 111
 
 
 # ---------------------------------------------------------------------------

@@ -26,11 +26,8 @@ from analytics.splits import STRIKEOUT_EVENTS, WALK_EVENTS, IN_ZONE_CODES, OUT_Z
 from api.cache import ttl_cache
 from api.db import get_conn
 from config.model_policy import CURRENT_SEASON
-from analytics.stuff_model import compute_stuff_plus_if_cached, overall_stuff_plus
-from analytics.location_v3_model import pitcher_score as _loc_pitcher_score
-from analytics.location_v3_model import raw_predictions_if_cached as _loc_raw_if_cached
-from analytics.location_features import to_plus_scale
-from analytics.score_parquet_cache import score_path
+from analytics.stuff_model import pitcher_overall
+from analytics.location_v3_model import qualified_scores
 from api.routers.deception_report import _bracket as _deception_bracket
 
 router = APIRouter(prefix="/api")
@@ -124,172 +121,29 @@ def _player_awards(conn, player_id):
     return {s: ", ".join(sorted(set(awds), key=_sort_key)) for s, awds in by_season.items()}
 
 
-def _pitcher_scores_from_db(conn, pitcher_id):
-    """Read all pre-computed model scores for a pitcher from pitcher_model_scores.
-    Returns {season: {stuff_plus, location_plus}} — instant, no LightGBM.
-
-    NOTE: This table may be populated from an older model version. Prefer
-    _pitcher_scores_from_parquets() which reads from the active score parquets."""
-    try:
-        rows = conn.execute("""
-            SELECT season, stuff_plus, location_plus
-            FROM pitcher_model_scores WHERE pitcher_id = ?
-        """, (pitcher_id,)).fetchall()
-        return {int(r[0]): {"stuff_plus": r[1], "location_plus": r[2]}
-                for r in rows}
-    except Exception:
-        return {}
-
-
-def _pitcher_scores_from_parquets(pitcher_id, season):
-    """Complete seasons read the precomputed snapshot (see
-    tools/precompute_career_aggregates.py); the current season, and any season
-    missing from the snapshot, use the live per-pitcher computation."""
-    snap = _past_season_snapshot("pitcher_scores", season)
-    if snap is not None:
-        return snap.get(str(pitcher_id))
-    return _pitcher_scores_from_parquets_live(pitcher_id, season)
-
-
-def _pitcher_scores_from_parquets_live(pitcher_id, season):
-    """Read Stuff+ and Location+ for a past season directly from the active score parquets.
-    Returns {stuff_plus, location_plus} or None if parquets not available.
-
-    This is preferred over _pitcher_scores_from_db for past seasons because the DB table
-    (pitcher_model_scores) may have been populated by an older model version, while the
-    parquets in parquets/ always reflect the active model versions (v4, v3)."""
-    result = {}
-
-    # Stuff+ v4
-    try:
-        from analytics.stuff_model import STUFF_ACTIVE_VERSION
-        sp_path = score_path(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
-        if sp_path.exists():
-            raw = pd.read_parquet(sp_path)
-            sub = raw[raw["pitcher_id"] == pitcher_id]
-            if not sub.empty:
-                # plus-scale: global mean/std from all pitches, then per-pitcher weighted mean
-                norm_mean = float(raw["pred"].mean())
-                norm_std = float(raw["pred"].std())
-                if norm_std > 0:
-                    from analytics.stuff_model import _shrinkage_params, _shrunk_group_means
-                    k_by_type, fallback_k, type_means = _shrinkage_params(raw)
-                    g = _shrunk_group_means(raw, ["pitcher_id", "pitch_type"], k_by_type, fallback_k, type_means)
-                    pitcher_g = g[g["pitcher_id"] == pitcher_id]
-                    if not pitcher_g.empty:
-                        import numpy as np
-                        stuff_plus = float(np.average(
-                            to_plus_scale(pitcher_g["shrunk_mean"], norm_mean, norm_std),
-                            weights=pitcher_g["n_pitches"],
-                        ))
-                        result["stuff_plus"] = round(stuff_plus, 1)
-    except Exception:
-        pass
-
-    # Location+ v3 parquet
-    try:
-        loc_path = score_path(f"location_plus_v3_{season}.parquet")
-        if loc_path.exists():
-            raw = pd.read_parquet(loc_path)
-            sub = raw[raw["pitcher_id"] == pitcher_id]["xrv"]
-            if len(sub) > 0:
-                from analytics.location_v3_model import _min_pitches
-                if len(sub) >= _min_pitches(season):
-                    g = raw.groupby("pitcher_id").agg(mean_xrv=("xrv", "mean"), n=("xrv", "size"))
-                    qual = g[g["n"] >= _min_pitches(season)]
-                    if not qual.empty and qual["mean_xrv"].std() > 0:
-                        m, s = qual["mean_xrv"].mean(), qual["mean_xrv"].std()
-                        result["location_plus"] = round(float(to_plus_scale(sub.mean(), m, s)), 1)
-    except Exception:
-        pass
-
-    if not result:
-        return None
-    result.setdefault("stuff_plus", None)
-    result.setdefault("location_plus", None)
-    return result
-
-
 def _compute_season_pitcher_scores(season):
-    """{pitcher_id: scores} for every pitcher in a season's score parquets, with
-    the same formulas as _pitcher_scores_from_parquets_live but one pass per
-    parquet instead of one pass per pitcher."""
-    stuff, loc = {}, {}
-
-    try:
-        from analytics.stuff_model import STUFF_ACTIVE_VERSION, _shrinkage_params, _shrunk_group_means
-        sp_path = score_path(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
-        if sp_path.exists():
-            raw = pd.read_parquet(sp_path)
-            norm_mean = float(raw["pred"].mean())
-            norm_std = float(raw["pred"].std())
-            if norm_std > 0:
-                k_by_type, fallback_k, type_means = _shrinkage_params(raw)
-                g = _shrunk_group_means(raw, ["pitcher_id", "pitch_type"], k_by_type, fallback_k, type_means)
-                for pid, pg in g.groupby("pitcher_id"):
-                    try:
-                        stuff[int(pid)] = round(float(np.average(
-                            to_plus_scale(pg["shrunk_mean"], norm_mean, norm_std),
-                            weights=pg["n_pitches"],
-                        )), 1)
-                    except Exception:
-                        pass
-    except Exception:
-        pass
-
-    try:
-        from analytics.location_v3_model import _min_pitches
-        loc_path = score_path(f"location_plus_v3_{season}.parquet")
-        if loc_path.exists():
-            raw = pd.read_parquet(loc_path)
-            min_p = _min_pitches(season)
-            g = raw.groupby("pitcher_id").agg(mean_xrv=("xrv", "mean"), n=("xrv", "size"))
-            qual = g[g["n"] >= min_p]
-            if not qual.empty and qual["mean_xrv"].std() > 0:
-                m, s = qual["mean_xrv"].mean(), qual["mean_xrv"].std()
-                for pid, sub in raw.groupby("pitcher_id")["xrv"]:
-                    if len(sub) >= min_p:
-                        try:
-                            loc[int(pid)] = round(float(to_plus_scale(sub.mean(), m, s)), 1)
-                        except Exception:
-                            pass
-    except Exception:
-        pass
-
+    """{pitcher_id: {stuff_plus, location_plus}} from the season's saved scores: the numbers the player page
+    shows, rounded. A season with no saved scores gives an empty answer, never a scoring run."""
     out = {}
-    for pid in set(stuff) | set(loc):
-        res = {}
-        if pid in stuff:
-            res["stuff_plus"] = stuff[pid]
-        if pid in loc:
-            res["location_plus"] = loc[pid]
-        res.setdefault("stuff_plus", None)
-        res.setdefault("location_plus", None)
-        out[pid] = res
+    for key, table, column in (("stuff_plus", pitcher_overall(None, season), "stuff_plus"),
+                               ("location_plus", qualified_scores(None, season), "score")):
+        if table is None:
+            continue
+        if "pitcher_id" in table:
+            table = table.set_index("pitcher_id")
+        for pid, value in table[column].items():
+            out.setdefault(int(pid), {"stuff_plus": None, "location_plus": None})[key] = round(float(value), 1)
     return out
 
 
-def _pitcher_scores_live(pitcher_id, season):
-    """Cache-only live lookup — only used for the current (incomplete) season.
-    Returns None for each model if not yet cached (avoids blocking on LightGBM)."""
-    stuff_plus = None
-    try:
-        tbl = compute_stuff_plus_if_cached(season)
-        if tbl is not None and pitcher_id in tbl.index.get_level_values("pitcher_id"):
-            stuff_plus = _cf(overall_stuff_plus(tbl, pitcher_id), 1)
-    except Exception:
-        pass
-
-    location_plus = None
-    try:
-        raw = _loc_raw_if_cached(season)
-        if raw is not None and not raw.empty:
-            # The player page's own score: scaled against qualified pitchers, none below the pitch minimum
-            location_plus = _cf(_loc_pitcher_score(None, season, pitcher_id, league_raw=raw), 1)
-    except Exception:
-        pass
-
-    return {"stuff_plus": stuff_plus, "location_plus": location_plus}
+def _pitcher_scores(pitcher_id, season):
+    """Complete seasons read the saved snapshot (see tools/precompute_career_aggregates.py)."""
+    snap = _past_season_snapshot("pitcher_scores", season)
+    if snap is not None:
+        scores = snap.get(str(pitcher_id))
+    else:
+        scores = _compute_season_pitcher_scores(season).get(pitcher_id)
+    return scores or {"stuff_plus": None, "location_plus": None}
 
 
 def _compute_season_pitcher_k_counts(conn, season):
@@ -392,8 +246,6 @@ def _pitcher_career(conn, player_id):
     df = _add_flags(df)
 
     season_teams = _per_season_teams_bulk(conn, player_id, True)
-    # db_scores kept as fallback only; parquets are the primary source (active model versions)
-    db_scores = _pitcher_scores_from_db(conn, player_id)
     awards_by_season = _player_awards(conn, player_id)
 
     rows = []
@@ -424,13 +276,7 @@ def _pitcher_career(conn, player_id):
         # Top-10 rank flags
         k_rank  = _top10_rank_pitcher(conn, int(season), k, "k")
 
-        # Priority: (1) active score parquets, (2) live model cache, (3) DB table (stale fallback)
-        scores = (
-            _pitcher_scores_from_parquets(player_id, int(season))
-            or _pitcher_scores_live(player_id, int(season))
-            or db_scores.get(int(season))
-            or {"stuff_plus": None, "location_plus": None}
-        )
+        scores = _pitcher_scores(player_id, int(season))
 
         dec = _deception_bracket(player_id, str(season))  # None before 2021 and under 300 pitches
         dec_plus = _cf(dec["deception_plus"], 1) if dec else None

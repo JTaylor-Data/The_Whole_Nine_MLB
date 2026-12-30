@@ -45,7 +45,6 @@ from api.presentation import (
 )
 from api.routers.career import _per_season_teams_bulk, _teams_info
 from api.routers.deception_report import _bracket as _deception_bracket
-from api.routers.location_report import _raw_predictions_table as _location_raw_predictions_table
 from analytics.location_v3_model import pitcher_score as location_v3_pitcher_score
 from api.routers.top_performers import _leaderboard
 from analytics.tunneling_pair_composite import (
@@ -456,19 +455,10 @@ def _tunneling_plus_badge(conn, season, player_id):
         return None
 
 
-@ttl_cache()
-def _location_plus_score(conn, season, player_id):
-    """Location+ v3 score from analytics.location_v3_model, with the same
-    min-300-pitches qualifying threshold as the v3 leaderboard."""
-    league = _location_raw_predictions_table(conn, season)
-    if league.empty:
-        return None
-    return location_v3_pitcher_score(conn, season, player_id, league)
-
-
 def _location_plus_badge(conn, season, player_id):
+    """Location+ v3, with the same pitch minimum as its leaderboard."""
     try:
-        return _location_plus_score(conn, season, player_id)
+        return location_v3_pitcher_score(conn, season, player_id)
     except Exception:
         return None
 

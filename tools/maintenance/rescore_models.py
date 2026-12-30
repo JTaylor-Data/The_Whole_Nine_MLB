@@ -1,7 +1,7 @@
 """
 Offline rescore script — writes per-season raw-prediction parquets for Stuff+
-v4, Location+ v3 and Deception+ v2b.  The server warmup reads these
-instead of running LightGBM live, cutting cold-start time from ~90s to <5s.
+v4, Location+ v3 and Deception+ v2b.  The site reads these instead of running
+LightGBM live.
 
 Usage
 -----
@@ -14,9 +14,8 @@ Past seasons are skipped when a parquet already exists for them (they're
 static; no new pitches ever land in a closed season).  The current season is
 ALWAYS rescored so weekly cron runs pick up the latest pitches.
 
-Each parquet stores the raw per-pitch predictions in the EXACT same column
-shape that the model's _raw_predictions() function returns, so the warmup
-path can inject it directly into the model's module-level cache.  A
+Stuff+ and Location+ save the per-pitch predictions, and beside them the small
+per-season table the site reads (see analytics/score_parquet_cache.py).  A
 score_meta.json records scored_at, model_version, pitcher_count, and the
 season-wide normalization params (norm_mean / norm_std) used to standardize
 scores, so new mid-season debutants can be scored individually without
@@ -38,8 +37,7 @@ FIRST_SEASON = 2015
 
 sys.path.insert(0, str(ROOT))
 
-from analytics import score_parquet_cache
-from analytics.score_parquet_cache import LIVE_DIR, score_path
+from analytics.score_parquet_cache import LIVE_DIR, score_path, write_parquet
 from api.db import DB_PATH
 from config.model_policy import CURRENT_SEASON
 from config.qualifiers import DECEPTION_MIN_PITCHES_SCORING
@@ -59,24 +57,6 @@ def _load_meta() -> dict:
 
 def _save_meta(meta: dict):
     META_PATH.write_text(json.dumps(meta, indent=2))
-
-
-def _atomic_write_parquet(df: "pd.DataFrame", dest: Path):
-    """Write df to a temp file in the same directory, then rename — atomic on POSIX,
-    near-atomic on Windows (rename fails if dest is open; retried once).
-    Prevents a partial write from corrupting a parquet a concurrent reader is loading."""
-    import tempfile, os
-    tmp_fd, tmp_path = tempfile.mkstemp(dir=dest.parent, suffix=".tmp.parquet")
-    os.close(tmp_fd)
-    try:
-        df.to_parquet(tmp_path, index=False)
-        os.replace(tmp_path, dest)  # atomic on POSIX; overwrites dest on Windows
-    except Exception:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
 
 
 def _is_scored(meta: dict, model_key: str, season: int) -> bool:
@@ -105,7 +85,7 @@ def _stuff_parquet_path(season: int) -> Path:
 
 def rescore_stuff(conn, season: int, force: bool = False):
     """Scores a season's pitches with Stuff+ and saves them. A finished season is scored once, unless forced."""
-    from analytics.stuff_model import STUFF_ACTIVE_VERSION, _raw_predictions
+    from analytics.stuff_model import STUFF_ACTIVE_VERSION, _score_season, pitcher_overall
 
     path = _stuff_parquet_path(season)
     meta = _load_meta()
@@ -113,11 +93,12 @@ def rescore_stuff(conn, season: int, force: bool = False):
 
     if not force and season < CURRENT_SEASON and path.exists() and _is_scored(meta, model_key, season):
         print(f"  [stuff {STUFF_ACTIVE_VERSION}] {season}: already scored, skipping")
+        pitcher_overall(conn, season)  # makes the small table if it is missing or out of date
         return
 
     print(f"  [stuff {STUFF_ACTIVE_VERSION}] {season}: scoring...", end="", flush=True)
     t0 = time.monotonic()
-    raw = _raw_predictions(conn, season)
+    raw = _score_season(conn, season)
     elapsed = time.monotonic() - t0
     print(f" {elapsed:.1f}s ({len(raw):,} rows)")
 
@@ -125,7 +106,8 @@ def rescore_stuff(conn, season: int, force: bool = False):
         print(f"  [stuff {STUFF_ACTIVE_VERSION}] {season}: no data, skipping")
         return
 
-    _atomic_write_parquet(raw, path)
+    write_parquet(raw.astype({"pred": "float32"}), path, compression="zstd")
+    pitcher_overall(conn, season)  # the small table, from the file just written
     norm_mean = float(raw["pred"].mean())
     norm_std = float(raw["pred"].std())
     pitcher_count = raw["pitcher_id"].nunique()
@@ -145,7 +127,7 @@ def _location_parquet_path(season: int) -> Path:
 
 def rescore_location(conn, season: int, force: bool = False):
     """Same as rescore_stuff, for Location+."""
-    from analytics.location_v3_model import _raw_predictions, LOCATION_ACTIVE_VERSION
+    from analytics.location_v3_model import LOCATION_ACTIVE_VERSION, _score_season, qualified_scores
 
     path = _location_parquet_path(season)
     meta = _load_meta()
@@ -153,11 +135,12 @@ def rescore_location(conn, season: int, force: bool = False):
 
     if not force and season < CURRENT_SEASON and path.exists() and _is_scored(meta, model_key, season):
         print(f"  [location {LOCATION_ACTIVE_VERSION}] {season}: already scored, skipping")
+        qualified_scores(conn, season)  # makes the small table if it is missing or out of date
         return
 
     print(f"  [location {LOCATION_ACTIVE_VERSION}] {season}: scoring...", end="", flush=True)
     t0 = time.monotonic()
-    raw = _raw_predictions(conn, season)
+    raw = _score_season(conn, season)
     elapsed = time.monotonic() - t0
     print(f" {elapsed:.1f}s ({len(raw):,} rows)")
 
@@ -165,7 +148,8 @@ def rescore_location(conn, season: int, force: bool = False):
         print(f"  [location {LOCATION_ACTIVE_VERSION}] {season}: no data, skipping")
         return
 
-    _atomic_write_parquet(raw, path)
+    write_parquet(raw.astype({"xrv": "float32"}), path, compression="zstd")
+    qualified_scores(conn, season)  # the small table, from the file just written
 
     g = raw.groupby("pitcher_id")["xrv"].mean()
     norm_mean = float(g.mean())
@@ -229,7 +213,7 @@ def rescore_deception(conn, season: int, force: bool = False):
     if scored.empty:
         print(f"  [deception v2b] {season}: no data, skipping")
         return
-    _atomic_write_parquet(scored[stored.columns], LIVE_DIR / f"deception_plus_v2b_{season}.parquet")
+    write_parquet(scored[stored.columns], LIVE_DIR / f"deception_plus_v2b_{season}.parquet")
     print(f"  [deception v2b] {season}: saved {len(scored)} pitchers")
 
 
@@ -253,9 +237,6 @@ def main():
     parser.add_argument("--force", action="store_true",
                         help="Rescore even if past-season parquet already exists.")
     args = parser.parse_args()
-
-    # The models prefer a saved score file; here they must score the pitches, not reload the file being replaced.
-    score_parquet_cache.try_load_parquet = lambda name: None
 
     seasons = [args.season] if args.season else list(range(FIRST_SEASON, CURRENT_SEASON + 1))
     models = list(RESCORE_FNS.keys()) if args.model == "all" else [args.model]
