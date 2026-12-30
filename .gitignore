@@ -7,8 +7,9 @@ mlb_data.db.backup-*
 pull_state.json
 rebuild_pending.json
 
-# Model training files (large, regenerable)
-training/
+# Files the scripts in training/ build (large, regenerable)
+training/cache/
+training/output/
 
 # Archive/ (root): non-live training/diagnostic code and retired-model
 # junk, consolidated here for reference but not tracked in git.
