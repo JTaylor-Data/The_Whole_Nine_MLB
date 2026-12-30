@@ -267,8 +267,8 @@ async function loadPitchTypeLeaderboard(season, pitchType, n, cfg) {
     const lb = await getJSON(`/api/stuff-model/leaderboard?season=${season}&pitch_type=${pitchType}&n=${n}`);
     const count = (lb.top || []).length + (lb.bottom || []).length;
     const label = ptLabel(pitchType);
-    topTitle.textContent    = `Top ${(lb.top||[]).length}, ${label}`;
-    botTitle.textContent    = `Bottom ${(lb.bottom||[]).length}, ${label}`;
+    topTitle.textContent    = `Top ${(lb.top||[]).length || n}, ${label}`;
+    botTitle.textContent    = `Bottom ${(lb.bottom||[]).length || n}, ${label}`;
 
     const noClick = null; // pitch-type lb rows don't trigger lookup
     renderLbList("sp-pt-lb-top",    lb.top    || [], null);

@@ -158,3 +158,14 @@ def test_trends_restores_the_metrics_named_in_the_address():
       assert.deepStrictEqual([...c.run("state.activeDisplays.map((d) => d.key)")], ["a", "c"]);
       assert.equal(c.run("state.activeCat"), "Process");
     """)
+
+
+def test_a_new_seasons_empty_leaderboards_say_so():
+    run_js("""
+      const tun = load(["js/url-state.js", "js/tunneling-model.js"], { getJSON: () => new Promise(() => {}) });
+      assert.match(tun.leaderboardRows([]), /No qualified pitchers/);
+
+      const stuff = load(["js/url-state.js", "js/stuff-model.js"], { getJSON: async () => ({ top: [], bottom: [] }) });
+      await stuff.loadPitchTypeLeaderboard(2027, "FF", 10, {});
+      assert.strictEqual(stuff.document.getElementById("sp-pt-lb-top-title").textContent, "Top 10, Four-seam (FF)");
+    """)

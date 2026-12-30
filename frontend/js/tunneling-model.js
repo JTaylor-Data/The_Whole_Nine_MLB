@@ -8,6 +8,7 @@
  * feeds the pair comparison table on each pitcher's own Overview page.
  */
 function leaderboardRows(rows) {
+  if (!rows.length) return `<tr><td colspan="3" class="muted">No qualified pitchers for this season.</td></tr>`;
   return rows
     .map((r) => `<tr><td>${r.name || "#" + r.pitcher_id}${r.team_abbrev ? ` <span class="muted">(${r.team_abbrev})</span>` : ""}</td><td>${r.score.toFixed(1)}</td><td>${r.total_pitches.toLocaleString()}</td></tr>`)
     .join("");
