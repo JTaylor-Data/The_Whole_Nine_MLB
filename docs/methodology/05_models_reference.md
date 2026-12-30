@@ -21,6 +21,26 @@ Live versions: `STUFF_ACTIVE_VERSION` (`analytics/stuff_model.py`), `LOCATION_AC
 
 ---
 
+## Next to plain K-BB%
+
+Correlation with next season's xFIP, 2021 to 2025, pitchers with 30+ innings in both seasons (about 1,590 pairs).
+"Adds" is what is left of the correlation once K-BB% and this season's xFIP are accounted for; below zero is useful.
+From `training/compare_with_stats.py`, December 2026.
+
+| | Next-season xFIP r | Adds | 95% range |
+|---|---|---|---|
+| K-BB% | −0.43 | | |
+| Stuff+ (seasons it trained on) | −0.38 | −0.20 | −0.25 to −0.15 |
+| Stuff+ (2023 to 2025, trained only on earlier seasons) | −0.16 | −0.09 | −0.15 to −0.05 |
+| Location+ | −0.05 | +0.08 | +0.03 to +0.14 |
+| Tunneling+ | −0.14 | −0.03 | −0.08 to +0.03 |
+| Deception+ | −0.10 | −0.05 | −0.11 to 0.00 |
+
+K-BB% alone beats every score. Stuff+ is the only one that clearly adds to it. The unseen-seasons row counts pitchers
+with 100+ pitches, so its K-BB% figure is lower too (−0.25).
+
+---
+
 ## Stuff+ v4
 
 **Algorithm:** LightGBM ensemble  
