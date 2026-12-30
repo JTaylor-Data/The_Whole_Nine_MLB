@@ -799,23 +799,13 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
     # stays sequential on the main thread afterward - sqlite3 connections
     # aren't safely shared across threads, and that part was never the
     # slow part anyway.
-    game_ids = [game_id for game_id, *_ in rows]
-    boxscores = {}
-    if game_ids:
-        with ThreadPoolExecutor(max_workers=min(len(game_ids), 5)) as pool:
-            futures = {pool.submit(fetch_boxscore, gid): gid for gid in game_ids}
-            for future in futures:
-                gid = futures[future]
-                try:
-                    boxscores[gid] = future.result()
-                except Exception:
-                    boxscores[gid] = None  # a network hiccup on one game shouldn't blank the whole card
+    # A box score that fails to load raises: a list with that game missing would be cached as complete. The ones
+    # already read stay cached in boxscore.py.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        boxscores = list(pool.map(fetch_boxscore, [game_id for game_id, *_ in rows]))
 
     out = []
-    for game_id, game_date, inning_topbot in rows:
-        bx = boxscores.get(game_id)
-        if bx is None:
-            continue
+    for (game_id, game_date, inning_topbot), bx in zip(rows, boxscores):
         stats = (pitcher_daily_stats(bx, player_id) if role == "pitcher" else batter_daily_stats(bx, player_id))
         if not stats:
             continue

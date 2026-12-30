@@ -380,11 +380,6 @@ def _last_5_basic(conn, season, player_id, role):
     Raises when the games can't be read, so the failure isn't cached and the next request tries again."""
     games = player_last_n_games(conn, season, player_id, role, 5,
                                 roles=_pitcher_roles(conn, season) if role == "pitcher" else None)
-    # A box score that fails to load is left out of the list, so a player with pitches and no games means MLB failed.
-    id_col = "pitcher_id" if role == "pitcher" else "batter_id"
-    if not games and conn.execute(f"SELECT 1 FROM pitches WHERE season = ? AND {id_col} = ? LIMIT 1",
-                                  (season, player_id)).fetchone():
-        raise LookupError(f"no box scores for {player_id} in {season}")
     for g in games:
         game_id = g.get("game_id")
         g["walkoff"] = role == "batter" and game_id is not None and find_walkoff_batter(conn, game_id) == player_id
@@ -441,7 +436,7 @@ def _tunneling_plus_season(conn, season):
     the pair table lower on the player page, averaged over each pitcher's pairs. A pitcher needs one pair: two
     pitch types thrown 100+ times each. Not rounded, so every page rounds the same number."""
     pairs = _tunneling_pair_season(conn, season)
-    if pairs is None or pairs.empty:
+    if pairs.empty:
         return {}
     scores = pitcher_composite_scores(conn, season, all_pairs_df=pairs, total_pitches=_tunneling_totals_season(conn, season))
     return {int(pid): float(v) for pid, v in zip(scores["pitcher_id"], scores["tunneling_plus"])}
@@ -479,15 +474,13 @@ def _read_precomputed(name, season):
 def _tunneling_pair_season(conn, season):
     """Precomputes all qualifying pitcher-season pairs with composite scores
     for one season. Read from parquets/ when the precomputed file exists;
-    otherwise computed live (expensive, cached at the season grain)."""
+    otherwise computed live (expensive, cached at the season grain). Raises when that fails, so the failure
+    isn't cached."""
     pre = _read_precomputed("tunneling_pairs", season)
     if pre is not None:
         return pre
     from api.warmup import _trim_memory
-    try:
-        pairs = season_all_pairs(conn, season)
-    except Exception:
-        return None
+    pairs = season_all_pairs(conn, season)
     _trim_memory()
     return pairs
 
@@ -773,8 +766,8 @@ def _build_player_steps(conn, player_id, role, split, season):
             next(c for c in base["card"] if c["label"] == xfip_label)["value"] = format_value(pct["xfip"][0], "{:.2f}")
         base["percentiles"] = _percentile_groups(pct, PITCHER_LABELS, PITCHER_FMT, PITCHER_GROUPS, qualified=pct_qualified)
         # FB VAA's percentile itself is never flipped for a sinkerballer -
-        # it stays a plain, consistent "how flat is this fastball vs. the
-        # league" rank for every pitcher - but a low percentile means
+        # it stays a plain "how flat is this fastball vs. others of the same
+        # type" rank for every pitcher - but a low percentile means
         # something different (good, not bad) for a pitcher whose PRIMARY
         # fastball is a sinker, so attach an explanatory note rather than
         # silently inverting the number.
@@ -925,7 +918,6 @@ def _build_player_steps(conn, player_id, role, split, season):
         # (a plain column mean across every qualifying batter).
         league_swing_tilt = all_pool["swing_path_tilt"].mean() if "swing_path_tilt" in all_pool else None
         base["swing_3d"] = {
-            "bats": bats,
             "bat_speed": _clean(profile.get("bat_speed")),
             "bat_speed_pct": _clean(bat_speed_pct),
             "attack_angle": _clean(profile.get("attack_angle")),
@@ -1063,8 +1055,11 @@ def get_tunneling_pairs(
     Returned as a separate endpoint (not baked into /player/{id}) because
     the first season call builds all ~2700 pairs (~minutes); subsequent calls
     are cached. The frontend fetches this after the main player payload lands."""
-    all_season_pairs = _tunneling_pair_season(conn, season)
-    if all_season_pairs is None or all_season_pairs.empty:
+    try:
+        all_season_pairs = _tunneling_pair_season(conn, season)
+    except Exception:
+        return []
+    if all_season_pairs.empty:
         return []
     total_row = conn.execute(
         "SELECT COUNT(*) FROM pitches WHERE pitcher_id = ? AND season = ?",
