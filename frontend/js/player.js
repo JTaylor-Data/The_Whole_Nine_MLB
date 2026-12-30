@@ -11,7 +11,6 @@ const splitLabel = document.getElementById("split-label");
 const seasonSelect = createSeasonButtons(document.getElementById("season-buttons"), async (season) => {
   state.season = season;
   writePlayerUrl();
-  await playerSearch.load(state.season);
   await loadPlayer();
 });
 
@@ -95,35 +94,8 @@ function renderPlayerCard(data) {
   if (data.badge && data.badge.kind === "archetype") {
     archetypeHtml = `<div class="badge badge-inline" title="${data.badge.description}"><div class="badge-label">ARCHETYPE</div><div class="badge-value">${data.badge.value}</div></div>`;
   }
-  // Collapsed the old per-pitch-type Stuff+ breakdown table out of this
-  // banner slot entirely (still viewable on the Stuff+ model page itself,
-  // one click away via this badge) - the freed space instead holds
-  // Deception+ and Tunnel+ as their own clickable badges, same visual
-  // language as Stuff+, so all three "investigate further" links sit
-  // together. plusBadge() shares Stuff+'s own 70-130 "plus stat" color
-  // scale (100 = average) since Deception+/Tunnel+ follow the same
-  // convention.
-  const plusBadge = (label, badge, href, title) => {
-    if (!badge) return "";
-    const pct = badge.value !== null && badge.value !== undefined ? Math.min(100, Math.max(0, (badge.value - 70) / 60 * 100)) : 50;
-    const color = badge.value !== null && badge.value !== undefined ? stuffColor(pct) : "var(--text-muted)";
-    // Bumped from a 0.14 background tint to 0.32 (and a thicker 3px border)
-    // per direction - the red/green good-bad read was too subtle at a
-    // glance before.
-    const bg = badge.value !== null && badge.value !== undefined ? stuffColor(pct, 0.32) : "transparent";
-    return `
-      <a class="badge badge-inline badge-headline" href="${href}" style="border-color:${color}; border-width:3px; background:${bg};" title="${title}">
-        <div class="badge-label">${label}</div><div class="badge-value" style="color:${color};">${badge.value_str}</div>
-      </a>
-    `;
-  };
-
-  // --- Scorecard-strip layout for the four model plaques (Stuff+/
-  // Deception+/Tunnel+/Location+) - a single horizontal strip with large
-  // numbers and a thin colored left-edge accent, swapped in as the default
-  // per direction in place of the four separate bordered boxes. The boxed
-  // version (plusBadge above) is left intact and easy to swap back to - see
-  // the comment at the call site below.
+  // The model scores (Stuff+, Deception+, Location+) as one strip: large numbers with a colored left edge,
+  // on a 70-130 color scale where 100 is average.
   const plusBadgeAlt = (label, badge) => {
     if (!badge) return "";
     const pct = badge.value !== null && badge.value !== undefined ? Math.min(100, Math.max(0, (badge.value - 70) / 60 * 100)) : 50;
@@ -145,10 +117,6 @@ function renderPlayerCard(data) {
       </div>
     `;
   }
-  // Scorecard-strip layout, now the default per direction. The original
-  // four-boxes layout (plusBadge, with its own per-badge model-page link)
-  // is still defined above and easy to restore - swap this line back for:
-  // stuffHtml = `<div class="stuff-plus-block">${plusBadge(...)}...</div>`
   if (data.badge && data.badge.kind === "stuff_plus") {
     stuffHtml = buildPlusPlaquesAlt(data, plusBadgeAlt);
   }
