@@ -10,7 +10,7 @@ Data freshness is bounded by when pulls/daily/refresh_mlb_stats.py was last run
 frontend can display it visibly.
 """
 import logging
-from datetime import date
+from datetime import date as calendar_date
 
 import numpy as np
 import requests
@@ -24,6 +24,7 @@ from api.routers.deception_report import _raw_predictions_table as _dec_scores_t
 from api.routers.players import _tunneling_plus_badge
 
 from api.cache import ttl_cache, ttl_cache_all_args
+from api.dates import SiteDate
 from api.db import DB_PATH, get_conn
 from config.model_policy import CURRENT_SEASON
 from config.qualifiers import LOCATION_MIN_PITCHES_2020, LOCATION_MIN_PITCHES_LEADERBOARD
@@ -163,7 +164,7 @@ def _fetch_schedule(day):
 
 @router.get("/probable-pitchers")
 def get_probable_pitchers(
-    date: str = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="YYYY-MM-DD, defaults to today"),
+    date: SiteDate | None = None,  # defaults to today
     season: int = Query(CURRENT_SEASON, ge=2015, le=2030),
     conn=Depends(get_conn),
 ):
@@ -173,7 +174,7 @@ def get_probable_pitchers(
     If schedule_games has nothing for the requested date, that day is fetched
     from MLB and stored first.
     """
-    game_date = date or str(__import__("datetime").date.today())
+    game_date = str(date or calendar_date.today())
 
     rows = conn.execute(
         """SELECT game_pk, game_date, home_team_id, away_team_id,

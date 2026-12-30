@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Query
 from analytics.prospect_performance import top_prospect_performers
 
 from api.cache import ttl_cache
+from api.dates import SiteDate
 from config.model_policy import CURRENT_SEASON
 from api.db import get_conn
 
@@ -165,8 +166,9 @@ def _prospect_top_performers(conn, date_str):
 
 
 @router.get("/prospects/top-performers")
-def get_prospect_top_performers(date: str = Query(...), conn=Depends(get_conn)):
-    return {"date": date, "entries": _prospect_top_performers(conn, date)}
+def get_prospect_top_performers(date: SiteDate, conn=Depends(get_conn)):
+    day = date.isoformat()
+    return {"date": day, "entries": _prospect_top_performers(conn, day)}
 
 
 @router.get("/prospects/farm-rankings")

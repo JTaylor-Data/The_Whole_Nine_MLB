@@ -1,5 +1,6 @@
 """Requests with made-up values are turned away before they cost anything."""
 import threading
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -51,3 +52,13 @@ def test_one_build_per_key_and_no_locks_left_over():
     locks = dict(zip(build.__code__.co_freevars, (c.cell_contents for c in build.__closure__)))["locks"]
     assert calls == [1] and not locks
     cache._registry.remove(build)
+
+
+DATE_ROUTES = ["/api/top-performers", "/api/prospects/top-performers", "/api/probable-pitchers"]
+
+
+@pytest.mark.parametrize("day", ["junk", "", "2026-13-40", "1999-01-01",
+                                 (date.today() + timedelta(days=15)).isoformat()])
+@pytest.mark.parametrize("path", DATE_ROUTES)
+def test_day_pages_take_only_real_dates(no_database, path, day):
+    assert client.get(f"{path}?date={day}").status_code == 422

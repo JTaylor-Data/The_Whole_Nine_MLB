@@ -14,13 +14,14 @@ number.
 """
 from concurrent.futures import ThreadPoolExecutor
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
 
 from analytics.boxscore import batter_daily_stats, fetch_boxscore, pitcher_daily_stats
 from analytics.wpa import all_daily_participants, find_walkoff_batter
 
 from api.cache import ttl_cache
+from api.dates import SiteDate
 from api.db import get_conn
 
 router = APIRouter(prefix="/api")
@@ -191,6 +192,7 @@ def _leaderboard(conn, day_str):
 
 
 @router.get("/top-performers")
-def get_top_performers(date: str = Query(...), conn=Depends(get_conn)):
-    result = _leaderboard(conn, date)
-    return {"date": date, "entries": result["entries"], "walkoffs": result["walkoffs"]}
+def get_top_performers(date: SiteDate, conn=Depends(get_conn)):
+    day = date.isoformat()
+    result = _leaderboard(conn, day)
+    return {"date": day, "entries": result["entries"], "walkoffs": result["walkoffs"]}
