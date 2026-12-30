@@ -23,5 +23,6 @@ in `DB_PATH` (or `mlb_data.db`). Each file's first lines explain its options.
 | `maintenance/docx_to_article.py` | To publish an article written in Word or Google Docs |
 | `maintenance/fetch_live_db.py` | Weekly: keeps one copy of the live database on the laptop |
 | `maintenance/check_archive_hygiene.py` | Before a cleanup: lists files nothing mentions |
+| `maintenance/rehearse_season.py` | Before Opening Day: starts the site on any day of the next season, on a small copy of the database |
 
 The yearly order of these is in `docs/architecture/scheduled_processes.md`, section 7.

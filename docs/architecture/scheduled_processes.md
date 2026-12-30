@@ -120,8 +120,11 @@ By itself (`config/season_calendar.py`):
 - The default season moves to the new year once its first regular-season pitches are stored; the pulls, the warm-up,
   the cache clearing and every page follow it.
 - Percentile pools of the new season are built when first needed.
-- The weekly rescore starts again, and writes the new season's score files on the first Sunday. Until then the scores
-  are worked out live.
+- The weekly rescore starts again. It first runs the night the new season's first pitches arrive (there are no score
+  files yet), then on Sundays.
+
+To see the switch before it happens, `tools/maintenance/rehearse_season.py` starts the site on any day of the next
+season, on a small copy of the database.
 
 By hand, on the laptop with a current copy of the database, then deploy:
 
