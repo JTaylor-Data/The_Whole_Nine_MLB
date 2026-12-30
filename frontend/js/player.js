@@ -375,6 +375,12 @@ window.addEventListener("resize", () => {
     loadPlayer();
     const player = await listed;
     if (player && state.playerId === pid) {
+      // A link without a season opens this one; someone who hasn't played in it gets his latest instead.
+      if (!urlSeason && player.latest_season < state.season) {
+        state.season = player.latest_season;
+        seasonSelect.set(state.season);
+        loadPlayer();
+      }
       const shown = { ...player, role: state.mode };
       playerSearch.setValue(shown);
       PlayerContext.setCurrent(shown);
