@@ -96,3 +96,8 @@ def test_difference_colours_are_readable_on_tinted_rows(name):
 def test_form_fields_have_labels(page):
     fields = re.findall(r"<(?:input|select)\b[^>]*>", read(page))
     assert fields and all("aria-label=" in field for field in fields)
+
+
+@pytest.mark.parametrize("games,shown", [(1, "1 game"), (15, "All 15 games")])
+def test_home_game_count_wording(games, shown):
+    assert run_js("home.js", ["hmAllGames"], f"hmAllGames({games})") == shown
