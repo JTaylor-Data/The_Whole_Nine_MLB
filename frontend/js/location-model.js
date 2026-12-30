@@ -64,6 +64,10 @@ async function loadOverallLeaderboard(season, onRowClick) {
   }
 }
 
+// Two sets of n pitches by one pitcher agree at about n / (n + 250): measured on 2024 and 2025 by splitting each
+// pitcher's pitches at random into two sets of 100 to 1,000.
+const reliability = (n) => (n || 0) / ((n || 0) + 250);
+
 function renderPitcherDetail(detail, name, season) {
   const mount = document.getElementById("lc-pitcher-mount");
   if (!mount) return;
@@ -74,6 +78,7 @@ function renderPitcherDetail(detail, name, season) {
     <div class="lc-arsenal-head">
       <b>${name || `Pitcher #${detail.pitcher_id || ""}`}</b> — Location+ <b style="color:var(--forest-dark);">${typeof detail.score === "number" ? detail.score.toFixed(0) : detail.score}</b>${pct}
       (${(detail.n_pitches || 0).toLocaleString()} pitches, ${season}${flag})
+      &middot; <span title="How closely two samples of this many pitches would agree, from 0 to 1">Reliability ${reliability(detail.n_pitches).toFixed(2)}</span>
     </div>
   `;
 }
