@@ -8,7 +8,7 @@ some weeks of last season and this one, and a made-up next season: this season's
 Opening Day, with this season's first two weeks of pitches.
 
 `serve` starts the site as it would be on that day: a copy of the database with only what had happened by
-then, the clock set to 10 AM Toronto, and every outside request answered with nothing. It needs freezegun
+then (and this season's score files), the clock set to 10 AM Toronto, and every outside request answered with nothing. It needs freezegun
 (pip install freezegun; not part of the site).
 """
 import argparse
@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -129,11 +130,17 @@ def as_of(folder: Path, day: date) -> Path:
         refresh_season(conn, year)
     conn.commit()
     conn.close()
+    if started:  # and the score files the pull writes, in <folder>/<day>/parquets
+        for script, args in (("maintenance/rescore_models.py", ["--season", str(year)]),
+                             ("precompute_tunneling_pairs.py", [str(year)])):
+            subprocess.run([sys.executable, str(ROOT / "tools" / script), *args], check=True,
+                           env={**os.environ, "DB_PATH": str(out), "PYTHONIOENCODING": "utf-8"})
     return out
 
 
 def serve(folder: Path, day: date, port: int):
-    os.environ["DB_PATH"] = str(as_of(folder, day))
+    database = as_of(folder, day)
+    os.environ["DB_PATH"] = str(database)
     os.environ["SKIP_WARMUP"] = "1"
     os.chdir(ROOT)
 
@@ -154,7 +161,12 @@ def serve(folder: Path, day: date, port: int):
     requests.sessions.Session.request = nothing
     import pandas, pyarrow  # noqa: E401,F401  (imported before the clock changes)
     from api import main
+    from analytics import percentile_cache
 
+    # The percentile pools built here would replace the project's own files.
+    pools = database.parent / "percentile_pools"
+    shutil.copytree(ROOT / "parquets" / "percentile_pools", pools)
+    percentile_cache._POOLS_DIR = pools
     main.app.openapi()  # builds every route now: pydantic cannot build a schema from freezegun's date type
 
     freeze_time(f"{day.isoformat()} 14:00:00", tick=True, real_asyncio=True).start()
