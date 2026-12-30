@@ -6,7 +6,7 @@ import pytest
 from api import pull
 from api.db import DB_PATH
 
-PAIRS_2026 = pull.LIVE_DIR / "tunneling_pairs_2026.parquet"  # next to the database, as on the server
+PAIRS_2026 = pull.LIVE_DIR / "tunneling_pairs_v2_2026.parquet"  # next to the database, as on the server
 
 
 @pytest.fixture
