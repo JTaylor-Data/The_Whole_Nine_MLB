@@ -257,7 +257,7 @@ function updateSummaryBox(data, name, selectedSeasons) {
 
   const note = selectedSeasons.size
     ? `${selectedSeasons.size} season${selectedSeasons.size > 1 ? "s" : ""} selected — totals and averages`
-    : "Totals since 2015 — click rows to select specific seasons";
+    : "Totals since 2015";
   document.getElementById("cs-note").textContent = note;
 
   const sum = (key) => rows.reduce((s, r) => s + (parseFloat(r[key]) || 0), 0);

@@ -8,7 +8,7 @@ async function loadNews() {
     const data = await getJSON("/api/news?limit=15");
     if (!data.items || !data.items.length) {
       mount.innerHTML = `<div class="no-news">
-        No news items yet. News updates automatically with the daily data job.
+        No news items yet. Headlines are checked every night.
       </div>`;
       return;
     }
@@ -18,7 +18,7 @@ async function loadNews() {
       const when = new Date(latest.slice(0, 19).replace(" ", "T") + "Z");   // stored as UTC
       if (!isNaN(when)) {
         note.textContent = `Newest story added ${when.toLocaleString(undefined, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} (${timeAgo(when)})`;
-        note.title = "Headlines are checked for during the daily data refresh; this is when the newest one was added.";
+        note.title = "When the newest headline was added. They are checked every night.";
       }
     }
 

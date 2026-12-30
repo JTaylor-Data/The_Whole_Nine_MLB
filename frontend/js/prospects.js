@@ -103,7 +103,7 @@ function renderList(prospects, rankKey) {
   // The Top 100 comes from a weekly pull, so say so above the list rather than
   // leaving visitors to wonder whether it is current.
   const refreshNote = rankKey === "top100_rank"
-    ? `<div class="muted" style="font-size:13px; margin-bottom:10px;">The Top 100 refreshes weekly on Monday morning.</div>`
+    ? `<div class="muted" style="font-size:13px; margin-bottom:10px;">Updated every Monday.</div>`
     : "";
   if (!filtered.length) {
     prospectsMount.innerHTML = `${refreshNote}<div class="empty-state">No prospects found${state.position ? ` at ${state.position}` : ""}.</div>`;
@@ -222,7 +222,7 @@ async function loadProspectTopPerformers() {
   // to find before.
   state.prospects = data.entries;
   if (!data.entries.length) {
-    prospectsMount.innerHTML = `<div class="empty-state">No qualifying prospect performances found for ${day}.</div>`;
+    prospectsMount.innerHTML = `<div class="empty-state">No standout prospect games on ${day}.</div>`;
     detailMount.innerHTML = "";
     return;
   }

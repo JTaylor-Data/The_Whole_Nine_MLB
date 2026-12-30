@@ -60,8 +60,8 @@ function setRole(role) {
   state.role = role;
   [...roleToggle.querySelectorAll("button")].forEach((b) => b.classList.toggle("active", b.dataset.value === role));
   document.getElementById("compare-subtitle").textContent = role === "pitcher"
-    ? "Pitcher vs. pitcher, the same percentile metrics from the player page. Percentiles recompute with the split toggle."
-    : "Batter vs. batter, swing decisions and batted-ball outcomes. Percentiles recompute with the split toggle.";
+    ? "The percentiles from the player page. They follow the split."
+    : "Swing decisions and batted balls. Percentiles follow the split.";
   document.getElementById("split-label").textContent = role === "pitcher" ? "Split (opponent bats)" : "Split (opposing pitcher throws)";
   buildPlayerSearches();
 }
@@ -88,7 +88,7 @@ function barRowsHtml(rows) {
       const pctLabel = m.pct !== null ? m.pct.toFixed(0) : "-";
       return `
         <div class="rt-row">
-          <div class="rt-label"${m.key === "pull_air_pct" ? ' title="Fly balls, line drives and popups hit more than 15&deg; toward the pull side, as a share of all batted balls."' : ""}>${m.label}</div>
+          <div class="rt-label"${m.key === "pull_air_pct" ? ' title="Balls in the air pulled more than 15&deg;, as a share of all batted balls."' : ""}>${m.label}</div>
           <div class="rt-track">
             <div class="rt-fill" style="width:${pct}%; background:${color};"></div>
             <div class="rt-badge" style="left:${pct}%; background:${color};">${pctLabel}</div>

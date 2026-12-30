@@ -82,7 +82,7 @@ function wildcardHtml(race) {
         <thead><tr><th>#</th><th></th><th>Team</th><th>W</th><th>L</th><th>Win%</th><th>Run Diff</th><th>GB</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <div class="muted" style="font-size:11px; margin-top:10px;">Division leaders excluded (they can't also hold a wild card spot). Top 3 = current wild card field. GB is games back of the last wild card spot - teams already in are "-".</div>
+      <div class="muted" style="font-size:11px; margin-top:10px;">IN = holds a wild card spot. GB = games behind the last spot. Division leaders aren't listed.</div>
     </div>
   `;
 }

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tunneling+ Model - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=70" />
+  <link rel="stylesheet" href="css/theme.css?v=71" />
   <style>
     .tn-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
     @media (max-width: 1000px) { .tn-layout { grid-template-columns: 1fr; } }
@@ -44,10 +44,8 @@
     <h1>Tunneling+</h1>
     <div class="loading-bar" id="page-loading"><div class="loading-bar-fill"></div></div>
     <p class="tn-blurb">
-      Grades how indistinguishable a pitcher's pitches look from each other at the hitter's decision point,
-      and how far apart they end up by the plate. A hand-built geometric model, not a trained one: every
-      qualifying pitch-type pair is scored directly from real pitch trajectories, the same Tunneling+ that
-      drives the pair comparisons on each pitcher's own Overview page.
+      How alike a pitcher's pitches look when the hitter has to decide, and how far apart they end up. This is a formula,
+      not a trained model.
     </p>
     <div class="tn-bubbles">
       <span class="tn-bubble">Commit-point distance</span>
@@ -60,10 +58,8 @@
       <div>
         <div class="plus-explainer-title">How to read this number</div>
         <div class="plus-explainer-body">
-          <b>100 = league average</b> for that season. Each 10 points is <b>one standard deviation</b>.
-          Scores are z-scored fresh within each season, so the same score in two different years means the
-          same relative standing, not necessarily the same raw value. A score of 110 means roughly 1 SD
-          better than that season's average, <b>not "10% better."</b>
+          <b>100 is league average</b> that season. Scores sit close together: about three in four pitchers land between 96
+          and 104, and 106 or more is elite. Needs two pitch types thrown 100+ times each.
         </div>
       </div>
     </div>
@@ -109,11 +105,11 @@
   </div>
 
   <script src="js/api.js?v=23"></script>
-  <script src="js/nav.js?v=130"></script>
+  <script src="js/nav.js?v=131"></script>
   <script src="js/player-context.js?v=2"></script>
   <script src="js/player-search.js?v=28"></script>
   <script src="js/season-select.js?v=21"></script>
-  <script src="js/tunneling-model.js?v=13"></script>
+  <script src="js/tunneling-model.js?v=14"></script>
   <script>
   (async function () {
     try {

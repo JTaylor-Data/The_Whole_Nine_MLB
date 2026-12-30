@@ -43,11 +43,11 @@ function renderPitcherDetail(detail, name, season) {
       <tbody>${rows}</tbody>
     </table></div>
     <div class="tn-note">
-      <b>Commit</b>: how far apart the pair looked at the hitter's decision point (100 in brackets = league average; higher = closer, better tunnel).
-      <b>Plate</b>: how far apart they land (100 in brackets = league average; higher = farther apart, better).
-      <b>Divergence</b>: plate minus commit, how much separation grows after the hitter has to decide.
-      <b>Shape break</b>: how much the pair bends away from a straight line between release and commit.
-      <b>Tunneling+</b> combines all three, z-scored within that pitch-type pair's own season population.
+      <b>Commit</b>: distance apart when the hitter decides (closer is better).
+      <b>Plate</b>: distance apart at the plate (farther is better). In brackets, 100 is league average.
+      <b>Divergence</b>: plate minus commit.
+      <b>Shape break</b>: how far the pair strays from a straight line before the decision.
+      <b>Tunneling+</b> combines commit, divergence and shape break.
     </div>
   `;
 }
@@ -67,7 +67,7 @@ async function loadPitcherDetail(playerId, name, season) {
     renderPitcherDetail(detail, name, season);
   } catch (err) {
     if (requestId !== detailRequestId) return;
-    status.textContent = "No Tunneling+ data for this pitcher/season (needs 2+ qualifying pitch types, 100+ pitches each, and a qualifying commit point).";
+    status.textContent = "No Tunneling+ this season. It needs two pitch types thrown 100+ times each, one of them a fastball.";
   } finally {
     if (loadingBar && requestId === detailRequestId) loadingBar.classList.remove("active");
   }

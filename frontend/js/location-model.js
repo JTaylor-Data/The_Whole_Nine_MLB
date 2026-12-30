@@ -57,7 +57,7 @@ async function loadOverallLeaderboard(season, onRowClick) {
     renderLbList("lc-lb-top", lb.top || [], onRowClick);
     renderLbList("lc-lb-bottom", lb.bottom || [], onRowClick);
     const min = lb.min_pitches || 300;
-    if (captionEl) captionEl.textContent = `Minimum ${min} pitches to qualify. * = 2020, a 60-game season.`;
+    if (captionEl) captionEl.textContent = `Minimum ${min} pitches. * = 60-game season.`;
   } catch (err) {
     document.getElementById("lc-lb-top").innerHTML = `<div class="muted">Failed to load.</div>`;
     document.getElementById("lc-lb-bottom").innerHTML = "";

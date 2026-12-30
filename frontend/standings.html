@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Standings - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=70" />
+  <link rel="stylesheet" href="css/theme.css?v=71" />
   <link rel="stylesheet" href="css/winter-leagues.css?v=3" />
   <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png" />
@@ -42,7 +42,7 @@
     </div>
     <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&(m.season_phase!=='REGULAR_SEASON'||m.season_started===false)){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
     <div class="muted" style="font-size:12px; margin-bottom:10px;">
-      Best record in the league is highlighted. Standings are calculated from final game scores.
+      The best record in the league is highlighted.
     </div>
 
     <div id="divisions-mount"></div>
@@ -51,7 +51,7 @@
 
   <script src="js/api.js?v=23"></script>
   <script src="js/gradient.js?v=24"></script>
-  <script src="js/nav.js?v=130"></script>
+  <script src="js/nav.js?v=131"></script>
   <script src="js/season-select.js?v=21"></script>
   <script src="js/winter-leagues.js?v=4"></script>
   <script src="js/winter-standings.js?v=2"></script>

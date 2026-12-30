@@ -1094,3 +1094,7 @@ tr.roster-highlight { background: var(--bark-tint); }
 .yr-menu.open { display: block; }
 .yr-menu button { display: block; width: 100%; text-align: left; font: inherit; font-size: 13px; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--forest-dark); cursor: pointer; }
 .yr-menu button:hover { background: var(--bark-tint); }
+
+/* Data credit at the bottom of every page (initCredits in nav.js) */
+.site-credits { padding: 12px 24px 18px; text-align: center; font-size: 12px; color: var(--text-muted); }
+.site-credits a { color: var(--forest); font-weight: 600; }

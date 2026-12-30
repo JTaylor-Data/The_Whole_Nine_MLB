@@ -63,14 +63,14 @@ function rosterHtml(data) {
     label = `${data.roster_round_label} Roster`;
     const pulledDate = data.roster_pulled_at ? data.roster_pulled_at.slice(0, 10) : null;
     note = `Official submitted ${data.roster_round_label} roster`
-      + (pulledDate ? ` (pulled ${pulledDate})` : "")
-      + ". Stats shown are regular-season numbers from Statcast.";
+      + (pulledDate ? ` (as of ${pulledDate})` : "")
+      + ". Stats are from the regular season.";
   } else if (data.is_real_postseason_roster) {
     label = "Playoff Roster (Estimated)";
-    note = "Postseason is underway — roster estimated from regular-season usage (PA/starts/appearances). Pull a round-specific postseason roster to see the official submitted list.";
+    note = "Estimated from regular-season playing time. The official roster isn't in yet.";
   } else {
     label = "Projected Playoff Roster";
-    note = "First-pass estimate from real current-season usage (PA for batters, starts/appearances for pitchers) among players who've actually played for this team this season and aren't on the IL — not a simulation of real 26-man roster rules.";
+    note = "Estimated from this season's playing time. Injured players are left out.";
   }
 
   const topBatters = topIndices(data.lineup, "war", 3, "desc");

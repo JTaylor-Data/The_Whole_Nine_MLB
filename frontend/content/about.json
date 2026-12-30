@@ -1,7 +1,6 @@
 {
   "_meta": {
-    "description": "Prose content for the main About page. All numbers reference stored artifacts via validation_results.json or scoring_policy.json. Status draft = needs owner review before publishing.",
-    "status": "draft"
+    "description": "Text of the About page."
   },
   "goal": {
     "status": "draft",
@@ -17,30 +16,21 @@
   },
   "model_blurbs": {
     "status": "draft",
-    "stuff_plus": "Grades the physical shape of a pitch: velocity, movement, spin, and release geometry, independent of where it was thrown or the count.",
-    "location_plus": "Grades where a pitch was thrown relative to the zone and the count, independent of what the pitch itself looks like.",
-    "tunneling_plus": "Grades how indistinguishable a pitcher's pitches look from each other, from release all the way to the plate.",
-    "deception_plus": "Grades release mechanics (arm slot, extension, release point) as predictors of outcomes, independent of pitch shape."
+    "stuff_plus": "How good the pitch itself is: velocity, movement and spin.",
+    "location_plus": "Where the pitch is thrown, given the count.",
+    "tunneling_plus": "How alike a pitcher's pitches look before the hitter has to decide.",
+    "deception_plus": "How the delivery plays: arm angle, extension and release point."
   },
   "known_limitations": {
     "status": "draft",
     "items": [
-      "All four models explain a small share of per-pitch variance (R² 0.0002–0.007): a real signal, but a thin slice of any single pitch.",
-      "Stuff+'s out-of-sample stability (r=0.558) trails its in-sample fit (r=0.907), suggesting some memorization of pitcher-season patterns.",
-      "Location+ measures where a pitch ended up, not intent: a missed spot that lands well still scores as good command.",
-      "Deception+ can still partly track pitcher identity through arm slot and extension (ICC 0.90–0.99), even after removing the most identity-prone features.",
-      "Small samples are noisy. Only Stuff+ currently applies shrinkage, so scores under ~300 pitches should be read with caution.",
-      "All four models include season as a feature and need an annual retrain once a new season accumulates enough data."
-    ]
-  },
-  "future_work": {
-    "status": "draft",
-    "items": [
-      "Pitcher archetype profiles: group by arsenal shape and sequencing style rather than a single ranked score.",
-      "Run the pitcher-holdout identifiability audit (done for Stuff+ and Deception+) on Location+ as well.",
-      "Video-derived biomechanics for Deception+: pose tracking from broadcast video to capture timing and concealment Statcast doesn't record.",
-      "A combined view showing all four scores for one pitcher side-by-side, with disagreement between them highlighted.",
-      "Finish integrating the 3D tunneling viewer prototype into the site."
+      "The scores say little about any single pitch. They mean more over a full season.",
+      "Stuff+ holds up less well on pitchers it never trained on (r = 0.56 year to year) than on those it did (0.91). Tested on v3, not yet on v4.",
+      "Location+ sees where a pitch ended up, not where it was meant to go. A lucky miss still scores well.",
+      "Tunneling+ is only weakly tied to a pitcher's results the next season (r = −0.15 with xFIP).",
+      "Deception+ partly recognizes the pitcher, because arm slot and extension barely change from year to year.",
+      "Small samples are noisy. Be careful with scores under about 300 pitches.",
+      "Stuff+ and Location+ use the season as an input, so they need retraining as new seasons come in."
     ]
   }
 }

@@ -326,8 +326,7 @@ def get_pitcher_summary(pitcher_id: int, season: int, conn=Depends(get_conn)):
     }
     if not qualified:
         result["qualification_note"] = (
-            f"Below minimum ({LEADERBOARD_MIN_PITCHES} pitches required; "
-            f"this pitcher threw {n_total} in {season})."
+            f"Under the {LEADERBOARD_MIN_PITCHES}-pitch minimum ({n_total} thrown), so read this with caution."
         )
     if season == 2020:
         result["season_asterisk"] = True
