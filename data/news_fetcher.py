@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 import requests
 
+from pulls.checks import require
+
 RSS_URL = "https://www.mlb.com/feeds/news/rss.xml"
 TIMEOUT = 15
 
@@ -80,8 +82,9 @@ def fetch_and_store(db_path: str = "mlb_data.db", max_items: int = 10) -> int:
     resp = requests.get(RSS_URL, timeout=TIMEOUT)
     resp.raise_for_status()
     fetched_at = datetime.utcnow().isoformat()
-    rows = [(i["headline"], i["source_url"], i["pub_date"], i["priority"], fetched_at)
-            for i in _parse_rss(resp.text)[:max_items]]
+    items = _parse_rss(resp.text)
+    require(items, ("headline", "source_url"), "MLB news feed")
+    rows = [(i["headline"], i["source_url"], i["pub_date"], i["priority"], fetched_at) for i in items[:max_items]]
 
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.execute("PRAGMA journal_mode=WAL")

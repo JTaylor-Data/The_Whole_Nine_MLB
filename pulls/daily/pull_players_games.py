@@ -23,8 +23,12 @@ import os
 import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from pulls.checks import require  # noqa: E402
 
 DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 STATSAPI_BASE = "https://statsapi.mlb.com/api/v1"
@@ -226,6 +230,8 @@ def run(since_date=None):
     player_ids = get_distinct_player_ids(conn, since_date)
     print(f"Looking up {len(player_ids)} distinct players...")
     people, failures = fetch_people(player_ids)
+    if people or (player_ids and not failures):  # the upsert below would blank teams and positions
+        require(people, ("name", "team_id", "position", "bats", "throws", "active_flag"), "MLB people")
 
     conn.executemany(
         "INSERT INTO players (player_id, name, team_id, position, bats, throws, active_flag) "
@@ -273,6 +279,8 @@ def run(since_date=None):
             print(f"  ERROR: schedule lookup failed for {year_start} to {year_end}: {e}")
             years_failed += 1
 
+    if not years_failed:
+        require(list(schedule.values()), ("home_team", "away_team"), "MLB schedule")
     games_saved, missing_games = _save_games(conn, distinct_game_ids, schedule)
     print(f"Inserted/updated {games_saved} games.")
     if missing_games:

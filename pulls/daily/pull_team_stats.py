@@ -42,6 +42,7 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent.parent))
 from config.model_policy import CURRENT_SEASON as DEFAULT_SEASON  # noqa: E402  (bump CURRENT_SEASON, not this)
+from pulls.checks import require  # noqa: E402
 ROLLING_WINDOW_DAYS = 30
 
 
@@ -91,7 +92,10 @@ def _park_factors(season):
             "type": "year", "year": season, "batSide": "", "stat": "index_wOBA", "condition": "All",
             "rolling": rolling, "parks": "mlb"}, headers=SAVANT_HEADERS, timeout=60)
         resp.raise_for_status()
-        data = json.loads(re.search(r"var data = (\[.*?\]);", resp.text, re.S).group(1))
+        block = re.search(r"var data = (\[.*?\]);", resp.text, re.S)
+        if not block:  # no park factors published for the season yet
+            continue
+        data = json.loads(block.group(1))
         out.update({int(d["main_team_id"]): float(d["index_runs"]) for d in data})
     return out
 
@@ -164,6 +168,12 @@ def run(season: int):
     for column, block in (("fip", "pitching"), ("fip_30d", "pitching_30d")):
         for row, fip in zip(rows, _league_fips([r.pop(block) for r in rows])):
             row[column] = fip
+
+    # A number this season already has must not come back blank for every team.
+    stored = [c for c in ("ops", "era", "bullpen_era", "fip", "ops_30d", "era_30d", "fip_30d", "baserunning_value",
+                          "war", "park_factor")
+              if conn.execute(f"SELECT COUNT({c}) FROM team_stats_snapshot WHERE season = ?", (season,)).fetchone()[0]]
+    require(rows, stored, "team stats")
 
     now = __import__("datetime").datetime.now().isoformat()
     conn.executemany(

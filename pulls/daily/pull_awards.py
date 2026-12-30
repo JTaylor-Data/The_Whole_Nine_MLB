@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 FIRST_SEASON = 2015
 from config.model_policy import CURRENT_SEASON
+from pulls.checks import require  # noqa: E402
 
 # Awards to pull with their display abbreviation
 AWARD_IDS = {
@@ -74,6 +75,8 @@ def pull_season(season: int, conn: sqlite3.Connection):
                 continue
             resp.raise_for_status()
             recipients = resp.json().get("awards", [])
+            if recipients:
+                require([r.get("player") or {} for r in recipients], ("id",), award_id)
             for r in recipients:
                 pid = r.get("player", {}).get("id")
                 if pid:

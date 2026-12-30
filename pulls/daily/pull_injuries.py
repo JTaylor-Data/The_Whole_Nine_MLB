@@ -42,6 +42,7 @@ from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent.parent))
 from config import season_calendar  # noqa: E402
 from config.model_policy import CURRENT_SEASON as DEFAULT_SEASON  # noqa: E402  (bump CURRENT_SEASON, not this)
+from pulls.checks import require  # noqa: E402
 
 # Minimum stint length per IL type - a real MLB roster rule, not a guess.
 MIN_STINT_DAYS = {"D7": 7, "D10": 10, "D15": 15, "D60": 60}
@@ -119,9 +120,13 @@ def run(season: int):
             if i % 10 == 0:
                 print(f"  ...{i}/{len(team_ids)} teams")
 
-    if not rows and season_calendar.phase() == season_calendar.REGULAR_SEASON:
+    stored, dated = conn.execute("SELECT COUNT(*), COUNT(start_date) FROM il_status").fetchone()
+    # Only in winter does MLB really empty every injured list.
+    if not rows and stored and season_calendar.phase() != season_calendar.WINTER:
         conn.close()
         raise RuntimeError("MLB listed nobody on any injured list; kept the stored list")
+    if dated and len(rows) >= 10:  # not one start date among this many: the transaction wording changed
+        require(rows, ("start_date",), "injured list transactions")
     now = datetime.now().isoformat()
     conn.execute("DELETE FROM il_status")
     conn.executemany(

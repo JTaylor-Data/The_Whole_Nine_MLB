@@ -41,6 +41,7 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent.parent))
 from config.model_policy import CURRENT_SEASON as DEFAULT_SEASON  # noqa: E402  (bump CURRENT_SEASON, not this)
+from pulls.checks import require  # noqa: E402
 
 TEAM_SLUGS = {
     "Arizona Diamondbacks": "dbacks",
@@ -269,6 +270,11 @@ def run(season: int):
             r["height_weight"], r["bats"], r["throws"], headshot,
             season, gp, k_pct, bb_pct, ops, era, now,
         ))
+
+    # A stat the season already has must not come back blank for every prospect.
+    stats = ("gp", "k_pct", "bb_pct", "ops", "era")
+    stored = [name for i, name in enumerate(stats) if any(line[i] is not None for line in stored_stats.values())]
+    require([dict(zip(stats, line)) for _, _, line in results.values()], stored, "prospect stats")
 
     conn.executemany(
         "INSERT INTO prospects (mlb_id, season, name, position, is_pitcher, team_id, "

@@ -17,6 +17,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from pulls.daily.pull_players_games import STATSAPI_BASE  # noqa: E402
+from pulls.checks import require  # noqa: E402
 
 DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 FIRST_RUN_DAYS = 120
@@ -61,7 +62,9 @@ def run(db_path=DB_PATH):
                             params={"sportId": 1, "startDate": start, "endDate": end.isoformat()})
         resp.raise_for_status()
         mlb_teams = {r[0] for r in conn.execute("SELECT team_id FROM teams")}
-        rows = {r for r in _rows(resp.json().get("transactions", []), mlb_teams) if r[1] >= start}
+        transactions = resp.json().get("transactions", [])
+        require(transactions, ("typeCode", "date", "description", "toTeam"), "MLB transactions")
+        rows = {r for r in _rows(transactions, mlb_teams) if r[1] >= start}
         if rows:  # an empty answer keeps what is stored
             conn.execute("DELETE FROM team_moves WHERE move_date >= ?", (start,))
             conn.executemany("INSERT OR REPLACE INTO team_moves VALUES (?, ?, ?, ?)", sorted(rows))
