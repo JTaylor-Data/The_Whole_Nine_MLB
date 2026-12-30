@@ -9,18 +9,20 @@
 .hm-dark[src$="/109.svg"], .hm-dark[src$="/121.svg"] { filter: brightness(0) invert(1); } /* these two vanish on their own team color */
 
 .hm-head { display: flex; align-items: center; gap: 6px; padding: 10px 14px; }
-.hm-head h2 { font-size: 15.5px; margin-right: auto; }
+.hm-head h2 { font-size: 14.7px; margin-right: auto; }
 .hm-head h2 small { margin-left: 4px; }
 .hm-head small, .hm-head a, .hm-head span { font-size: 12.5px; font-weight: 700; color: var(--text-muted); }
 .hm-head a:hover, .hm-models-head a:hover { text-decoration: underline; }
 
+.hm-band { background: var(--bark-tint); border-bottom: 1px solid var(--border); padding: 16px 0 18px; }
+
+/* --- Player search: a larger box than on the other pages --- */
+.hm-in .player-search-input { height: 58px; padding-left: 54px; border: 2px solid var(--forest); border-radius: 10px; font-size: 19px; font-weight: 600; box-shadow: 0 2px 6px rgba(27, 67, 50, 0.12);
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231B4332' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E") no-repeat 18px 50% / 22px; }
+
 /* --- What'd You Miss --- */
-.hm-band { background: var(--bark-tint); border-bottom: 1px solid var(--border); padding: 18px 0; }
-.hm-top { display: flex; align-items: center; justify-content: flex-end; gap: 24px; margin-bottom: 14px; }
-.hm-top h1 { margin: 0 auto 0 0; font-size: 25px; }
-.hm-top h1 span { margin-left: 8px; font-size: 14.5px; font-weight: 600; color: var(--text-muted); }
-.hm-top .player-search { flex: 0 1 420px; }
-.hm-top .player-search-input { height: 40px; font-size: 15px; }
+#hm-title { margin: 16px 0 14px; font-size: 24px; }
+#hm-title span { margin-left: 8px; font-size: 14.5px; font-weight: 600; color: var(--text-muted); }
 .hm-hero { --h: clamp(306px, 38vh, 380px); display: grid; grid-template-columns: calc(var(--h) * 16 / 9); grid-auto-flow: column; grid-auto-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: var(--h); gap: 8px 14px; }
 .hm-stage { position: relative; border-radius: var(--radius); overflow: hidden; background: #000; }
 .hm-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
@@ -75,7 +77,7 @@
 .hm-article { flex: 1; display: grid; grid-template-columns: 200px 1fr; align-items: center; color: inherit; }
 .hm-article > div { align-self: stretch; display: flex; align-items: center; padding: 8px 14px; border-right: 1px solid var(--border); }
 .hm-article > img { width: 100%; height: 100%; object-fit: cover; }
-.hm-article caption { padding-bottom: 1px; text-align: left; font: 800 14px "Segoe UI", sans-serif; color: var(--forest-dark); }
+.hm-article caption { padding-bottom: 1px; text-align: left; font-size: 13.5px; color: var(--forest-dark); }
 .hm-article td:nth-child(2) { background: var(--bark-tint); font-weight: 400; }
 .hm-article > span { padding: 10px 16px; }
 .hm-article b { font-size: 15.5px; line-height: 1.28; color: var(--forest-dark); }
@@ -87,7 +89,7 @@
 .hm-models-head a { font-size: 12.5px; font-weight: 700; }
 .hm-models { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .hm-model { padding: 12px 14px 14px; background: var(--surface); color: inherit; }
-.hm-model h3 { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; white-space: nowrap; }
+.hm-model h3 { font-size: 14.2px; display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; white-space: nowrap; }
 .hm-model h3 small { font-size: 11.5px; font-weight: 400; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
 .hm-model h3 i { margin-left: auto; padding: 1px 4px; border-radius: 4px; background: var(--bark-tint); font: 700 10px "Segoe UI", sans-serif; color: var(--bark); }
 .hm-model table { table-layout: fixed; }
@@ -107,9 +109,8 @@
 }
 @media (max-width: 860px) {
   .hm-in { padding: 0 14px; }
-  .hm-top { flex-direction: column; align-items: stretch; gap: 10px; }
-  .hm-top h1 { margin: 0; font-size: 21px; }
-  .hm-top .player-search { flex: none; }
+  .hm-in .player-search-input { height: 52px; font-size: 17px; }
+  #hm-title { margin: 14px 0 10px; font-size: 21px; }
   .hm-hero { display: flex; flex-direction: column; gap: 10px; }
   .hm-stage { aspect-ratio: 16 / 9; }
   .hm-item { flex: none; padding-top: 9px; padding-bottom: 9px; }

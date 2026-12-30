@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Trends - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=71" />
+  <link rel="stylesheet" href="css/theme.css?v=72" />
   <style>
     :root {
       --accent: var(--forest-light);
@@ -38,6 +38,8 @@
       overflow-y: auto;
       overflow-x: visible;
     }
+    /* A scrolling panel would cut off the search results, which are wider than it is */
+    .trends-controls:has(.player-search-input:focus) { overflow: visible; }
     .control-block { display: flex; flex-direction: column; gap: 8px; }
     .control-label {
       font-size: 10px; font-weight: 700; letter-spacing: 0.9px;
@@ -327,7 +329,7 @@
   <script src="js/api.js?v=23"></script>
   <script src="js/player-context.js?v=2"></script>
   <script src="js/nav.js?v=131"></script>
-  <script src="js/player-search.js?v=28"></script>
+  <script src="js/player-search.js?v=29"></script>
   <script src="js/trends.js?v=15"></script>
 </body>
 </html>

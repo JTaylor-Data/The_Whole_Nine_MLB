@@ -89,7 +89,7 @@ def check_body(conn):
     """Stored heights and weights of everyone on a roster against the Stats API, which is where
     Savant's player pages get them too."""
     ids = sorted(r[0] for r in conn.execute("SELECT DISTINCT player_id FROM rosters").fetchall())
-    live = {i: (h, w) for batch in chunked(ids, PEOPLE_BATCH_SIZE) for i, h, w in pull_player_body._fetch_batch(batch)}
+    live = {i: (h, w) for batch in chunked(ids, PEOPLE_BATCH_SIZE) for i, h, w, _ in pull_player_body._fetch_batch(batch)}
     stored = {i: (h, w) for i, h, w in conn.execute("SELECT player_id, height_in, weight_lb FROM player_body")}
     problems = 0
     for label, n in (("height", 0), ("weight", 1)):

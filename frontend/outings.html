@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Outing Breakdown - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=71" />
+  <link rel="stylesheet" href="css/theme.css?v=72" />
   <style>
     /* -- Controls -------------------------------------------------- */
     /* Outing select hidden until a pitcher is chosen */
@@ -121,25 +121,6 @@
     table.outing-table tr.outing-all-row { border-top: 2px solid var(--border); font-weight: 700; }
     table.outing-table tr.outing-all-row td { border-bottom: none; }
 
-    /* -- Player search dropdown ------------------------------------ */
-    /* Reuse the shared .player-search wrapper from index.html */
-    .player-search { position: relative; }
-    .player-search-dropdown {
-      position: absolute; top: 100%; left: 0; right: 0; z-index: 200;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 5px; max-height: 220px; overflow-y: auto;
-      box-shadow: var(--shadow); display: none;
-    }
-    .player-search-item { padding: 7px 10px; cursor: pointer; font-size: 13px;
-      display: flex; justify-content: space-between; gap: 8px; }
-    .player-search-item:hover { background: var(--surface-alt); }
-    .player-search-item .search-role { font-size: 10px; color: var(--text-muted); font-weight: 700; }
-    .player-search-heading { padding: 4px 10px; font-size: 9px; font-weight: 800; text-transform: uppercase;
-      letter-spacing: 0.5px; color: var(--text-muted); border-bottom: 1px solid var(--border);
-      background: var(--surface-alt); }
-    .player-search-empty { padding: 8px 10px; font-size: 12px; color: var(--text-muted); }
-    .player-search-input { width: 100%; }
-
     /* -- Pitch sequence chart ------------------------------------- */
     .seq-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
     .seq-legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--text-muted); }
@@ -221,7 +202,7 @@
   <script src="js/gradient.js?v=24"></script>
   <script src="js/nav.js?v=131"></script>
   <script src="js/player-context.js?v=2"></script>
-  <script src="js/player-search.js?v=28"></script>
+  <script src="js/player-search.js?v=29"></script>
   <script src="js/outings.js?v=10"></script>
 </body>
 </html>

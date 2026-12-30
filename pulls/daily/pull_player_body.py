@@ -1,8 +1,9 @@
-"""Stores each player's height and weight in player_body, for the player card header
-(read through analytics/player_body.py).
+"""Stores each player's height, weight and MLB debut year in player_body, for the player card header
+and the search results (read through analytics/player_body.py).
 
-Like birth dates, each run looks up only players with nothing stored yet. Weights drift over a
-career, so the weekly run (`refresh=True`) re-reads everyone on a stored roster too.
+Like birth dates, each run looks up only players with nothing stored yet, plus anyone in the search
+list who has no debut year. Weights drift over a career, so the weekly run (`refresh=True`) re-reads
+everyone on a stored roster too.
 
     python pulls/daily/pull_player_body.py
 """
@@ -23,7 +24,8 @@ DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 CREATE_SQL = """CREATE TABLE IF NOT EXISTS player_body (
     player_id INTEGER PRIMARY KEY,
     height_in INTEGER,   -- total inches, from the Stats API's "6' 7\\"" text
-    weight_lb INTEGER
+    weight_lb INTEGER,
+    debut_year INTEGER   -- NULL until the player's first MLB game
 )"""
 
 _HEIGHT = re.compile(r"(\d+)'\s*(\d+)")
@@ -38,8 +40,11 @@ def parse_height(text):
 def _ids_to_fetch(conn, refresh):
     stored = "SELECT player_id FROM player_body"
     everyone = "SELECT player_id FROM players UNION SELECT player_id FROM rosters"
-    sql = (f"{everyone} EXCEPT {stored}" if not refresh
-           else f"{everyone} EXCEPT {stored} UNION SELECT player_id FROM rosters")
+    no_debut = ("SELECT player_id FROM qualified_players JOIN player_body USING (player_id) "
+                "WHERE debut_year IS NULL")
+    sql = f"{everyone} EXCEPT {stored} UNION {no_debut}"
+    if refresh:
+        sql += " UNION SELECT player_id FROM rosters"
     return sorted(r[0] for r in conn.execute(sql).fetchall() if r[0] is not None)
 
 
@@ -49,9 +54,9 @@ def _fetch_batch(batch):
     resp.raise_for_status()
     rows = []
     for p in resp.json().get("people", []):
-        h, w = parse_height(p.get("height")), p.get("weight")
-        if h or w:
-            rows.append((p["id"], h, w))
+        h, w, debut = parse_height(p.get("height")), p.get("weight"), p.get("mlbDebutDate")
+        if h or w or debut:
+            rows.append((p["id"], h, w, int(debut[:4]) if debut else None))
     return rows
 
 
@@ -59,10 +64,12 @@ def run(db_path=DB_PATH, refresh=False):
     conn = sqlite3.connect(db_path)
     try:
         conn.execute(CREATE_SQL)
+        if "debut_year" not in {c[1] for c in conn.execute("PRAGMA table_info(player_body)")}:
+            conn.execute("ALTER TABLE player_body ADD COLUMN debut_year INTEGER")
         ids = _ids_to_fetch(conn, refresh)
         with ThreadPoolExecutor(max_workers=8) as pool:
             rows = [r for batch in pool.map(_fetch_batch, chunked(ids, PEOPLE_BATCH_SIZE)) for r in batch]
-        conn.executemany("INSERT OR REPLACE INTO player_body VALUES (?, ?, ?)", rows)
+        conn.executemany("INSERT OR REPLACE INTO player_body VALUES (?, ?, ?, ?)", rows)
         conn.commit()
     finally:
         conn.close()

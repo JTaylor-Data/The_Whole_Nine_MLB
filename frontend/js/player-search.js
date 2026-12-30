@@ -12,8 +12,24 @@
  * from changing the current player shared across tabs (Compare uses it).
  * onSelect's second argument is true when the user did the picking.
  */
+const PLAYER_SEARCH_RESULTS = 5;
+
+// One result: team logo, name, then the facts (position, bats/throws, height, weight, years). A fact that is
+// missing leaves its column empty. prospects.js uses it too, for its own search. attrs go on the row.
+function playerSearchCard(teamId, name, facts, attrs) {
+  return `
+    <div class="player-search-item" ${attrs}>
+      <i><img src="https://www.mlbstatic.com/team-logos/${teamId}.svg" alt="" onerror="this.remove()" /></i>
+      <b>${name}</b>${facts.map((f) => `<span>${f ?? ""}</span>`).join("")}
+    </div>`;
+}
+
+const playerSearchHeading = (title, facts) =>
+  `<div class="player-search-heading"><i></i><b>${title}</b>${facts.map((f) => `<span>${f}</span>`).join("")}</div>`;
+
 function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCurrent = true } = {}) {
   let allPlayers = [];
+  let ranked = []; // allPlayers in the order results show
   let matches = [];
   let activeIndex = -1;
   if (!inputEl.hasAttribute("aria-label")) inputEl.setAttribute("aria-label", "Search for a player");
@@ -33,6 +49,31 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
   function roleTag(p) {
     if (p.role === "pitcher") return `${p.throws || "?"}-${p.pitcher_role || "RP"}`;
     return `${p.bats || "?"}HH`;
+  }
+
+  function facts(p) {
+    const position = p.role === "pitcher" ? p.pitcher_role || "P" : p.position;
+    const height = p.height_in && `${Math.floor(p.height_in / 12)}'${p.height_in % 12}"`;
+    const years = p.debut_year && (p.debut_year < p.latest_season ? `${p.debut_year}\u2013${p.latest_season}` : p.debut_year);
+    return [position, `${p.bats || "?"}/${p.throws || "?"}`, height, p.weight_lb && `${p.weight_lb} lb`, years];
+  }
+
+  // Current players first, then the most years in MLB. "Current" is the latest season of most players, so the first
+  // days of a new season don't push everyone who hasn't played yet below the retired.
+  function rank(players) {
+    const count = {};
+    players.forEach((p) => { count[p.latest_season] = (count[p.latest_season] || 0) + 1; });
+    const current = Math.max(...Object.keys(count).filter((s) => count[s] === Math.max(...Object.values(count))));
+    const years = (p) => p.latest_season - (p.debut_year || p.latest_season);
+    return [...players].sort((a, b) => (b.latest_season >= current) - (a.latest_season >= current)
+      || years(b) - years(a) || a._folded.localeCompare(b._folded));
+  }
+
+  // A name with a word that starts with the query beats one that only contains it.
+  function closest(q) {
+    const found = ranked.filter((p) => p._folded.includes(q));
+    const starts = (p) => ` ${p._folded}`.includes(` ${q}`);
+    return [...found.filter(starts), ...found.filter((p) => !starts(p))].slice(0, PLAYER_SEARCH_RESULTS);
   }
 
   function render(query) {
@@ -57,7 +98,7 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
       // p._folded is precomputed once in load() below, not re-folded
       // (normalize + regex replace) on every single keystroke against the
       // full ~1-2K player list.
-      matches = allPlayers.filter((p) => p._folded.includes(q)).slice(0, 40);
+      matches = closest(q);
       if (!matches.length) {
         dropdownEl.innerHTML = `<div class="player-search-empty">No matches</div>`;
         dropdownEl.style.display = "block";
@@ -65,15 +106,8 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
       }
     }
 
-    const heading_html = heading ? `<div class="player-search-heading">${heading}</div>` : "";
-    dropdownEl.innerHTML = heading_html + matches
-      .map((p, i) => `
-        <div class="player-search-item" data-index="${i}">
-          <span>${p.name}</span>
-          <span class="player-search-role">${roleTag(p)}</span>
-        </div>
-      `)
-      .join("");
+    dropdownEl.innerHTML = playerSearchHeading(heading, ["Pos", "B/T", "Height", "Weight", "MLB years"])
+      + matches.map((p, i) => playerSearchCard(p.team_id, p.name, facts(p), `data-index="${i}"`)).join("");
     dropdownEl.style.display = "block";
     activeIndex = -1;
 
@@ -139,6 +173,7 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
       const players = await resp.json();
       const filtered = roleFilter ? players.filter((p) => p.role === roleFilter) : players;
       allPlayers = filtered.map((p) => ({ ...p, _folded: fold(p.name) }));
+      ranked = rank(allPlayers);
     },
     find(predicate) {
       return allPlayers.find(predicate);

@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from analytics.ages import ages_for
-from analytics.player_body import body_for
+from analytics.player_body import all_bodies, body_for
 from analytics.archetypes import ARCHETYPE_DESCRIPTIONS, classify_batter_archetype
 from analytics.boxscore import fetch_boxscore, pitcher_daily_stats
 from analytics.metrics import classify_pitcher_roles
@@ -571,7 +571,7 @@ def _table_to_rows(df, columns, fmt_map, league_avg_dict=None):
 
 @ttl_cache()
 def _all_players(conn, season):
-    """Every player the search box can find, with role and latest season."""
+    """Every player the search box can find, with role, latest season and what a result shows."""
     # One row per (player, role) across ALL seasons so inactive players still
     # appear in search. `latest_season` lets the frontend auto-select the
     # player's most recent active season instead of defaulting to the current
@@ -592,7 +592,7 @@ def _all_players(conn, season):
     if count == 0:
         rebuild_qualified_players(conn)
     df = pd.read_sql("""
-        SELECT pl.player_id, pl.name, pl.team_id, pl.bats, pl.throws,
+        SELECT pl.player_id, pl.name, pl.team_id, pl.position, pl.bats, pl.throws,
                qp.role, qp.latest_season
         FROM qualified_players qp
         JOIN players pl ON pl.player_id = qp.player_id
@@ -604,7 +604,8 @@ def _all_players(conn, season):
         left_on="player_id", right_index=True, how="left",
     )
     df.loc[df["role"] != "pitcher", "pitcher_role"] = None
-    return df
+    df = df.merge(all_bodies(conn), on="player_id", how="left")
+    return df.astype(object).where(df.notna(), None)
 
 
 @router.get("/players/all")
@@ -614,9 +615,6 @@ def list_all_players(
     conn=Depends(get_conn),
 ):
     records = _all_players(conn, season).to_dict(orient="records")
-    for r in records:
-        if "pitcher_role" in r:
-            r["pitcher_role"] = _clean(r["pitcher_role"])
     if q:
         q_lower = q.lower()
         records = [r for r in records if q_lower in str(r.get("name", "")).lower()]
