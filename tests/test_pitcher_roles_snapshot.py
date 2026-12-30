@@ -11,7 +11,8 @@ from analytics.player_page import player_last_n_games
 from api.routers.players import _pitcher_roles
 
 DB = os.environ.get("DB_PATH", "mlb_data.db")
-pytestmark = pytest.mark.skipif(not os.path.exists(DB), reason="needs the local database")
+pytestmark = [pytest.mark.needs_data,
+              pytest.mark.skipif(not os.path.exists(DB), reason="needs the local database")]
 
 
 def test_snapshot_roles_match_live_scan():

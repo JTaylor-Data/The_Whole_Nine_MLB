@@ -7,49 +7,42 @@ Verify:
 3. Handedness is NOT supposed to vary the movement/similar-pitcher computation
 4. Cache-stats endpoint returns data
 """
+import pytest
 import requests
 
-BASE = "http://localhost:8010"
+
+def _get(base_url, path):
+    return requests.get(f"{base_url}{path}", timeout=300).json()
 
 
-def test_stuff_leaderboard_season_varies():
+@pytest.mark.needs_data
+def test_stuff_leaderboard_season_varies(base_url):
     """Different seasons must return different data."""
-    r2026 = requests.get(f"{BASE}/api/stuff-model/leaderboard?season=2026", timeout=30).json()
-    r2025 = requests.get(f"{BASE}/api/stuff-model/leaderboard?season=2025", timeout=30).json()
-    assert r2026.get("season") == "2026" or r2026.get("season") == 2026
-    assert r2025.get("season") == "2025" or r2025.get("season") == 2025
-    # The pitchers listed should be different (not an exact match)
-    ids_2026 = {p["pitcher_id"] for p in r2026.get("pitchers", [])}
-    ids_2025 = {p["pitcher_id"] for p in r2025.get("pitchers", [])}
-    # At least some overlap is expected (active pitchers), but the scores differ
-    # — we can't assert complete disjointness. Just verify the response structure.
-    assert isinstance(ids_2026, set)
-    assert isinstance(ids_2025, set)
+    r2026 = _get(base_url, "/api/stuff-model/leaderboard?season=2026")
+    r2025 = _get(base_url, "/api/stuff-model/leaderboard?season=2025")
+    assert (r2026["season"], r2025["season"]) == (2026, 2025)
+    assert r2026["top"] and r2025["top"] and r2026["top"] != r2025["top"]
 
 
-def test_heatmap_hand_varies():
+@pytest.mark.needs_data
+def test_heatmap_hand_varies(base_url):
     """Heatmaps must differ by batter handedness (split=L vs split=R)."""
-    base_url = f"{BASE}/api/heatmaps/543037?season=2026"
-    r_L = requests.get(f"{base_url}&split=L", timeout=30).json()
-    r_R = requests.get(f"{base_url}&split=R", timeout=30).json()
-    import json
-    assert json.dumps(r_L, sort_keys=True) != json.dumps(r_R, sort_keys=True), \
+    path = "/api/heatmaps/543037?season=2026"
+    assert _get(base_url, f"{path}&split=L") != _get(base_url, f"{path}&split=R"), \
         "Heatmap split=L and split=R responses must differ"
 
 
-def test_heatmap_no_hand_differs_from_l_only():
+@pytest.mark.needs_data
+def test_heatmap_no_hand_differs_from_l_only(base_url):
     """Default split (R) must differ from split=L."""
-    base_url = f"{BASE}/api/heatmaps/543037?season=2026"
-    r_default = requests.get(base_url, timeout=30).json()
-    r_L = requests.get(f"{base_url}&split=L", timeout=30).json()
-    import json
-    assert json.dumps(r_default, sort_keys=True) != json.dumps(r_L, sort_keys=True), \
-        "Default split (R) must differ from split=L"
+    path = "/api/heatmaps/543037?season=2026"
+    assert _get(base_url, path) != _get(base_url, f"{path}&split=L"), "Default split (R) must differ from split=L"
 
 
-def test_location_leaderboard_returns_season():
+@pytest.mark.needs_data
+def test_location_leaderboard_returns_season(base_url):
     """Location leaderboard must include top/bottom lists and model_version."""
-    r = requests.get(f"{BASE}/api/location/leaderboard?season=2026", timeout=300).json()
+    r = _get(base_url, "/api/location/leaderboard?season=2026")
     assert "top" in r and "bottom" in r, f"Unexpected response keys: {list(r.keys())}"
     assert "model_version" in r, f"Missing model_version in response"
     assert isinstance(r["top"], list) and len(r["top"]) > 0, "top list empty"

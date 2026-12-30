@@ -12,6 +12,8 @@ from api.db import DB_PATH
 from api.routers.location_report import _pitcher_breakdown_cached
 from api.routers.players import get_pitcher_outing
 
+pytestmark = pytest.mark.needs_data
+
 
 @pytest.fixture
 def conn():

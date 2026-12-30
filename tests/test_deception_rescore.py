@@ -9,7 +9,7 @@ from api.routers.deception_report import _SCORES_PATHS
 from tools.maintenance.rescore_models import score_deception
 
 
-@pytest.mark.slow
+@pytest.mark.needs_data
 def test_rescore_reproduces_the_original_2025_scores():
     conn = sqlite3.connect(DB_PATH)
     try:

@@ -15,8 +15,6 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-BASE_URL = os.environ.get("TEST_BASE_URL", "http://localhost:8010")
-
 # Representative routes that previously carried (or could plausibly carry)
 # SHAP-shaped fields: the per-pitcher model breakdown endpoints.
 SHAP_FREE_ROUTES = [
@@ -84,26 +82,22 @@ def test_shap_never_imported_after_boot_and_warmup():
     )
 
 
+@pytest.mark.needs_data
 @pytest.mark.parametrize("route", SHAP_FREE_ROUTES)
-def test_route_has_no_shap_fields(route):
+def test_route_has_no_shap_fields(route, base_url):
     """No response from a model-breakdown route should carry a SHAP-named
     key or value, directly or nested."""
-    try:
-        resp = requests.get(f"{BASE_URL}{route}", timeout=30)
-    except requests.exceptions.ConnectionError:
-        pytest.skip(f"Server not running at {BASE_URL}")
+    resp = requests.get(f"{base_url}{route}", timeout=30)
     if resp.status_code != 200:
         pytest.skip(f"{route} returned {resp.status_code}, nothing to check")
     data = resp.json()
     assert not _contains_shap(data), f"{route} response still contains a SHAP-named field: {data}"
 
 
-def test_deception_shap_endpoint_is_gone():
+@pytest.mark.needs_data
+def test_deception_shap_endpoint_is_gone(base_url):
     """The old /api/deception/pitcher/{id}/shap endpoint must not exist."""
-    try:
-        resp = requests.get(f"{BASE_URL}/api/deception/pitcher/543037/shap?season=2025", timeout=30)
-    except requests.exceptions.ConnectionError:
-        pytest.skip(f"Server not running at {BASE_URL}")
+    resp = requests.get(f"{base_url}/api/deception/pitcher/543037/shap?season=2025", timeout=30)
     assert resp.status_code == 404, (
         f"Expected the removed SHAP endpoint to 404, got {resp.status_code}"
     )

@@ -6,6 +6,8 @@ import pytest
 from api.db import DB_PATH
 from api.routers import career, players, probable_pitchers, tunneling_report
 
+pytestmark = pytest.mark.needs_data
+
 
 @pytest.fixture(scope="module")
 def conn():
