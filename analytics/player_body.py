@@ -1,9 +1,12 @@
-"""Height and weight for the player card, from player_body (filled by pulls/daily/pull_player_body.py).
+"""Height and weight for the player card, and those plus the debut year for the search results, from
+player_body (filled by pulls/daily/pull_player_body.py).
 
-Returns nothing for a player (or a whole database) that hasn't been pulled yet, so the card just
+Returns nothing for a player (or a whole database) that hasn't been pulled yet, so the page just
 leaves them out.
 """
 import sqlite3
+
+import pandas as pd
 
 
 def body_for(conn, player_id):
@@ -21,3 +24,12 @@ def body_for(conn, player_id):
     if weight_lb:
         out["weight"] = weight_lb
     return out
+
+
+def all_bodies(conn):
+    """One row per player: player_id, height_in, weight_lb, debut_year. A column not stored yet is empty."""
+    try:
+        df = pd.read_sql("SELECT * FROM player_body", conn)
+    except pd.errors.DatabaseError:  # table not created yet
+        df = pd.DataFrame()
+    return df.reindex(columns=["player_id", "height_in", "weight_lb", "debut_year"])

@@ -119,13 +119,13 @@ async function hmPlaylistClips(frame) {
   return clips.sort((a, b) => !a.english - !b.english).slice(0, HM_ROWS);
 }
 
-// The playlist itself shows while its clips are being listed.
+// The playlist itself shows while its clips are being listed. The day goes on the performers only: LIDOM can take more
+// than a night to post a game, and neither YouTube address says when a video went up.
 async function hmWinterHero(playlist, day) {
   const top = await hmTry(getJSON(`/api/winter-leagues/top-performers?date=${day}`));
-  const performers = hmPerformers("Top winter performers", top?.leaders.ALL, hmWinterLogo);
+  const performers = hmPerformers(`Top winter performers <small>${hmShortDate(day)}</small>`, top?.leaders.ALL, hmWinterLogo);
   hmId("hm-hero").innerHTML = hmStage() + performers;
   hmId("hm-credit").textContent = "Clips: LIDOM on YouTube";
-  hmId("hm-date").textContent = formatDateLabel(day);
   const clips = await hmTry(hmPlaylistClips(hmPlay(playlist, "LIDOM on YouTube")));
   if (clips) hmClips(clips, "LIDOM", "YouTube", performers, "?autoplay=1");
   else await hmSeasonClips(performers);

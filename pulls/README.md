@@ -15,7 +15,7 @@ Scripts that pull data into `mlb_data.db`. Run from the repo root.
 | `pull_awards.py` | Awards (All-Star, MVP, Cy Young, ...) |
 | `refresh_mlb_stats.py` | Rosters, schedule, news |
 | `pull_birth_dates.py` | Birth dates, for players who have none stored |
-| `pull_player_body.py` | Height and weight |
+| `pull_player_body.py` | Height, weight and MLB debut year |
 | `pull_team_moves.py` | Trades, signings and other roster moves (Rosters page, homepage) |
 | `pull_prospects.py`, `pull_prospect_scouting.py` | Prospect rankings, stats by season and level, and scouting grades (weekly: Mondays, or when the stored rankings are over 7 days old) |
 

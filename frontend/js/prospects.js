@@ -358,7 +358,7 @@ function renderSearchMatches(query) {
     searchDropdown.style.display = "none";
     return;
   }
-  const matches = state.prospects.filter((p) => foldText(p.name).includes(q)).slice(0, 20);
+  const matches = state.prospects.filter((p) => foldText(p.name).includes(q)).slice(0, PLAYER_SEARCH_RESULTS); // in rank order
   if (!matches.length) {
     searchDropdown.innerHTML = `<div class="player-search-empty">No matches on this list</div>`;
     searchDropdown.style.display = "block";
@@ -366,15 +366,10 @@ function renderSearchMatches(query) {
   }
   searchDropdown.innerHTML = matches
     .map((p) => {
-      const tag = p.top100_rank != null
-        ? `Top 100 #${p.top100_rank}`
-        : state.view === "league" ? (p.team_name || "") : `#${p.org_rank}`;
-      return `
-        <div class="player-search-item" data-mlb-id="${p.mlb_id}">
-          <span>${p.name}</span>
-          <span class="player-search-role">${tag}</span>
-        </div>
-      `;
+      const [height, weight] = (p.height_weight || "").replace("' ", "'").replace("lbs", "lb").split(" / ");
+      const rank = p.top100_rank != null ? `Top 100 #${p.top100_rank}` : `Team #${p.org_rank}`;
+      return playerSearchCard(p.team_id, p.name, [p.position, `${p.bats || "?"}/${p.throws || "?"}`, height, weight, rank],
+        `data-mlb-id="${p.mlb_id}"`);
     })
     .join("");
   searchDropdown.style.display = "block";
