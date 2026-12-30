@@ -1,16 +1,19 @@
 # Tests
 
-Nothing here runs by itself. You run it.
+On GitHub, every push and pull request runs the tests that need no database, server or network, and `node --check`
+on each page script (`.github/workflows/tests.yml`). Everything else you run yourself.
 
 | Command | What runs | Time |
 |---|---|---|
+| `pytest -m "not full and not needs_data"` | What GitHub runs: no database needed | under a minute |
 | `pytest` | **Fast set**: everything not marked full | about 5 min |
-| `pytest -m ""` | **Everything**: fast set plus the 15 full tests | about 25 min |
+| `pytest -m ""` | **Everything**: fast set plus the full tests | about 25 min |
 | `pytest -m full` | Only the full tests | about 20 min |
 
-Needs `DB_PATH` pointing at a current database copy. A server on port 8010 is started for the run and stopped
-after, unless one is already running. The visit email, the weekly audit and the nightly refresh are the only
-things that run on the live site on their own, and none of them runs these tests.
+Tests marked `needs_data` need `DB_PATH` pointing at a current database copy. Mark a new test that way if it reads the
+database or asks a server. Those that ask a server use `TEST_BASE_URL` if it is set; otherwise one is started on a free
+port for the run and stopped after. The visit email, the weekly audit and the nightly refresh are the only things that
+run on the live site on their own, and none of them runs these tests.
 
 Run the full set before deploying a change to any number, formula or data pull.
 
@@ -25,13 +28,15 @@ Run the full set before deploying a change to any number, formula or data pull.
 ### Numbers agree with themselves
 | Test | Why |
 |---|---|
-| `test_consistency.py`: `test_api_meta`, `test_deception_meta`, `test_deception_leaderboard_2026` | Core pages return data |
-| `test_consistency.py`: 6 `test_splits_*` | Splits page: pitch-type and handedness splits answer, bad input gives 422 not a crash, no "UN" pitch type, no pitch type under 1% usage |
-| `test_consistency.py`: `test_deception_pitcher_score_cole_2026`, `test_deception_v2b_score_consistency` | Deception+ is present and matches its saved file |
-| `test_consistency.py`: `test_career_page_imports_correct_models`, `test_probable_pitchers_imports_correct_models` | Those pages use the live model versions, not old ones |
+| `test_consistency.py`: `test_meta_routes`, `test_deception_leaderboard_2026`, `test_deception_pitcher_route` | Core pages return data |
+| `test_consistency.py`: 4 `test_splits_*` | Splits page: handedness, home/away and pitch-type splits answer, bad input gives 422 not a crash, no untyped pitches and no pitch type under 1% usage |
+| `test_consistency.py`: `test_every_page_shows_the_same_stuff_and_location` | A pitcher's Stuff+ and Location+ are the same on the player page, Career and Probable Pitchers |
+| `test_consistency.py`: `test_player_page_deception_uses_its_own_season` | A past season's page shows that season's Deception+ |
+| `test_consistency.py`: `test_live_model_versions_have_their_score_files` | The live model versions ship saved scores for every season |
+| `test_score_formulas.py` | Stuff+ shrinkage and scaling, Location+, the Tunneling+ signs, percentile direction for each player-page bar, and the weekly Deception+ rescore replacing its season, on made-up data |
 | `test_tunneling_one_number.py`: 8 tests | A pitcher's Tunneling+ is the same on the player page, Career, Probable Pitchers and the Tunneling+ page |
 | `test_consistency.py`: `test_stuff_plus_parquet_version_is_v4`, `test_location_plus_parquet_version_is_v3`, `test_stuff_plus_parquet_and_db_agree_for_sample_pitchers` | The active score files are the right model version and agree with what pages show |
-| `test_cache_keys.py`: 4 tests | The cache keeps seasons and batter sides apart, so a 2025 request never gets 2026 data |
+| `test_cache_keys.py`: 4 tests | Different seasons and batter sides give different answers, so a 2025 request never gets 2026 data |
 | `test_cache_keys.py`: `test_cache_stats_endpoint` | The cache-stats page refuses anyone without the admin token |
 | `test_standings.py`: 4 tests, `test_playoff_scores.py`: 6 tests | Standings, series scores and the number of wild cards follow MLB, season by season |
 | `test_official_definitions.py`, `test_game_details.py`, `test_games_and_order.py`, `test_last_games.py` | Counts and rates follow MLB's and Savant's definitions, also in doubleheaders, seven-inning games and for traded players |
