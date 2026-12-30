@@ -100,7 +100,14 @@ function barRowsHtml(rows) {
     .join("");
 }
 
-function playerPanelHtml(player, role) {
+// Why a side has no bars: he didn't play that season, or played too little to be ranked.
+function noBarsText(player, role, season) {
+  const pitcher = role === "pitcher";
+  if (!player.played) return `This player didn't ${pitcher ? "pitch" : "bat"} in ${season}.`;
+  return `This player ${pitcher ? "didn't face enough batters" : "didn't get enough PAs"} to qualify this season.`;
+}
+
+function playerPanelHtml(player, role, season) {
   const logo = player.team_id ? `https://www.mlbstatic.com/team-logos/${player.team_id}.svg` : "";
   const groupsHtml = player.groups
     .map((g) => `
@@ -111,7 +118,7 @@ function playerPanelHtml(player, role) {
     `)
     .join("");
   const body = player.qualified === false || !player.groups.length
-    ? `<div style="padding:24px 16px;text-align:center;color:var(--muted,#6b7280);font-size:15px">This player ${role === "pitcher" ? "didn't face enough batters" : "didn't get enough PAs"} to qualify this season.</div>`
+    ? `<div style="padding:24px 16px;text-align:center;color:var(--muted,#6b7280);font-size:15px">${noBarsText(player, role, season)}</div>`
     : groupsHtml;
   return `
     <div class="compare-player-header">
@@ -156,8 +163,8 @@ async function loadCompare() {
     if (requestId === loadCompareRequestId) setPageLoading(false); // only the latest in-flight request controls the bar
   }
   if (requestId !== loadCompareRequestId) return;
-  document.getElementById("panel-a").innerHTML = playerPanelHtml(data.players[0], data.role);
-  document.getElementById("panel-b").innerHTML = playerPanelHtml(data.players[1], data.role);
+  document.getElementById("panel-a").innerHTML = playerPanelHtml(data.players[0], data.role, data.season);
+  document.getElementById("panel-b").innerHTML = playerPanelHtml(data.players[1], data.role, data.season);
 }
 
 (async function init() {

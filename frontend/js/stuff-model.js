@@ -208,6 +208,13 @@ async function loadPitcherLookup(pitcherId, season, playerName, cfg) {
   statusEl.textContent = "";
   if (loadingBar) loadingBar.classList.add("active");
   panelEl.innerHTML = "";
+  // The season menu belongs to one pitcher; picking another year of the same one keeps it (and keeps focus).
+  const seasonMenu = document.getElementById("sp-lookup-season");
+  if (seasonMenu.dataset.pitcher !== String(pitcherId)) {
+    document.getElementById("sp-lookup-season-wrap").style.display = "none";
+    seasonMenu.innerHTML = "";
+    seasonMenu.onchange = null;
+  }
 
   try {
     const [summary, breakdown] = await Promise.all([
@@ -242,6 +249,7 @@ async function loadPitcherLookup(pitcherId, season, playerName, cfg) {
         const lsEl = document.getElementById("sp-lookup-season");
         const seasonWrap = document.getElementById("sp-lookup-season-wrap");
         seasonWrap.style.display = "";
+        lsEl.dataset.pitcher = pitcherId;
         const scoredSeasons = career.map(r => r.season).sort((a,b)=>b-a);
         lsEl.innerHTML = scoredSeasons.map(s => `<option value="${s}"${s===season?" selected":""}>${s}</option>`).join("");
         lsEl.onchange = () => {

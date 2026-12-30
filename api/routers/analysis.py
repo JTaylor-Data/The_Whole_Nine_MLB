@@ -48,13 +48,14 @@ def compare_players(
     result = []
     for player_id in (player_id_a, player_id_b):
         name = _player_name(conn, player_id)
-        team_id = _team_for_season(conn, player_id, season, role) or conn.execute(
+        season_team = _team_for_season(conn, player_id, season, role)  # None: no pitches in this role that season
+        team_id = season_team or conn.execute(
             "SELECT team_id FROM players WHERE player_id = ?", (player_id,)).fetchone()[0]
         pct = player_percentiles(pool, player_id, polarity)
         groups = _percentile_groups(pct, labels, fmt, groups_def)
         # Not in the qualified pool = didn't reach the PA (batters) / batters-faced
         # (pitchers) minimum, so there are no percentiles to show; the page says so.
         result.append({"player_id": player_id, "name": name, "team_id": team_id, "groups": groups,
-                       "qualified": player_id in pool.index})
+                       "played": season_team is not None, "qualified": player_id in pool.index})
 
-    return {"split": split, "role": role, "players": result}
+    return {"split": split, "role": role, "season": season, "players": result}
