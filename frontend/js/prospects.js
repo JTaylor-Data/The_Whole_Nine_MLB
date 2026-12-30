@@ -125,6 +125,7 @@ async function loadLeagueWide() {
 }
 
 async function loadTeamSpecific() {
+  if (state.teamId == null) await loadTeamOptions(); // the list of teams failed to load earlier
   if (state.teamId == null) return;
   const data = await getJSON(`/api/prospects/team?team_id=${state.teamId}`);
   renderList(data.prospects, "org_rank");
@@ -424,10 +425,15 @@ prospectsMount.addEventListener("click", (e) => {
 async function loadProspects() {
   beginLoad();
   prospectsMount.innerHTML = `<div class="empty-state">Loading...</div>`;
-  if (state.view === "league") await loadLeagueWide();
-  else if (state.view === "team") await loadTeamSpecific();
-  else if (state.view === "performers") await loadProspectTopPerformers();
-  else await loadFarmRankings();
+  try {
+    if (state.view === "league") await loadLeagueWide();
+    else if (state.view === "team") await loadTeamSpecific();
+    else if (state.view === "performers") await loadProspectTopPerformers();
+    else await loadFarmRankings();
+  } catch (err) {
+    state.prospects = []; // nothing on screen to search
+    prospectsMount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
+  }
 }
 
 viewToggle.addEventListener("click", async (e) => {
@@ -461,8 +467,8 @@ positionFilter.addEventListener("change", () => {
 dateInput.addEventListener("change", () => { if (dateInput.value) loadProspects(); });
 
 (async function init() {
-  await loadTeamOptions();
-  const meta = await getJSON("/api/meta");
+  await loadTeamOptions().catch(() => {}); // the Team view asks again
+  const meta = await getMeta().catch(() => ({}));
   dateInput.defaultValue = meta.latest_game_date || todayStr();
   await loadProspects();
 })();

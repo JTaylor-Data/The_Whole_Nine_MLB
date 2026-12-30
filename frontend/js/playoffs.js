@@ -98,12 +98,15 @@ async function loadAll() {
   setPageLoading(true);
   try {
     await Promise.all([loadDivisionLeaders(), loadWildcard()]);
+  } catch (err) {
+    document.getElementById("division-leaders-mount").innerHTML = "";
+    document.getElementById("wildcard-mount").innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
   } finally {
     setPageLoading(false);
   }
 }
 
 (async function init() {
-  state.season = await seasonSelect.load();
+  state.season = await seasonSelect.load().catch(() => state.season);
   await loadAll();
 })();

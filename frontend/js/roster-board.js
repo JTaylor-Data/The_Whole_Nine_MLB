@@ -192,7 +192,9 @@ function rbRenderFreeAgents() {
 }
 async function rbLoadPartner(id) {
   rb.wantedPartner = id;
-  const b = await getJSON(`/api/roster-board/teams/${id}`);
+  let b;
+  try { b = await getJSON(`/api/roster-board/teams/${id}`); }
+  catch (err) { if (rb.wantedPartner === id) $("rb-pname").textContent = LOAD_ERROR; return; }
   if (rb.wantedPartner !== id) return;
   rb.partnerId = id;
   document.querySelectorAll("#rb-partners img").forEach((i) => i.classList.toggle("on", Number(i.dataset.id) === id));
@@ -211,9 +213,11 @@ const RB_MOVES = { TR: "Trade", SFA: "Signed", CLW: "Waiver claim", DES: "DFA", 
 async function rbLoadMoves() {
   if (!$("rb-p-mv").classList.contains("on")) return;
   const id = rb.teamId;
-  const moves = await getJSON(`/api/roster-board/teams/${id}/moves`);
-  if (id !== rb.teamId) return; // another team was picked while this loaded
   const pane = $("rb-p-mv");
+  let moves;
+  try { moves = await getJSON(`/api/roster-board/teams/${id}/moves`); }
+  catch (err) { if (id === rb.teamId) pane.innerHTML = `<p class="rb-none">${LOAD_ERROR}</p>`; return; }
+  if (id !== rb.teamId) return; // another team was picked while this loaded
   pane.innerHTML = moves.length ? "" : `<p class="rb-none">No recent moves.</p>`;
   let day = null;
   moves.forEach((m) => {
@@ -245,7 +249,9 @@ async function rbLoadTeam(id) {
   rb.wantedTeam = id;
   setPageLoading(true);
   let base;
-  try { base = await getJSON(`/api/roster-board/teams/${id}`); } finally { setPageLoading(false); }
+  try { base = await getJSON(`/api/roster-board/teams/${id}`); }
+  catch (err) { if (rb.wantedTeam === id) $("rb-foot").textContent = LOAD_ERROR; return; } // the old board stays
+  finally { setPageLoading(false); }
   // Only now does the board change teams: until then the old one is still on screen and can be edited.
   if (rb.wantedTeam !== id) return;
   rb.teamId = id; rb.base = base; rb.sent = {};
@@ -340,7 +346,8 @@ function rbInit() {
     if (rb.menuPlayer) rbOpenPlayer(rb.menuPlayer);
   };
 
-  getJSON("/api/roster-board/free-agents").then((fa) => { rb.freeAgents = fa; rbRenderFreeAgents(); });
+  getJSON("/api/roster-board/free-agents").then((fa) => { rb.freeAgents = fa; rbRenderFreeAgents(); })
+    .catch(() => { $("rb-chips").textContent = LOAD_ERROR; });
   getJSON("/api/roster-board/teams").then((teams) => {
     rb.teams = teams;
     const divs = [...new Set(teams.map((t) => t.division))].sort();
@@ -349,6 +356,6 @@ function rbInit() {
     if (!rbDivisionOf(rb.teamId)) rb.teamId = 141; // a link to a team that doesn't exist
     rbShowDivision(rbDivisionOf(rb.teamId));
     rbLoadTeam(rb.teamId);
-  });
+  }).catch(() => { $("rb-foot").textContent = LOAD_ERROR; });
 }
 rbInit();

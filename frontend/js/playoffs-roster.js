@@ -144,6 +144,9 @@ async function loadTeams() {
       await loadRoster();
     };
     await loadRoster();
+  } catch (err) {
+    document.getElementById("team-picker-mount").innerHTML = "";
+    document.getElementById("roster-mount").innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
   } finally {
     setPageLoading(false);
   }
@@ -153,11 +156,14 @@ async function loadRoster() {
   beginLoad();
   const mount = document.getElementById("roster-mount");
   mount.innerHTML = `<div class="empty-state">Loading roster...</div>`;
-  const data = await getJSON(`/api/playoffs/roster?team_id=${state.teamId}&season=${state.season}`);
-  mount.innerHTML = rosterHtml(data);
+  try {
+    mount.innerHTML = rosterHtml(await getJSON(`/api/playoffs/roster?team_id=${state.teamId}&season=${state.season}`));
+  } catch (err) {
+    mount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
+  }
 }
 
 (async function init() {
-  state.season = await seasonSelect.load();
+  state.season = await seasonSelect.load().catch(() => state.season);
   await loadTeams();
 })();
