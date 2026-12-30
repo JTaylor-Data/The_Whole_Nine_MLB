@@ -1928,7 +1928,7 @@ function _fmtChartDateFull(dateStr) {
 }
 
 // The rolling xwOBA line for one window, smoothed, with the league average drawn across it.
-function _buildXwobaChart(allPts, windowKey, lgAvg) {
+function _buildXwobaChart(allPts, windowKey, lgAvg, W) {
   // Determine horizon slice and smooth window
   let pts;
   let smoothK;
@@ -1948,7 +1948,7 @@ function _buildXwobaChart(allPts, windowKey, lgAvg) {
   const validSmoothed = smoothed.filter(v => v != null);
   if (!validSmoothed.length) return "";
 
-  const W = 540, H = 150, PAD = { top: 14, right: 20, bottom: 22, left: 44 };
+  const H = 150, PAD = { top: 14, right: 20, bottom: 22, left: 44 };
   const iW = W - PAD.left - PAD.right;
   const iH = H - PAD.top - PAD.bottom;
 
@@ -2078,7 +2078,7 @@ async function renderRollingXwoba(playerId, season) {
     const pts = _windowPts(activeWindow);
     const actualN = pts.length;
     const requestedN = activeWindow === "YR" ? null : parseInt(activeWindow, 10);
-    mount.innerHTML = _buildXwobaChart(allPts, activeWindow, lgAvg);
+    mount.innerHTML = _buildXwobaChart(allPts, activeWindow, lgAvg, Math.min(540, mount.clientWidth || 540)); // real width on phones, so labels stay readable
 
     // Caption: horizon mean xwOBA and league average
     const mean = _horizonMean(activeWindow);

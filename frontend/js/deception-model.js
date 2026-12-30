@@ -113,7 +113,7 @@ async function showLeaderboard(season) {
 function buildSeasonSelector(available, current, selId, onChange) {
   const sel = document.getElementById(selId);
   sel.innerHTML = "";
-  for (const s of [...available].reverse()) {
+  for (const s of [...available].sort((a, b) => b - a)) { // newest first
     const opt = document.createElement("option");
     opt.value = s;
     opt.textContent = s;

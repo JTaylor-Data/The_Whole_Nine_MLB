@@ -15,9 +15,6 @@ is added. Add it once MLB's numbers settle.
 
 ## Models
 
-**Hitter archetypes use the wrong denominator.** Their xBA and xSLG (`analytics/percentiles.py`) are divided by plate
-appearances instead of at-bats, which gives 44 of 1,006 hitters the wrong label.
-
 **Stuff+ v4's validation is mostly in-sample** (ND-09, ND-10, ND-11). Its target of tracking next season's xFIP at
 -0.30 or better was met on the corrected test (-0.350, pitchers it trained on); held-out pitchers gave -0.173, measured
 before `haa_residual` was added. The page still says "validation in progress". Never run for v4: year-to-year

@@ -54,8 +54,9 @@ The next 04:00 refresh fetches the game days the copy does not have. Visit count
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
-| `DB_PATH` | Yes | `/data/mlb_data.db` | Path to the SQLite database on the Fly volume |
-| `ADMIN_TOKEN` | Recommended | (no auth) | Secures admin data-pull and cache-refresh endpoints |
+| `DB_PATH` | On the server | `mlb_data.db` in the folder the app is started from | Path to the SQLite database (`fly.toml` sets `/data/mlb_data.db`) |
+| `ADMIN_TOKEN` | For admin actions | (unset: every admin request is refused) | Secures the admin data-pull and cache endpoints |
+| `HEARTBEAT_URL` | No | (unset: nothing is sent) | Address pinged when a night's update finishes, for an outside alarm |
 
 ---
 
@@ -65,13 +66,13 @@ The next 04:00 refresh fetches the game days the copy does not have. Visit count
 python -m uvicorn api.main:app --port 8010
 ```
 
-No env vars needed — defaults to `mlb_data.db` in the repo root with no admin auth.
+No env vars needed: the database defaults to `mlb_data.db` in the repo root, and admin endpoints refuse every request until `ADMIN_TOKEN` is set. Set `SKIP_WARMUP=1` to stop the app pulling new data.
 
 ---
 
 ## Files That Don't Go to the Host
 
-`.gitignore` already excludes:
+`.gitignore` and `.dockerignore` already exclude:
 - `mlb_data.db` — lives on the Fly volume, not in git
 - `Archive/` and most of `diagnostics/` — not needed at runtime (see `.dockerignore`)
 - `__pycache__/`, `*.pyc`

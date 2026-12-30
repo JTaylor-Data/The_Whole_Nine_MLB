@@ -67,7 +67,7 @@ function rosterHtml(data) {
       + ". Stats are from the regular season.";
   } else if (data.is_real_postseason_roster) {
     label = "Playoff Roster (Estimated)";
-    note = "Estimated from regular-season playing time. The official roster isn't in yet.";
+    note = "Estimated from regular-season playing time. Not the official roster.";
   } else {
     label = "Projected Playoff Roster";
     note = "Estimated from this season's playing time. Injured players are left out.";
@@ -94,7 +94,7 @@ function rosterHtml(data) {
         <tbody>${data.bench.length ? data.bench.map((b) => batterRowHtml(b, false)).join("") : '<tr><td colspan="7" class="muted">No bench candidates found.</td></tr>'}</tbody>
       </table>
 
-      <div class="roster-section-title">Rotation (Top 3) <span class="muted" style="font-weight:400;">- best WAR highlighted</span></div>
+      <div class="roster-section-title">Rotation${data.roster_round_label ? "" : " (Top 3)"} <span class="muted" style="font-weight:400;">- best WAR highlighted</span></div>
       <table class="data-table" style="margin-bottom:18px;">
         <thead><tr><th>Player</th><th>IP</th><th>GS</th><th>ERA</th><th>K%</th><th>BB%</th><th>WAR</th></tr></thead>
         <tbody>${data.rotation.length ? data.rotation.map((p, i) => pitcherRowHtml(p, "gs", topRotation.has(i))).join("") : '<tr><td colspan="7" class="muted">No starters found.</td></tr>'}</tbody>
