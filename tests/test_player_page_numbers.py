@@ -80,3 +80,19 @@ def test_career_location_plus_is_the_player_page_score(monkeypatch):
     assert shown == round(pitcher_score(None, 2026, 1, league_raw=raw), 1)
     assert shown > 105
     assert career._pitcher_scores_live(3, 2026)["location_plus"] is None
+
+
+def test_xba_and_xslg_are_per_at_bat():
+    from analytics.percentiles import batter_percentile_metrics
+    from tests.test_unqualified_batter import COLUMNS
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE pitches (%s)" % ", ".join(f"{k} {v}" for k, v in COLUMNS.items()))
+    conn.execute("CREATE TABLE player_advanced_stats (season INT, player_id INT, sprint_speed REAL, oaa REAL, "
+                 "barrel_pct_batting REAL, avg_ev_batting REAL, arm_strength REAL)")
+    # a single, a strikeout, a walk and a sacrifice fly: two at-bats
+    for events, xba, xslg in [("single", 0.8, 1.2), ("strikeout", None, None), ("walk", None, None),
+                              ("sac_fly", None, None)]:
+        conn.execute("INSERT INTO pitches (season, batter_id, events, woba_denom, estimated_ba_using_speedangle, "
+                     "estimated_slg_using_speedangle) VALUES (2026, 1, ?, 1, ?, ?)", (events, xba, xslg))
+    row = batter_percentile_metrics(conn, 2026, player_id=1).loc[1]
+    assert (row["xba"], row["xslg"]) == pytest.approx((0.4, 0.6))

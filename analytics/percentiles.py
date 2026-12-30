@@ -22,7 +22,7 @@ import pandas as pd
 from analytics.metrics import compute_vaa, compute_barrel, primary_fastball
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, STRIKE_DESCRIPTIONS,
-    IN_ZONE_CODES, OUT_ZONE_CODES, STRIKEOUT_EVENTS, WALK_EVENTS, HBP_EVENTS, UNFINISHED_PA_EVENTS,
+    IN_ZONE_CODES, OUT_ZONE_CODES, STRIKEOUT_EVENTS, WALK_EVENTS, HBP_EVENTS, UNFINISHED_PA_EVENTS, NOT_AB_EVENTS,
 )
 
 # Duplicated from analytics/player_page.py deliberately, not imported - that
@@ -502,8 +502,11 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     qualifying = d["woba_denom"] == 1
     d["_qualifying"] = qualifying
     d["_xwoba_q"] = d["estimated_woba_using_speedangle"].where(qualifying)
-    d["_xslg_q"] = d["estimated_slg_using_speedangle"].where(qualifying)
-    d["_xba_q"] = d["estimated_ba_using_speedangle"].where(qualifying)
+    # xBA and xSLG are per at-bat (no walks, hit batters or sacrifices); a strikeout has no estimate and adds 0.
+    at_bat = d["events"].notna() & ~d["events"].isin(NOT_AB_EVENTS)
+    d["_at_bat"] = at_bat
+    d["_xslg_ab"] = d["estimated_slg_using_speedangle"].where(at_bat)
+    d["_xba_ab"] = d["estimated_ba_using_speedangle"].where(at_bat)
     # competitive_swings' per-batter 10th-percentile threshold, computed
     # once via groupby.transform (pandas' own optimized per-group reduction)
     # instead of calling the function fresh per batter. Per-batter, so
@@ -517,8 +520,9 @@ def _batter_pool_batch(conn, where, params, batch_ids, advanced):
     extra = pd.DataFrame(index=g.size().index)
     q_denom = g["_qualifying"].sum()
     extra["xwoba"] = _safe_div(g["_xwoba_q"].sum(), q_denom)
-    extra["xslg"] = _safe_div(g["_xslg_q"].sum(), q_denom)
-    extra["xba"] = _safe_div(g["_xba_q"].sum(), q_denom)
+    ab = g["_at_bat"].sum()
+    extra["xslg"] = _safe_div(g["_xslg_ab"].sum(), ab)
+    extra["xba"] = _safe_div(g["_xba_ab"].sum(), ab)
     extra["bat_speed"] = g["_bat_speed_kept"].mean()
     extra["swing_length"] = g["_swing_length_kept"].mean()
     extra["attack_angle"] = g["_attack_angle_kept"].mean()
