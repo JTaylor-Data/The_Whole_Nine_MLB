@@ -27,7 +27,7 @@ from api import past_season_snapshot
 from api.cache import ttl_cache
 from api.db import get_conn
 from analytics.tunneling_pair_composite import (
-    composite_leaderboard, pitcher_composite_detail, season_all_pairs,
+    composite_leaderboard, pitcher_composite_detail,
 )
 
 router = APIRouter(prefix="/api/tunneling")
@@ -57,19 +57,9 @@ def get_pitcher_detail(pitcher_id: int, season: int):
 
 @ttl_cache()
 def _cached_season_pairs(conn, season):
-    """The season-wide pair table (every qualifying pitch-type pair, every
-    pitcher, with composite scores) - the slow call (~minutes). Cached here
-    AND separately in api/routers/players.py's _tunneling_pair_season();
-    the two caches are independent stores (ttl_cache keys per decorated
-    function), so each pays its own first-request cost, but both call the
-    identical season_all_pairs() and therefore always agree.
-
-    Reads the precomputed parquet (via players._tunneling_pair_season) when one exists; the live
-    computation took ~30 s locally and minutes on the production machine, for whoever opened a
-    season's Tunneling+ page first."""
+    """Every pitcher's pitch pairs for a season, with their scores: the same table the player page reads."""
     from api.routers.players import _tunneling_pair_season
-    pairs = _tunneling_pair_season(conn, season)
-    return pairs if pairs is not None else season_all_pairs(conn, season)
+    return _tunneling_pair_season(conn, season)
 
 
 @ttl_cache()

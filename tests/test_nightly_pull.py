@@ -4,7 +4,6 @@ import sqlite3
 import pandas as pd
 import pytest
 
-from analytics import stuff_model
 from api import pull, scheduler
 from config import season_calendar
 from pulls.daily import pull_statcast
@@ -96,7 +95,6 @@ def test_problems_are_emailed_before_the_transitions_and_when_they_raise(monkeyp
     monkeypatch.setattr(pull.transitions, "run_due", broken)
     monkeypatch.setattr(pull.cache, "clear_current_season", lambda season: None)
     monkeypatch.setattr(pull.boxscore, "clear_cache", lambda: None)
-    monkeypatch.setattr(stuff_model, "clear_cache", lambda season: None)
     monkeypatch.setattr(pull, "_precompute_tunneling_pairs", lambda season: None)
     monkeypatch.setattr(pull, "warm_cache_sync", lambda full=True: None)
     monkeypatch.setattr(pull.refresh_window, "end", lambda: None)
