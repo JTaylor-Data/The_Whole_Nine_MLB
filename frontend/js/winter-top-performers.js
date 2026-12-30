@@ -50,9 +50,8 @@ async function wlLoadPerformers(day) {
 async function showWinterPerformers() {
   if (!(await wlStart(wlLoadPerformers))) return false;
   document.getElementById("performers-note").textContent =
-    "The day's best lines in the Dominican (LIDOM), Venezuelan (LVBP) and Mexican Pacific (LMP) leagues, hitters and "
-    + "pitchers together. Same score as the MLB page: hitters get 4 per HR, 3 per H, 2 per RBI and 1 per SB; pitchers "
-    + "get 3 per inning and 2 per K, and lose 4 per ER and 1 per H. OPS and ERA are for this winter season.";
+    "The Dominican (LIDOM), Venezuelan (LVBP) and Mexican Pacific (LMP) leagues, ranked by points. Hitters: 4 per HR, "
+      + "3 per H, 2 per RBI, 1 per SB. Pitchers: 3 per inning, 2 per K, -4 per ER, -1 per H. OPS and ERA are this winter's.";
   // Games are mostly at night, so open on the last day before today that had some
   const played = wlSeason.game_days.filter((d) => d < wlSeason.today).pop();
   wlLoad(played || wlSeason.today);

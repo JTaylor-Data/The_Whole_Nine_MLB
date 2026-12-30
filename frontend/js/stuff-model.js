@@ -1,13 +1,9 @@
 /**
  * Stuff+ page (v4, rebuilt 2026-10-02).
- * Template-driven: reads config from content/stuff_page.json and
- * numbers from content/validation_results.json (the script that built it is in the
- * owner's local archive, tools_archive/).
- * No number may be typed directly into this file, use the content files.
+ * The text comes from content/stuff_page.json, the scores from /api/stuff-model.
  *
  * URL query string reflects state: ?season=&pitch=&pitcher=
- * Sections: header, leaderboard, pitcher lookup, pitch-type leaderboard,
- *           under-the-hood (4 cards + version history).
+ * Sections: header, pitcher lookup, leaderboard, pitch-type leaderboard, version history.
  */
 
 // pitch-type display names
@@ -52,12 +48,10 @@ async function renderHeader(cfg, meta) {
   const badgeEl = document.getElementById("sp-version-badge");
   const titleEl  = document.getElementById("sp-title-text");
   const blurbEl  = document.getElementById("sp-opening-blurb");
-  const scaleEl  = document.getElementById("sp-scale-statement");
   const footerEl = document.getElementById("sp-meta-footer");
 
   titleEl.textContent = cfg.title || "Stuff+";
   blurbEl.textContent = cfg.opening_blurb || "";
-  scaleEl.textContent = cfg.scale_statement || "";
   renderFeatureBubbles(cfg);
 
   const status = cfg.stuff_status || "provisional";
@@ -66,10 +60,7 @@ async function renderHeader(cfg, meta) {
   if (status === "validated") badgeEl.classList.add("validated");
 
   if (meta) {
-    footerEl.textContent =
-      `Model: ${meta.display_name || meta.active_version}` +
-      (meta.model_hash_sha256 ? ` · hash ${meta.model_hash_sha256.slice(0, 16)}…` : "") +
-      (meta.trained_at ? ` · trained ${meta.trained_at.slice(0, 10)}` : "");
+    footerEl.textContent = meta.trained_at ? `Trained ${meta.trained_at.slice(0, 10)}` : "";
   }
 }
 
@@ -110,10 +101,10 @@ async function loadOverallLeaderboard(season, cfg, onRowClick) {
     renderLbList("sp-lb-top",    lb.top    || [], onRowClick);
     renderLbList("sp-lb-bottom", lb.bottom || [], onRowClick);
 
-    const ast2020 = Number(season) === 2020 ? " <span class='sp-asterisk' title='" + (cfg.season_2020_note || "60-game season") + "'>*</span> 2020: 60-game season, not in training data." : "";
+    const ast2020 = Number(season) === 2020 ? " <span class='sp-asterisk' title='" + (cfg.season_2020_note || "60-game season") + "'>*</span> 60-game season, not in the training data." : "";
     captionEl.innerHTML =
-      (cfg.leaderboard_caption || `Minimum ${cfg.leaderboard_min_pitches || 200} pitches to qualify.`) +
-      " KN pitchers score below average by construction. Pitchouts, eephus, unclassified, AB/CS codes excluded." +
+      (cfg.leaderboard_caption || `Minimum ${cfg.leaderboard_min_pitches || 200} pitches.`) +
+      " Knuckleballers always score low. Rare pitch types are left out." +
       ast2020;
 
     const fn = document.getElementById("sp-lb-footnotes-top");
@@ -138,7 +129,7 @@ function renderPitcherSummary(summary, cfg) {
     ? `<div class="sp-summary-pct">${ordinal(Math.round(summary.percentile))} percentile among ${summary.n_qualified_in_pool} qualified pitchers</div>`
     : "";
   const unq    = !summary.qualified
-    ? `<div class="sp-unqualified">${summary.qualification_note || "Below minimum pitch threshold: score shown but not qualified."}</div>`
+    ? `<div class="sp-unqualified">${summary.qualification_note || "Under the 200-pitch minimum, so read this with caution."}</div>`
     : "";
   return `
     <div class="sp-summary">
@@ -292,7 +283,7 @@ async function loadPitchTypeLeaderboard(season, pitchType, n, cfg) {
     renderLbList("sp-pt-lb-top",    lb.top    || [], null);
     renderLbList("sp-pt-lb-bottom", lb.bottom || [], null);
 
-    let note = `Minimum ${lb.min_pitches || 100} pitches of type ${pitchType} to qualify.`;
+    let note = `Minimum ${lb.min_pitches || 100} pitches of this type.`;
     if (count < 20 && count > 0) note += ` Only ${count} pitchers qualified.`;
     if (!count) note = `No pitchers with ≥ ${lb.min_pitches || 100} ${pitchType} pitches in ${season}.`;
     const ast2020 = Number(season) === 2020 ? " 2020: 60-game season." : "";

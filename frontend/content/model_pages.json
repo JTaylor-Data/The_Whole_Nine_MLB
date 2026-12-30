@@ -1,104 +1,45 @@
 {
   "_meta": {
-    "description": "Per-model page content: opening blurbs, scale statements, evolution history. All draft. Numbers come from scoring_policy.json and validation_results.json.",
-    "status": "draft"
+    "description": "Names and links of the model cards on the About page, and the version history on the Location+ and Tunneling+ pages."
   },
   "stuff_plus": {
-    "status": "draft",
     "slug": "stuff-model.html",
     "title": "Stuff+",
     "badge_code": "STF+",
-    "badge_class": "badge-stuff",
-    "active_version": "v4",
-    "version_badge": "v4, validation in progress",
-    "stuff_v4_status": "provisional",
-    "opening_blurb": "Stuff+ grades the physical shape of a pitch: velocity, movement (horizontal and induced vertical break), spin rate, spin axis, how that shape separates from the pitcher's own primary fastball, and, added in v4, the horizontal approach angle residual (haa_residual), which captures how much the pitch bends toward or away from the batter relative to what its release geometry predicts. It does not know where the pitch was thrown, what the count was, or who threw it. A 100 is league average for that season; 10 points is one standard deviation. The model uses a single LightGBM regressor trained to predict per-pitch delta run expectancy.",
-    "scale_statement": "100 = league average that season. 10 points = 1 standard deviation of the qualified pitcher population.",
-    "available_seasons": [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026],
-    "season_2020_asterisk": true,
-    "season_2020_note": "2020 was a 60-game season and was not part of the model's training data; treat with caution.",
-    "min_pitches_caption": "Leaderboard shows pitchers with 200 or more pitches that season. Per-type view requires 100 or more pitches of that type.",
-    "features_v4": [
-      "release_speed", "effective_speed", "release_spin_rate", "spin_axis",
-      "hb", "ivb", "vaa_residual", "axis_differential",
-      "velo_sep_vs_primary_fb", "hb_sep_vs_primary_fb", "ivb_sep_vs_primary_fb",
-      "haa_residual",
-      "pitch_type", "p_throws", "stand", "season"
-    ],
-    "feature_notes": {
-      "haa_residual": "Horizontal approach angle (degrees, arm-side mirrored) minus its per-pitch-type OLS expectation given plate_x, release_pos_x, and velocity. Leakage-checked: |r| with plate_x = 0.009, |r| with release_pos_x = 0.084, both below 0.10 threshold.",
-      "season": "Retained: ablation of the season feature was ruled underpowered, 30% holdout at 5-fold CV could not distinguish drop from noise.",
-      "effective_speed": "Retained: same underpowered finding as season."
-    },
-    "training_note": "Trained once on all seasons 2016–2026 (excluding 2020). Every season including 2020 is scored by the single model. 2020 is flagged with an asterisk.",
-    "evolution": {
-      "status": "draft",
-      "items": [
-        "v1 (original): single LightGBM regressor on raw velo/movement/spin. Included release_extension, release_pos_x, release_pos_z, arm_angle (shared with what became Deception+).",
-        "v2: same architecture; arm_angle added explicitly as a feature. Spin axis added. Minor feature changes.",
-        "v3: arm_angle, release_extension, release_pos_x_as, release_pos_z removed entirely and moved to Deception+-exclusive. Added fastball-separation features (velo_sep_vs_primary_fb, hb_sep_vs_primary_fb, ivb_sep_vs_primary_fb) and axis_differential (seam-shifted-wake proxy). Full ablation study in Methodology/STUFF_V3_REPORT.md. Trained 2016-2026.",
-        "v4 (current, promoted 2026-10-02): added haa_residual (horizontal approach angle residual). Season and effective_speed retained (ablation underpowered). Trained once 2016–2026 excl. 2020; all 11 seasons scored. v3→v4 pitcher-season correlation r=0.97 (2021–2025, ≥300 pitches)."
-      ]
-    }
+    "badge_class": "badge-stuff"
   },
   "location_plus": {
-    "status": "live",
     "slug": "location-model.html",
     "title": "Location+",
     "badge_code": "LOC+",
     "badge_class": "badge-loc",
-    "opening_blurb": "Location+ grades where a pitch was thrown relative to the strike zone and the count, independent of what the pitch does in the air. It fills the deliberate gap left by Stuff+ and Tunneling+, which both exclude plate location by design. The model uses five LightGBM classifiers (predicting swing probability, called-strike probability, whiff probability, foul probability, and batted-ball type distribution) combined through a COUNT-SPECIFIC run-value table to produce a per-pitch expected run value. The count-specific table is the key v3 fix: a called strike on 3-2 is worth ~7.8x more than on 0-0 in run expectancy terms; v2 used a single pooled mean and missed this entirely.",
-    "scale_statement": "100 = league average among qualified pitchers that season. 10 points = 1 standard deviation. Minimum 300 pitches to receive a score (111 for 2020 60-game season).",
-    "available_seasons": [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026],
-    "min_pitches_caption": "Leaderboard and scores require 300 or more pitches that season (111 for 2020).",
     "evolution": {
-      "status": "live",
       "items": [
-        "v1 (original): single LightGBM regressor on plate_x, plate_z, count, pitch_type, stand. Developed a sign flip (ERA r = -0.257, xFIP r = -0.507): higher score was predicting worse pitchers, and by 2024→2025 YoY stability collapsed to r = 0.009.",
-        "v2 (promoted 2026-09-21): five-classifier decomposed-event architecture. Each outcome (swing, called strike, whiff, foul, BIP type) is predicted separately and combined via a fixed (non-count-specific) run-value table. Sign flip resolved (ERA r = +0.208, xFIP r = +0.349). Stability restored. Trained 2015-2026.",
-        "v3 (current, promoted 2026-10-02): count-specific run-value table fixes the core v2 defect. S1 baseline adjustment adopted (subtracts league mean xRV per pitch-type × count × stand × season cell), improves BB% correlation from r=−0.590 to r=−0.667. No empirical-Bayes shrinkage (split-half r_SB at 300 = 0.815 >> 0.70 threshold). 2020 excluded from training; scored by averaging 2019/2021 model predictions. Qualification threshold raised to 300 pitches (split-half reliability r_SB=0.815 at 300+ pitches per half). Trained 2015-2026 excl. 2020."
+        "<b>v1:</b> one model predicted a pitch's run value from where it crossed the plate, the count, the pitch type and the batter's side. It came out backwards: higher scores went to worse pitchers, and 2024 scores said almost nothing about 2025 (r = 0.01).",
+        "<b>v2:</b> split the job into five models that predict what happens to a pitch: a swing, called strike, whiff, foul, or the kind of contact. Those chances are turned into runs. Better pitchers scored higher again, but every count used the same run values.",
+        "<b>v3 (current):</b> each outcome is worth what it saves or costs in that exact count, so a called strike counts about 8 times more at 3-2 than at 0-0. Pitches are also compared with the league average for the same pitch type, count and batter side. The minimum rose to 300 pitches."
       ]
     }
   },
   "tunneling_plus": {
-    "status": "draft",
     "slug": "tunneling-model.html",
     "title": "Tunneling+",
     "badge_code": "TUN+",
     "badge_class": "badge-tunnel",
-    "opening_blurb": "Tunneling+ grades how indistinguishable a pitcher's pitches look from each other at the hitter's decision point, and how far apart they end up by the plate. The live version is a hand-built, pair-type-normalized geometric composite, not a trained model: real pairwise distances between every pitch of type A and every pitch of type B that season, scored directly, with no ML step in between.",
-    "scale_statement": "100 = league average among qualifying pitch-type pairs that season. 10 points = 1 standard deviation. A pitcher needs 2+ qualifying pitch types (100+ pitches each) and a qualifying commit point to produce a pair.",
-    "available_seasons": [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026],
-    "min_pitches_caption": "Leaderboard requires 2+ qualifying pitch-type pairs; each pair needs 100+ pitches of both types and a qualifying commit point.",
     "evolution": {
-      "status": "draft",
       "items": [
-        "v1 (original): pair-level geometry model. decision_similarity_plus and plate_separation_plus (geometric mean) per pitch-type pair, usage-weighted into a pitcher score. Still powers the separate Tunneling+ 3D viewer only, on its own static per-season files.",
-        "v2 attempt: single LightGBM regressor on lag-context (up to 6 pitches back) geometry features. Developed a sign flip (ERA r = -0.218, xFIP r = -0.348).",
-        "v3: lag-regressor with corrected lag features, real per-pitcher SHAP. A 2026 diagnostic found its predictive power came from pitch-type identity, not the geometric distances themselves - an unresolved red flag, retired.",
-        "v2 (ML): five-classifier decomposed-event architecture on the same lag features, promoted 2026-09-21, sign flip resolved. No per-pitcher explainability. Retired in favor of the hand-built composite below.",
-        "Current live model: hand-built, pair-type-normalized z-score composite of (-commit distance, +divergence, +shape break), per pitch-type pair, usage-weighted into a pitcher score. No ML involved. The same composite that powers the pair table on each pitcher's own Overview page. YoY xFIP r = -0.108, ERA r = -0.056 (both 95% CIs exclude zero, 2021-2026 pooled)."
+        "<b>v1:</b> a formula that compared each pair of a pitcher's pitch types: how close together they were when the hitter decides, and how far apart they ended up at the plate. Pairs were averaged by how often they were thrown. The 3D viewer still uses this version.",
+        "<b>v2:</b> looked at pitches actually thrown back to back, instead of the average path of each pitch type, and gave each pitcher their own decision point. Back-to-back pitches of the same type were left out. It tested several formulas next to the first trained models.",
+        "<b>v3:</b> replaced the formula with one trained model that looked back up to six pitches in the at-bat, including repeats of the same pitch type. It came out backwards: higher scores went to worse pitchers.",
+        "<b>v2, rebuilt:</b> five trained models, one for each outcome of a pitch, like Location+. Better pitchers scored higher again, but the scores depended mostly on which pitch types were thrown, not on how well they tunneled.",
+        "<b>Current:</b> back to a formula, with no trained model. Each pair is scored on how alike the pitches look when the hitter decides, how far they separate after that, and how much they stray from a straight path. Pairs are compared with others of the same two pitch types, then averaged by usage."
       ]
     }
   },
   "deception_plus": {
-    "status": "draft",
     "slug": "deception-model.html",
     "title": "Deception+",
     "badge_code": "DEC+",
-    "badge_class": "badge-dec",
-    "opening_blurb": "Deception+ grades a pitcher's body and release mechanics as predictors of outcomes independent of pitch shape. Features include arm angle, extension, release position, season-level variability in those measures, and pitcher height and weight. It does not know pitch velocity, movement, or spin (those are Stuff+'s job). The model covers 2021–2026, limited by arm_angle availability in Statcast data. Year-over-year stability is the weakest of the four models (r² = 0.17–0.34), likely because arm angle and release position are highly correlated (r = 0.79 leaguewide) and the model partially captures pitcher identity rather than delivery mechanics. A computer-vision pipeline using broadcast video is in R&D to recover features not in Statcast.",
-    "scale_statement": "100 = league average that season (2026 only currently scored). 10 points = 1 standard deviation.",
-    "available_seasons": [2021, 2022, 2023, 2024, 2025, 2026],
-    "available_seasons_note": "arm_angle was not available in Statcast before mid-2020. 2026 is the only season currently served (no season selector wired).",
-    "min_pitches_caption": "No explicit pitch-count minimum. Requires arm_angle data and a pitcher bio record (height, weight).",
-    "evolution": {
-      "status": "draft",
-      "items": [
-        "v1 (current): LightGBM regressor on arm_angle, release_extension, release_pos_x_as, release_pos_z, plus season-level std features and height/weight. These four mechanics features were moved from Stuff+ to Deception+-exclusive in Stuff+ v3. LOSO CV on 2021–2025; retrained on 2021–2026 in September 2026.",
-        "v2 / v3 (R&D, not live): exploratory decomposed-event architecture applied to Deception+ features. Diagnostic showed no improvement over v1 in YoY stability or predictive validity.",
-        "v4 (planned, not built): computer-vision pipeline using pose tracking from broadcast video to recover leg-lift timing, delivery length, and ball concealment, the features that probably drive delivery deception but that Statcast does not provide."
-      ]
-    }
+    "badge_class": "badge-dec"
   }
 }

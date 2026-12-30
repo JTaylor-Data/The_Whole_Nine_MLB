@@ -198,7 +198,7 @@ function renderTeamCard(data) {
   const logo = `https://www.mlbstatic.com/team-logos/${data.team_id}.svg`;
   const sos = data.metrics.remaining_sos;
   const sosNote = sos && sos.n_games_remaining != null
-    ? `<div class="tc-seq-note" style="margin-top:2px;">${sos.n_games_remaining} games remaining &middot; rank 30 = hardest schedule &middot; updates as opponents' records do</div>`
+    ? `<div class="tc-seq-note" style="margin-top:2px;">${sos.n_games_remaining} games left &middot; rank 30 = hardest schedule</div>`
     : "";
   document.getElementById("team-card-body").innerHTML = `
     <div class="tc-header">
@@ -339,7 +339,22 @@ document.addEventListener("keydown", (e) => {
   e.target.click();
 });
 
+// The data credit at the bottom of every page (the bracket page is left out). To remove it, delete this, its call
+// below and .site-credits in theme.css.
+function initCredits() {
+  if (/playoffs-bracket/.test(location.pathname)) return;
+  const el = document.createElement("footer");
+  el.className = "site-credits";
+  el.innerHTML = 'Data: <a href="https://baseballsavant.mlb.com" target="_blank" rel="noopener">Baseball Savant</a> &middot; '
+    + '<a href="https://www.mlb.com/stats" target="_blank" rel="noopener">MLB Stats API</a> &middot; '
+    + '<a href="https://www.fangraphs.com" target="_blank" rel="noopener">FanGraphs</a>';
+  const homeFooter = document.querySelector(".hm-foot");
+  if (homeFooter) homeFooter.before(el);
+  else document.body.append(el);
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  initCredits();
   initNav();
   initSubNav();
   syncOutingTab();

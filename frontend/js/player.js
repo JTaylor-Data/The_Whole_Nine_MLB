@@ -240,7 +240,7 @@ const pctColor = (pct) => gradientColor(pct);
 // Definitions for metrics whose exact meaning visitors ask about; shown as the
 // info-icon tooltip on the percentile row unless the backend sent its own note.
 const METRIC_DEFINITIONS = {
-  pull_air_pct: "Pull Air%: fly balls, line drives and popups hit more than 15° toward the pull side, as a share of all batted balls.",
+  pull_air_pct: "Balls in the air pulled more than 15°, as a share of all batted balls.",
 };
 
 function renderPercentileGroups(groups, colorFn, layout) {
@@ -255,7 +255,7 @@ function renderPercentileGroups(groups, colorFn, layout) {
           const noteText = m.note || METRIC_DEFINITIONS[m.key];
           const noteIcon = noteText ? `<span class="rt-note-icon" title="${noteText}">&#9432;</span>` : "";
           const rowCls = m.qualified === false ? "rt-row rt-row-unqualified" : "rt-row";
-          const unqTitle = m.qualified === false ? ` title="Doesn't meet the qualifying threshold this season/split - shown against the real qualified population, shaded to distinguish it from a qualified player's percentile."` : "";
+          const unqTitle = m.qualified === false ? ` title="Not qualified. Ranked against players who are."` : "";
           return `
             <div class="${rowCls}"${unqTitle}>
               <div class="rt-label">${m.label}${noteIcon}</div>
@@ -303,7 +303,7 @@ function renderPercentiles(groups) {
   if (heading && card && card.dataset.anyUnqualified === "1") {
     const note = document.createElement("span");
     note.className = "pct-unqualified-note";
-    note.textContent = " — unqualified; ranked vs. qualified population, shaded";
+    note.textContent = " (not qualified: shaded, ranked against players who are)";
     heading.appendChild(note);
   }
 }
@@ -379,7 +379,7 @@ function buildMovementPlotSVG(points, armAngle, throws, peerMovement) {
       const r = Math.max(18.2, Math.min(62.4, spreadIn * pxPerInch * 1.82));
       const color = pitchColor(pt);
       const title = peer
-        ? `<title>League avg for pitchers with a similar arm angle (${peer.n_pitchers} pitchers, ${peer.n_pitches} pitches)</title>`
+        ? `<title>League average at a similar arm angle (${peer.n_pitchers} pitchers, ${peer.n_pitches} pitches)</title>`
         : "";
       return `<circle cx="${toSvgX(mirror * mHb).toFixed(1)}" cy="${toSvgY(mIvb).toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" fill-opacity="0.16" stroke="${color}" stroke-opacity="0.4" stroke-width="1.5">${title}</circle>`;
     })
@@ -525,7 +525,7 @@ function buildApproachAngleSVG(releasePosX, throws, angleDeg, percentile) {
       <div class="gauge-avg" style="text-align:center; margin-top:2px;">${sideLabel}</div>
       ${pctLabel ? `<div style="font-size:9px; color:var(--text-muted); text-align:center; margin-top:2px;">${pctLabel}</div>` : ""}
       <div style="font-size:9px; color:var(--text-muted); text-align:center; margin-top:4px; line-height:1.3; padding:0 4px;">
-        Straight line from release to plate center, movement-agnostic.
+        Release to the middle of the plate, ignoring movement.
       </div>
     </div>
   `;
@@ -1087,7 +1087,7 @@ function renderRightPanel(data) {
         </div>
         <div id="similar-players-mount"></div>
       </div>
-      <div class="movement-plot-caption">Dashed line = arm angle (labeled). Shaded circles = league avg movement for pitchers within 3&#176; of same arm angle (hover for count). Arm-side-adjusted HB (positive = arm side). Inner 50% of pitches plotted; table uses all. Fixed on L/R toggle; updates with season. Usage by batter side: Pitch Locations card.</div>
+      <div class="movement-plot-caption">Dashed line: arm angle. Shaded circles: league average for pitchers within 3&#176; of it. Shows the middle 50% of pitches, against all batters. Positive HB is arm side.</div>
     `;
   } else {
     const sf = data.swing_field;
@@ -1109,7 +1109,7 @@ function renderRightPanel(data) {
         <div class="gauge-grid">
           ${gauges}
         </div>
-        ${noTracking ? `<div class="movement-plot-caption">Bat-tracking metrics (attack angle, attack direction, swing length, swing tilt) were not measured this season &mdash; Statcast bat tracking starts in 2023.</div>` : ""}
+        ${noTracking ? `<div class="movement-plot-caption">Bat tracking starts in 2023.</div>` : ""}
         <div id="similar-players-mount"></div>
       </div>
     `;
@@ -1140,7 +1140,7 @@ async function renderSimilarPlayers() {
   if (!d.qualified || !d.comps.length) {
     mount.innerHTML = `
       <div class="sp-title">SIMILAR PLAYERS</div>
-      <div class="sp-empty">Not enough qualifying playing time this season for a real comp.</div>
+      <div class="sp-empty">Not enough playing time this season to compare.</div>
     `;
     return;
   }
@@ -1395,7 +1395,7 @@ async function renderHitZones() {
       <div class="pitch-locations-header hitzone-header-centered">${toggleHtml}</div>
       <div class="heatmap-subtitle">Pitcher's View</div>
       <div class="heatmap-wrap">${buildHitZonesSVG(d, bats)}</div>
-      <div class="heatmap-caption">xwOBA by zone (real qualifying PAs only) &middot; zone drawn at a fixed, larger box for readability, not its real narrow aspect ratio</div>
+      <div class="heatmap-caption">xwOBA by zone. The zone is drawn wider than it really is.</div>
     </div>
   `;
   document.getElementById("hitzone-pt-toggle").addEventListener("click", (e) => {
@@ -1754,7 +1754,7 @@ async function renderPitchLocations() {
       ${d.has_data ? `
         <div class="heatmap-subtitle">Pitcher View</div>
         <div class="heatmap-wrap">${buildPitchLocationsSVG(d, state.heatmapSplit, currentPitchUsage)}</div>
-        <div class="heatmap-caption">${d.n_pitches} pitches — one dot per type at season-avg location. Dot size = command percentile (smallest = best); uses pitcher's own spread when league sample is thin. Pitch types &lt;5% vs. active hand hidden.</div>
+        <div class="heatmap-caption">${d.n_pitches} pitches. One dot per pitch type at its average spot. Smaller dot = better command. Types under 5% are hidden.</div>
       ` : `<div class="empty-state">No pitch-location data for this selection.</div>`}
     </div>
   `;
@@ -1898,7 +1898,7 @@ async function loadPlayer() {
     }
   } else {
     currentPlayerBats = data.swing_3d ? data.swing_3d.bats : null;
-    renderTable(data.pitch_type_table, "Pitch types with 10 or fewer pitches seen are excluded.");
+    renderTable(data.pitch_type_table, "Pitch types under 1% are left out.");
     await renderHitZones();
     await renderSimilarPlayers();
     // Hide outing section for batters

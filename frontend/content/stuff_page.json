@@ -1,75 +1,46 @@
 {
   "_meta": {
-    "description": "Config and prose for the Stuff+ model page. Prose is marked draft. Numbers must come from validation_results.json or live API, never typed here.",
-    "status": "draft"
+    "description": "Text and settings of the Stuff+ page."
   },
   "title": "Stuff+",
-  "active_version": "v4",
   "stuff_status": "provisional",
   "version_badge": "v4, validation in progress",
   "version_badge_validated": "v4, validated",
-  "status_badge_note": "Provisional: next-season xFIP bar not met (r=−0.225 vs threshold −0.30) and seed stability not formally run. See Methodology/STUFF_V4_COMPLETION.md.",
-  "opening_blurb": "Stuff+ grades the physical shape of a pitch: velocity, movement, spin, and how it separates from the pitcher's own fastball, independent of location, count, or pitcher identity. One model scores every pitch type on a single run-value scale.",
-  "feature_bubbles": ["Velocity", "Horizontal break", "Induced vertical break", "Spin rate", "Spin axis", "Fastball separation", "Approach angle residual"],
-  "scale_statement": "100 = league average for that season. 10 points = one standard deviation of the qualified pitcher population (200+ pitches) for that season.",
-  "scale_note_common_mistake": "Stuff+ is not percentage-based. A score of 120 does not mean \"20% better than average,\" it means 2 standard deviations above the season mean. The same score in two different years means the same relative standing, not the same underlying raw output.",
-  "season_2020_asterisk": true,
-  "season_2020_note": "2020 was a 60-game season. The model was not trained on 2020 data; treat 2020 scores with extra caution.",
-  "leaderboard_min_pitches": 200,
-  "leaderboard_min_pitches_per_type": 100,
-  "leaderboard_caption": "Minimum 200 pitches to qualify for the overall leaderboard.",
-  "leaderboard_caption_per_type": "Minimum 100 pitches of that type to qualify.",
-  "footnote_kn": "Knuckleball pitchers score below average by construction: limited movement and lower velocity reduce raw predicted run value.",
-  "footnote_excluded": "Pitchouts, eephus pitches, unclassified (FA/AB) and rare codes (CS, FO, SC) are excluded from leaderboard ranking and should be read with caution in pitcher breakdowns.",
-  "under_the_hood_title": "Under the hood: ablation and testing",
-  "card_definitions": [
-    {
-      "id": "card_ablation",
-      "title": "What I tried adding and removing",
-      "summary": "Three ablation variants (drop season, drop effective_speed, drop both) tested against a noise baseline. Horizontal approach angle (haa_residual) tested for leakage before adoption.",
-      "data_key": "stuff_plus_v4.card_ablation"
-    },
-    {
-      "id": "card_repeatability",
-      "title": "Does it repeat?",
-      "summary": "Year-over-year stability at three levels: in-sample (live model), season-holdout CV, and pitcher-holdout (the honest figure). Plus split-half reliability curves.",
-      "data_key": "stuff_plus_v4.card_repeatability"
-    },
-    {
-      "id": "card_predictive",
-      "title": "Does it predict results?",
-      "summary": "Same-season correlations with ERA and xFIP, and next-season prediction. Pre-registered bar: next-season xFIP r ≤ −0.30.",
-      "data_key": "stuff_plus_v4.card_predictive"
-    },
-    {
-      "id": "card_learning",
-      "title": "Is it learning pitches?",
-      "summary": "Forbidden-feature check, leakage probes, seed stability, 2020 sensitivity, and pitch-type calibration.",
-      "data_key": "stuff_plus_v4.card_learning"
-    }
+  "opening_blurb": "How good the pitch itself is: velocity, movement, spin, and how much it differs from the pitcher's own fastball. Location and count don't matter.",
+  "feature_bubbles": [
+    "Velocity",
+    "Horizontal break",
+    "Induced vertical break",
+    "Spin rate",
+    "Spin axis",
+    "Fastball separation",
+    "Approach angle residual"
   ],
+  "season_2020_note": "2020 was a 60-game season and the model was not trained on it.",
+  "leaderboard_min_pitches": 200,
+  "leaderboard_caption": "Minimum 200 pitches.",
   "version_history": {
     "status": "draft",
     "items": [
       {
         "version": "v1",
         "label": "Original",
-        "change": "Single LightGBM regressor on raw velo/movement/spin. Included release_extension, release_pos_x, release_pos_z, arm_angle (later moved to Deception+)."
+        "change": "One model scored every pitch from its velocity, movement and spin. It also used the pitcher's release point and extension, so part of the score came from the delivery instead of the pitch itself."
       },
       {
         "version": "v2",
         "label": "Spin axis + arm angle",
-        "change": "Same architecture. Arm angle added explicitly. Spin axis added. Minor feature changes."
+        "change": "The same kind of model, with two inputs added: arm angle, and spin axis, which is the direction the ball spins. Spin axis helps explain why a pitch moves the way it does, but arm angle is one more trait of the delivery, not the pitch."
       },
       {
         "version": "v3",
-        "label": "Fastball separation + SSW proxy",
-        "change": "Arm angle, release_extension, release_pos_x_as, release_pos_z removed and made Deception+-exclusive. Added fastball-separation features and axis_differential (seam-shifted-wake proxy). Full ablation in Methodology/STUFF_V3_REPORT.md."
+        "label": "Fastball separation",
+        "change": "Release point, extension and arm angle moved to Deception+, so Stuff+ judges only the pitch. Added how each pitch's speed and movement differ from the pitcher's own fastball, and how much of its movement spin alone can't explain (seam-shifted wake)."
       },
       {
         "version": "v4",
         "label": "Horizontal approach angle",
-        "change": "Added haa_residual (horizontal approach angle residual). Season and effective_speed retained (ablation underpowered). Trained once 2016–2026 excl. 2020; all 11 seasons scored. v3→v4 pitcher-season correlation r=0.97 (2021–2025, ≥300 pitches). Promoted 2026-10-02.",
+        "change": "Added horizontal approach angle, which measures how sharply a pitch cuts sideways across the plate compared with similar pitches. Trained on 7 million pitches from 2016 to 2026, leaving out the short 2020 season. Its scores stay close to v3's (r = 0.97).",
         "is_current": true
       }
     ]

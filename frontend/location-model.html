@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Location+ Model - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=70" />
+  <link rel="stylesheet" href="css/theme.css?v=71" />
   <style>
     .lc-blurb { font-size: 13.5px; color: var(--text-muted); line-height: 1.55; margin-bottom: 14px; }
 
@@ -52,9 +52,7 @@
     <h1>Location+</h1>
     <div class="loading-bar" id="page-loading"><div class="loading-bar-fill"></div></div>
     <p class="lc-blurb">
-      Grades where a pitch was thrown relative to the strike zone, given the count and batter handedness,
-      independent of the pitch's physical shape (Stuff+), delivery (Deception+), or relationship to the rest
-      of the arsenal (Tunneling+).
+      Where the pitch is thrown, given the count and the batter's side. How good the pitch itself is doesn't matter.
     </p>
     <div class="lc-bubbles">
       <span class="lc-bubble">Plate location</span>
@@ -68,11 +66,8 @@
       <div>
         <div class="plus-explainer-title">How to read this number</div>
         <div class="plus-explainer-body">
-          <b>100 = league average</b> for that season. Each 10 points is <b>one standard deviation</b>.
-          Scores are z-scored fresh within each season, so the same score in two different years means the
-          same relative standing. Location+ needs ~300 pitches before it is reliable at the pitcher level
-          (split-half r &ge; 0.81 at 300+ pitches per half) &mdash; read leaderboard positions below that
-          pitch count with real caution.
+          <b>100 is league average</b> that season, and 10 points is one standard deviation. So 120 means two standard
+          deviations better than average, not 20% better. Minimum 300 pitches.
         </div>
       </div>
     </div>
@@ -127,11 +122,11 @@
   </div>
 
   <script src="js/api.js?v=23"></script>
-  <script src="js/nav.js?v=130"></script>
+  <script src="js/nav.js?v=131"></script>
   <script src="js/player-context.js?v=2"></script>
   <script src="js/player-search.js?v=28"></script>
   <script src="js/season-select.js?v=21"></script>
-  <script src="js/location-model.js?v=9"></script>
+  <script src="js/location-model.js?v=10"></script>
   <script>
   (async function () {
     try {

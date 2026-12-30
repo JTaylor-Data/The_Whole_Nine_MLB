@@ -358,12 +358,12 @@ function renderPairScoreForCheckedTypes() {
   if (!el) return;
   const checked = checkedPitchTypes();
   if (checked.length !== 2) {
-    el.innerHTML = "Check exactly 2 pitch types to see that pair's real Tunneling+ score.";
+    el.innerHTML = "Check two pitch types to see the pair's score.";
     return;
   }
   const row = findPairRow(checked[0], checked[1]);
   if (!row) {
-    el.innerHTML = `${checked[0]} &harr; ${checked[1]}: not a scored pair (needs 100+ pitches of each, this pitcher's whole-season arsenal).`;
+    el.innerHTML = `${checked[0]} &harr; ${checked[1]}: no score (needs 100+ of each).`;
     return;
   }
   el.innerHTML = `
@@ -384,16 +384,15 @@ function renderSplit(stand) {
   const split = trajData.splits[stand];
   const overallHtml = pairDetail
     ? `Whole-arsenal Tunneling+: <b>${pairDetail.tunneling_plus.toFixed(0)}</b> &middot; release consistency <b>${pairDetail.release_consistency.toFixed(1)}"</b>`
-    : `No validated Tunneling+ score for this pitcher (needs 2+ pitch types with 300+ pitches this season).`;
+    : `No Tunneling+ score this season.`;
 
   const deliveryHtml = deliveryData
-    ? `Delivery: real broadcast-video pose data (coming set &rarr; leg lift &rarr; plant &rarr; release), 2D only - depth is interpolated, not measured<br/>`
+    ? `Delivery: from broadcast video. Depth is estimated.<br/>`
     : "";
 
   const tunnelHtml = `
     <div class="t3-tunnel-info">
-      Real release, real movement, real average location per pitch type &middot; nothing adjusted<br/>
-      Decision point: ${trajData.decision_point_y}ft from plate (same as the validated model) &middot; diamonds = decision point<br/>
+      Diamonds: the decision point, ${trajData.decision_point_y} ft from the plate<br/>
       ${deliveryHtml}
       ${overallHtml}<br/>
       <div id="t3-pair-score" style="margin-top:6px;"></div>

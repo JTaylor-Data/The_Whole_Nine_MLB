@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Deception+ - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=70" />
+  <link rel="stylesheet" href="css/theme.css?v=71" />
   <style>
     /* -- Page-level layout -- */
 
@@ -90,30 +90,22 @@
         <span class="dc-badge" id="dc-version-badge">v2</span>
       </div>
       <p class="dc-blurb">
-        Grades release mechanics (arm slot, extension, release point) as predictors of outcomes,
-        independent of pitch velocity, movement, or spin. Scores are <b>cross-fitted</b>: every pitcher's
-        grade comes from models that never trained on their own pitches.
+        How the delivery plays: arm angle, extension and release point. Velocity, movement and spin don't matter.
       </p>
       <div class="dc-bubbles">
-        <span class="dc-bubble">Arm slot</span>
+        <span class="dc-bubble">Arm angle</span>
         <span class="dc-bubble">Release extension</span>
         <span class="dc-bubble">Release position</span>
-        <span class="dc-bubble">Delivery consistency</span>
       </div>
       <div class="dc-scale-box">
-        <b>100 = league average</b> for that season. Each 10 points is <b>one standard deviation</b>
-        above or below league average: a score of 120 means a pitcher's mechanics graded roughly 2 SD
-        more deceptive than the league that year. Scores are standardized within each season, so the
-        same score in different years means the same relative standing. Minimum <b>300 pitches</b>
-        to qualify; below-threshold pitchers are shrunk toward average and marked unqualified.
+        <b>100 is league average</b> that season, and 10 points is one standard deviation. So 120 means two standard
+        deviations better than average, not 20% better. Minimum 300 pitches.
       </div>
     </div>
 
 <!-- PROVISIONAL NOTICE -->
     <div class="card section" style="border-left:4px solid #d4a017;">
-      <b>Provisional model.</b> Deception+ is a provisional model and is much less effective overall than
-      the rest of the site's models. The plan is for the YOLO pipeline to become the source of the
-      deception scores, so treat these numbers as a rough early signal, not a finished measure.
+      <b>Provisional.</b> This is the weakest of the four models, so treat it as a rough signal. Delivery video should improve it.
     </div>
 
     <!-- PITCHER LOOKUP -->
@@ -144,7 +136,7 @@
             </div>
           </div>
           <div id="dc-unqualified-msg" class="dc-unqualified" style="display:none;">
-            Below 300-pitch minimum, score is shrunk toward average and less reliable.
+            Under the 300-pitch minimum, so read this with caution.
           </div>
         </div>
 
@@ -196,16 +188,16 @@
     <div class="dc-evolution section">
       <h3>The evolution</h3>
       <ul class="dc-evo-list" id="dc-evo-list">
-        <li><span class="dc-evo-num">1</span><span><b>v1:</b> proof-of-concept single-season model, per-request scoring. Split-half r=0.998 was an artifact (consistency features computed on the full season before splitting); body features (height, weight) could memorize pitcher identity.</span></li>
-        <li><span class="dc-evo-num">2</span><span><b>v2:</b> cross-fitted ensemble (pitcher-grouped folds). Removed body identity features (height, weight, arm_angle_std, release_extension_std, release_consistency) per pre-registered identifiability rules. No per-request scoring, all scores pre-computed. Season selector enabled (2021-2026).</span></li>
-        <li><span class="dc-evo-num">3</span><span><b>v2b (current):</b> dropped the season feature per a pre-registered inconclusive_means_drop rule (ablation found it did not help). Same cross-fitted ensemble architecture otherwise. Scores 2021-2026.</span></li>
+        <li><span class="dc-evo-num">1</span><span><b>v1:</b> used release point, extension, arm angle, height, weight and how consistent the delivery was, and the page only showed 2025. Height and weight barely change, so the model could recognize a pitcher instead of judging the delivery.</span></li>
+        <li><span class="dc-evo-num">2</span><span><b>v2:</b> removed height, weight and the consistency measures. Each pitcher is now scored only by models that never saw them in training, and scores from small samples are pulled toward average. Added every season from 2021 to 2026.</span></li>
+        <li><span class="dc-evo-num">3</span><span><b>v2b (current):</b> removed the season as an input, because testing showed it made no real difference. That leaves arm angle, extension, and the height and side of the release point. Scores hold up well from one year to the next (r = 0.70).</span></li>
       </ul>
     </div>
 
   </div><!-- /page -->
 
   <script src="js/api.js?v=23"></script>
-  <script src="js/nav.js?v=130"></script>
+  <script src="js/nav.js?v=131"></script>
   <script src="js/player-context.js?v=2"></script>
   <script src="js/player-search.js?v=28"></script>
   <script src="js/deception-model.js?v=12"></script>

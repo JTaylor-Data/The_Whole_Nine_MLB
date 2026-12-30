@@ -12,7 +12,7 @@ async function showSpringGames() {
   const tab = document.querySelector("#subnav a.active");
   if (tab) tab.textContent = "Spring Training";
   document.getElementById("freshness-note").textContent =
-    "Spring training games, starting a week before camp opens. Times are Eastern. Click a played game for its box score.";
+    "Times are Eastern. Click a finished game for its box score.";
   wlLoad(wlSeason.today);
   return true;
 }

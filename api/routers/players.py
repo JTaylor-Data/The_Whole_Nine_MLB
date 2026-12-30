@@ -783,7 +783,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             for group in base["percentiles"]:
                 for m in group["metrics"]:
                     if m["key"] == "fb_vaa":
-                        m["note"] = "Steeper is better for sinkerballers - this pitcher's primary fastball is a sinker, so a LOW percentile here (steep) is a good sign, not a bad one."
+                        m["note"] = "Sinkerballers want a steep angle, so a low percentile is good here."
         yield ("step", "Computing percentiles")
 
         # Movement is a property of the pitch itself, not who's in the box -

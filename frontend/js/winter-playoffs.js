@@ -60,7 +60,7 @@ function wpLidom(data) {
   const nodes = [
     wlEl("p", "muted", roundRobin
       ? "Four teams play a round robin. The top two meet in a best-of-seven final."
-      : "The round robin hasn't started. The top four in the regular season qualify, and its top two meet in a best-of-seven final."),
+      : "The regular season's top four play a round robin. Its top two meet in a best-of-seven final."),
     wlEl("div", "wp-flow", [
       wpStage("table", data.stage, wpTable(data.table, data.qualifiers)),
       wpLine("flat"),
