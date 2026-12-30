@@ -1,4 +1,4 @@
-# Roster board and player ages (branch `roster-board`)
+# Roster board and player ages
 
 An offseason roster board page in the dashboard: field graphic with the
 lineup, rotation/bullpen/bench, 40-man depth and IL, plus free agent and
@@ -10,7 +10,7 @@ trade panels with drag and drop. Edits stay in the visitor's browser.
   Results cached by `ttl_cache`.
 - `frontend/roster-board.html`, `frontend/js/roster-board.js`,
   `frontend/css/roster-board.css`.
-- `roster_board_mockup/` holds the approved design reference.
+- The approved design is in `docs/methodology/archive/roster_board_mockup/`.
 
 Unplug: delete the `roster_board` import and its `include_router` line in
 `api/main.py`, the two `_roster_boards` lines in `api/warmup.py`, and the

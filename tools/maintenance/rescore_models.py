@@ -104,6 +104,7 @@ def _stuff_parquet_path(season: int) -> Path:
 
 
 def rescore_stuff(conn, season: int, force: bool = False):
+    """Scores a season's pitches with Stuff+ and saves them. A finished season is scored once, unless forced."""
     from analytics.stuff_model import STUFF_ACTIVE_VERSION, _raw_predictions
 
     path = _stuff_parquet_path(season)
@@ -143,6 +144,7 @@ def _location_parquet_path(season: int) -> Path:
 
 
 def rescore_location(conn, season: int, force: bool = False):
+    """Same as rescore_stuff, for Location+."""
     from analytics.location_v3_model import _raw_predictions, LOCATION_ACTIVE_VERSION
 
     path = _location_parquet_path(season)

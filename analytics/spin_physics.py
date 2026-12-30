@@ -63,6 +63,8 @@ feature is trying to detect into the baseline).
 """
 import numpy as np
 
+# The fitting part (these two constants, _circular_diff, fit_spin_axis_calibration) runs only when Stuff+ is
+# retrained; the site uses the fitted numbers stored in the model's meta file.
 CALIBRATION_PITCH_TYPE = "FF"
 MIN_CALIBRATION_PITCHES = 5000
 

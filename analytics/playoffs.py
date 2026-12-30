@@ -784,6 +784,7 @@ def _team_batters(conn, season, team_id):
 
 
 def _team_pitchers(conn, season, team_id, roles_df):
+    """The team's healthy pitchers this season with their role and games, by the last team each one pitched for."""
     il = _il_ids(conn, season)
     team_by_player = _team_affiliation(conn, season, "pitcher_id", "CASE WHEN pt.inning_topbot = 'Top' THEN g.home_team ELSE g.away_team END")
     rows = conn.execute("""
@@ -806,6 +807,7 @@ def _team_pitchers(conn, season, team_id, roles_df):
 _OF_FALLBACK = {"LF": ["CF", "RF"], "CF": ["LF", "RF"], "RF": ["LF", "CF"]}
 
 def _build_lineup(batters):
+    """The hitter with the most plate appearances at each position, and everyone else as the bench."""
     by_pos, used = {}, set()
     for pos in LINEUP_POSITIONS:
         candidates = [b for b in batters if b["position"] == pos]

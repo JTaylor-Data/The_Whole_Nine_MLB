@@ -40,6 +40,7 @@ PITCH_TYPE_MERGE = {"KC": "CU"}
 
 @ttl_cache()
 def _hit_zone_summary(conn, season, batter_id, throws_filter=None):
+    """A hitter's pitches seen and xwOBA in the nine strike-zone cells, for all pitches and per pitch type."""
     where, params = "WHERE season = ? AND batter_id = ? AND plate_x IS NOT NULL AND plate_z IS NOT NULL", (season, batter_id)
     if throws_filter and throws_filter != "ALL":
         where += " AND p_throws = ?"

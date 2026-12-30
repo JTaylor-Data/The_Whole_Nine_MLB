@@ -37,8 +37,8 @@ from analytics.location_v3_model import (
 router = APIRouter(prefix="/api/location")
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-MODELS_DIR = ROOT / "models"
 DIAG_V3 = ROOT / "diagnostics" / "location_v3"
+
 
 @ttl_cache()
 def _raw_predictions_table(conn, season):
@@ -76,8 +76,7 @@ def get_report(season: int, conn=Depends(get_conn)):
     if not scoring_path.exists():
         raise HTTPException(
             404,
-            "Location+ v3 scoring config not found — run "
-            "training/train_location_v3.py first",
+            "Location+ v3 scoring config not found (diagnostics/location_v3/scoring_config.json)",
         )
 
     # Use utf-8-sig to handle optional BOM from manual file creation

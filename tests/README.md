@@ -19,7 +19,7 @@ Run the full set before deploying a change to any number, formula or data pull.
 ### Pages load: `test_routes_smoke.py`
 | Test | Why |
 |---|---|
-| `test_route_200` (32 routes) | Every main page's data request answers 200 with data, so a broken import or query shows up before a visitor sees it |
+| `test_route_200` (one per route) | Every main page's data request answers 200 with data, so a broken import or query shows up before a visitor sees it |
 | `test_streaming_or_artifact_routes` | Same for the routes that stream or depend on saved model files |
 
 ### Numbers agree with themselves
@@ -33,8 +33,12 @@ Run the full set before deploying a change to any number, formula or data pull.
 | `test_consistency.py`: `test_stuff_plus_parquet_version_is_v4`, `test_location_plus_parquet_version_is_v3`, `test_stuff_plus_parquet_and_db_agree_for_sample_pitchers` | The active score files are the right model version and agree with what pages show |
 | `test_cache_keys.py`: 4 tests | The cache keeps seasons and batter sides apart, so a 2025 request never gets 2026 data |
 | `test_cache_keys.py`: `test_cache_stats_endpoint` | The cache-stats page refuses anyone without the admin token |
+| `test_standings.py`: 4 tests, `test_playoff_scores.py`: 6 tests | Standings, series scores and the number of wild cards follow MLB, season by season |
+| `test_official_definitions.py`, `test_game_details.py`, `test_games_and_order.py`, `test_last_games.py` | Counts and rates follow MLB's and Savant's definitions, also in doubleheaders, seven-inning games and for traded players |
+| `test_season_without_scores.py` | A season with no Stuff+ scores yet still has working pitcher pages |
+| `test_deception_rescore.py` | The Deception+ rescore reproduces the scores the model shipped with |
 | `test_cache_ttl.py`: 2 tests | Finished-season results are kept a week, live ones keep the short time; clearing one module clears only that module |
-| `test_unqualified_batter.py`: 2 tests | A below-cutoff hitter's page equals their row in the full league table |
+| `test_unqualified_batter.py`: 5 tests | A below-cutoff hitter's page equals their row in the full league table |
 | `test_league_average_batter_row.py`: 4 tests (not committed) | League average rows add up and handle an empty season |
 | `test_pitcher_roles_snapshot.py`: 3 tests | The saved past-season roles (starter, reliever) equal a fresh scan |
 | `test_pull_air_definition.py`: 3 tests | Pull Air% follows Savant's definition |
@@ -43,12 +47,16 @@ Run the full set before deploying a change to any number, formula or data pull.
 ### Daily refresh and restarts
 | Test | Why |
 |---|---|
-| `test_everything_is_refreshed.py`: 3 tests | Every table, column and script is part of the daily refresh or listed with a reason, so a new stat can't quietly go stale |
+| `test_everything_is_refreshed.py`: 4 tests | Every table, column and script is part of the daily refresh or listed with a reason, so a new stat can't quietly go stale |
 | `test_season_stats_pull.py` | The daily pull replaces whole columns and leaves them alone if the source returns nothing |
 | `test_changed_rulings.py` | Re-reading a day applies Savant's revisions and never blanks a value |
-| `test_pull_restart_rebuild.py`: 10 tests | The 4 AM pull saves, restarts the app and rebuilds once; failures, crashes and manual pulls never loop |
+| `test_season_calendar.py`: 32 tests | The season's phase, the pages it shows, which pull steps run, and the once-a-year jobs |
+| `test_refresh_failures.py`: 6 tests | A step that could not read its source says so |
+| `test_boot_watch.py`: 9 tests | The email about a crash or a failed start |
+| `test_schedule_times.py` | Games without a set time are stored as such |
+| `test_pull_restart_rebuild.py`: 28 tests | The 4 AM pull saves, restarts the app and rebuilds once; failures, crashes and manual pulls never loop |
 | `test_pull_precompute.py`: `test_precompute_failure_does_not_raise` | A failed model precompute is logged and never blocks start-up |
-| `test_refresh_window.py`: 9 tests | The "back by" screens open, close and can never get stuck on |
+| `test_refresh_window.py`: 10 tests | The "back by" screens open, close and can never get stuck on |
 
 ### Guards and features
 | Test | Why |
@@ -57,7 +65,10 @@ Run the full set before deploying a change to any number, formula or data pull.
 | `test_no_archive_refs.py` | Live code never points into the Archive folder |
 | `test_no_shap.py`: `test_importing_the_app_leaves_the_scoring_libraries_out` | The server doesn't load LightGBM, scipy or scikit-learn (about 70 MB) just to read saved scores |
 | `test_no_shap.py`: `test_route_has_no_shap_fields`, `test_deception_shap_endpoint_is_gone` | The removed SHAP feature stays gone |
-| `test_winter_leagues.py`: 8 tests | Winter league date windows, standings, leaders, round robin and the Caribbean Series logic |
+| `test_frontend_encoding.py` | Every page file is saved as UTF-8 |
+| `test_home.py`: 6 tests | The homepage's clips and roster moves |
+| `test_meta.py`, `test_news.py`, `test_prospects.py`, `test_probable_pitchers.py`, `test_player_body.py`, `test_roster_war.py`, `test_research.py`, `test_boxscore_memory.py` | One feature each, on made-up data |
+| `test_winter_leagues.py`: 5 tests | Winter league date windows, standings, leaders, round robin and the Caribbean Series logic |
 | `test_visits.py`: 5 tests | What counts as a visit, bots and your devices are skipped, the morning email is sent then cleared |
 
 ## Full set (slow or needs the network)

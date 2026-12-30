@@ -30,6 +30,7 @@ function fmtInt(v) {
   return Math.round(n).toString();
 }
 
+// One table cell, formatted for its column; a top-10 season total in the league is bold.
 function fmtCell(row, col) {
   const v = row[col.key];
   const top10 = row.top10 && row.top10[col.key];

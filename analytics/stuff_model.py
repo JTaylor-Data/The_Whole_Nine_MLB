@@ -1,14 +1,12 @@
 """
-Stuff+ - runtime scoring. Loads the model trained offline by
-`training/train_stuff_v3_lgbm.py` (v3 architecture - see
-`docs/methodology/STUFF_V3_REPORT.md` for the full methodology write-up) and
-scores live pitch data through it. This file has NO fitting logic of its
-own - see that training script for how the model was built and why, and
-`stuff_features.py` for the feature pipeline both files share (that
-sharing is what guarantees scoring computes features identically to how
-they were computed at training time). The prior v2 model/pipeline is
-preserved, unused, in `stuff_model_v2_legacy.py` / `stuff_features_v2_
-legacy.py`.
+Stuff+ - runtime scoring. Loads the model trained offline (v4 is live, write-up in
+`docs/methodology/04_stuff_plus_v4_methodology.html`) and scores pitch data through it. This file has NO
+fitting logic of its own. `stuff_features.py` is the feature pipeline training and scoring share, which
+guarantees scoring computes features identically to how they were computed at training time.
+
+The website itself rarely scores: it reads the saved per-pitch predictions
+(`parquets/stuff_plus_v4_<season>.parquet`, written by `tools/maintenance/rescore_models.py`) and only falls
+back to the model when a season has no saved file.
 
 ## Public API (unchanged since v1 - the rest of the codebase doesn't need
 to change at all when the underlying model is promoted)
@@ -24,8 +22,8 @@ v3 removes 4 features that overlapped with Deception+ (`release_extension`,
 `release_pos_x_as`, `release_pos_z`, `arm_angle`) and adds fastball
 velo/movement SEPARATION features (a pitch vs. that pitcher-season's own
 primary reference fastball) plus `axis_differential` (an empirically-
-calibrated seam-shifted-wake proxy). Full methodology, ablation results,
-and validation battery: `docs/methodology/STUFF_V3_REPORT.md`.
+calibrated seam-shifted-wake proxy). v4 keeps all of that and adds
+`haa_residual`.
 
 Standardization is still done WITHIN each requested season (mean/std of
 that season's own predictions), matching the original "100 = average
@@ -88,7 +86,7 @@ def _prepare_features(raw_df):
 
     Unlike v2, this also needs a fastball-reference table (Part A of the
     v3 feature pipeline) - built fresh from `raw_df` itself, the same way
-    `training/build_stuff_v3_dataset.py` builds it: whichever pitcher-
+    the training data was built: whichever pitcher-
     seasons are present in `raw_df` get their own primary_fb_type computed
     from THEIR OWN pitches in this exact query, not reused from training
     time. This is the correct behavior, not an approximation - a

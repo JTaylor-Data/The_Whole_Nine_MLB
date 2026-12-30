@@ -77,6 +77,7 @@ const playerSearch = createPlayerSearch(
   }
 );
 
+// The header card: photo, name, team logos, season stats, Stuff+, archetype and injury badges.
 function renderPlayerCard(data) {
   // A player traded during the season gets every team's logo, in the order he joined them.
   const teams = data.teams && data.teams.length ? data.teams : data.team_id ? [{ team_id: data.team_id, abbr: "" }] : [];
@@ -429,8 +430,7 @@ function buildMovementPlotSVG(points, armAngle, throws, peerMovement) {
 // deliberately work from the extreme edge of the rubber for a better angle
 // against a given batter hand, independent of which arm they throw with).
 //
-// Sign convention CORRECTED after a real bug (found via the Heatmaps page -
-// see heatmaps.js for the full derivation): NEGATIVE plate_x/release_pos_x
+// Sign convention CORRECTED after a real bug: NEGATIVE plate_x/release_pos_x
 // is the 3B side, POSITIVE is the 1B side - the opposite of what was first
 // assumed here from a misread of the Statcast docs. Confirmed against real
 // data, not just documentation: RHP sinkers (textbook "tail in on a RHH's
@@ -1061,6 +1061,7 @@ function _scheduleAlignSettle() {
   [0, 300, 700, 1200, 2000, 3500].forEach((ms) => setTimeout(_alignMovementPlotToLast5, ms));
 }
 
+// The right column: movement plot for a pitcher, batted-ball directions and swing gauges for a hitter.
 function renderRightPanel(data) {
   const mount = document.getElementById("right-panel-mount");
 
@@ -1543,8 +1544,8 @@ function prefetchOtherSplits(playerId, mode, season) {
 }
 
 // Pitch Locations - integrated into the player page's left-column slot for
-// pitchers (was its own separate heatmaps.html page; see MEMORY for the
-// two-round orientation-bug history behind this chart's geometry). One dot
+// pitchers. The left/right orientation was wrong twice before; read the sign
+// convention note above the pitching rubber drawing before changing it. One dot
 // per pitch TYPE at its own season-average (plate_x, plate_z), radius from
 // its own spread. Colored via the shared pitchColor() palette so a pitch
 // type reads consistently against the movement plot elsewhere on this page.
@@ -1793,6 +1794,8 @@ function showPlayerMessage(message) {
   if (message) document.getElementById("player-card-mount").innerHTML = `<div class="card empty-state" style="padding:24px 16px;text-align:center">${message}</div>`;
 }
 
+// Loads whatever `state` names (player, role, split, season) and redraws the page. A late answer for an
+// earlier choice is dropped, and a player already loaded comes from the page's own cache.
 async function loadPlayer() {
   beginLoad();
   if (state.playerId === null || state.playerId === "") return;
@@ -1952,6 +1955,7 @@ function _fmtChartDateFull(dateStr) {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+// The rolling xwOBA line for one window, smoothed, with the league average drawn across it.
 function _buildXwobaChart(allPts, windowKey, lgAvg) {
   // Determine horizon slice and smooth window
   let pts;
@@ -2023,6 +2027,7 @@ function _buildXwobaChart(allPts, windowKey, lgAvg) {
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block;">${grid}${lgLine}${lineSegs}${dateLabels}</svg>`;
 }
 
+// Loads and draws the rolling xwOBA section; it hides itself when there is nothing to show.
 async function renderRollingXwoba(playerId, season) {
   const section = document.getElementById("rolling-xwoba-section");
   const mount = document.getElementById("rolling-xwoba-mount");

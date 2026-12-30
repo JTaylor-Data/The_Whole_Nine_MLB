@@ -57,18 +57,6 @@ def compute_daily_wpa(conn, date):
     return combined
 
 
-def top_performers(conn, date, n=10):
-    """Top n (player, role, game) entries by WPA for the date. A player who
-    both batted and pitched that day (rare) is deduped to their higher-WPA
-    role rather than appearing twice."""
-    combined = compute_daily_wpa(conn, date)
-    if combined.empty:
-        return combined
-    idx = combined.groupby("player_id")["wpa"].idxmax()
-    deduped = combined.loc[idx]
-    return deduped.sort_values("wpa", ascending=False).head(n)
-
-
 def _postseason_participants(conn, date):
     """Build participant list from schedule_games + MLB API boxscores when
     no Statcast data exists (postseason games). WPA is 0 for all players;
@@ -120,8 +108,8 @@ def _postseason_participants(conn, date):
 def all_daily_participants(conn, date):
     """Every (player, role, game) that appeared on this date - the full
     candidate pool for the box-score-weighted leaderboard, which (unlike WPA)
-    can't be pre-filtered to a top-n before its ranking stat is known. Same
-    dedup rule as top_performers(): a player who both batted and pitched, or
+    can't be pre-filtered to a top-n before its ranking stat is known. One
+    row per player: a player who both batted and pitched, or
     played a doubleheader, keeps only their higher-WPA row so they don't
     appear twice."""
     combined = compute_daily_wpa(conn, date)

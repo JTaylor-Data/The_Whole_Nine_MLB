@@ -1,6 +1,6 @@
 """
-/api/splits - thin wrap of splits.py, parity with dashboard.py's
-rudimentary splits explorer (mode/player/split-by/pitch-type -> a table).
+/api/splits - one player's numbers broken down by handedness, count, month and so on (analytics/splits.py does
+the work). No page calls it today: the Splits page was retired and its script is in the frontend's archive.
 """
 
 import pandas as pd

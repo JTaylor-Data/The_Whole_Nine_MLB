@@ -1,8 +1,8 @@
 // Tunneling+ 3D viewer. Every trajectory here is real, unadjusted physics
 // (real release, real velocity, real movement, ending at each pitch type's
-// own real average location) - this is the VISUAL layer for the validated
-// Tunneling+ model (analytics/tunneling_model.py), not a second scoring
-// system. Every number shown (decision point, pair scores, tunneling_plus)
+// own real average location) - this is the VISUAL layer for the first
+// Tunneling+ (v1, saved results in models/tunneling_v1_pitchers_*.json), not a
+// second scoring system. A prototype: no menu links to it. Every number shown (decision point, pair scores, tunneling_plus)
 // is pulled from that model's own endpoints, not recomputed here.
 import * as THREE from "three";
 import { OrbitControls } from "../vendor/addons/controls/OrbitControls.js";
@@ -374,6 +374,7 @@ function renderPairScoreForCheckedTypes() {
   `;
 }
 
+// Rebuilds the scene for one batter side: flight paths, commit points and the pair table.
 function renderSplit(stand) {
   currentStand = stand;
   document.querySelectorAll("#t3-splits button").forEach((b) => b.classList.toggle("active", b.dataset.stand === stand));
@@ -497,6 +498,7 @@ function onResize() {
 }
 new ResizeObserver(onResize).observe(container);
 
+// Runs every frame: moves the ball through the delivery and the flight, then draws.
 function animate() {
   requestAnimationFrame(animate);
   const dt = clock.getDelta();

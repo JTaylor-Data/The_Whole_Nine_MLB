@@ -46,6 +46,7 @@ _snapshot = None
 
 
 def _past_season_snapshot(kind, season):
+    """Saved league totals of a finished season (parquets/career_season_aggregates.json); None means compute it live."""
     global _snapshot
     if season >= CURRENT_SEASON:
         return None
@@ -376,6 +377,7 @@ def get_player_career(
 
 @ttl_cache()
 def _pitcher_career(conn, player_id):
+    """Career table of a pitcher: one row per season, plus the column list the page draws it from."""
     from api.routers.players import _tunneling_plus_badge  # players.py imports this module
     df = pd.read_sql("""
         SELECT season, game_id, inning_topbot,
@@ -505,6 +507,7 @@ def _pitcher_career(conn, player_id):
 
 @ttl_cache()
 def _batter_career(conn, player_id):
+    """Career table of a hitter: one row per season, plus the column list the page draws it from."""
     from analytics.splits import _pa_outcome_metrics
     df = pd.read_sql("""
         SELECT season, game_id,

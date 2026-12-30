@@ -1,6 +1,6 @@
 # MLB Dashboard — Models Reference
 
-**Last updated: 2026-10-26 | Authoritative alongside `01_handoff_log.md`**
+What each live model is, how it was trained and how it was checked.
 
 ---
 
@@ -20,7 +20,7 @@ Active version controlled by `config/model_policy.py`.
 ## Stuff+ v4
 
 **Algorithm:** LightGBM ensemble  
-**Trained:** 2026-10-06  
+**Trained:** 2026-10-27  
 **Training data:** 2016–2026, 7,023,077 pitches  
 **Features (16):** release_speed, effective_speed, release_spin_rate, spin_axis, hb, ivb, vaa_residual, velo_sep_vs_primary_fb, hb_sep_vs_primary_fb, ivb_sep_vs_primary_fb, axis_differential, haa_residual + pitch_type, p_throws, stand, season (categorical)  
 **Unit:** pitcher-pitch-type (scaled to mean=100, sd=15 within each pitch type)  
@@ -41,13 +41,13 @@ Active version controlled by `config/model_policy.py`.
 
 ## Location+ v3
 
-**Algorithm:** LightGBM ensemble (5 sub-models: one per handedness × pitch category)  
+**Algorithm:** five LightGBM models, one per outcome: swing, called strike, whiff, foul, and the kind of ball in play  
 **Trained:** 2026-10-02  
-**Training data:** 2015–2026 (excluding 2020), split per sub-model  
-**Features:** plate_x, plate_z, count, batter_hand, pitcher_hand, pitch_type, zone  
+**Training data:** 2015–2026 (excluding 2020)  
+**Features:** plate_x, plate_z, balls, strikes, pitch_type, stand, season  
 **Unit:** pitcher-season (scaled to mean=100, sd=15)  
 **Min pitches:** 300 (hard cutoff for qualification)  
-**Inference:** `analytics/location_model.py` → `_raw_predictions()`
+**Inference:** `analytics/location_v3_model.py` → `_raw_predictions()`
 
 ### Validation
 | Metric | Value | Threshold | Pass? |
@@ -103,8 +103,9 @@ The career page reads from this table. Individual pitch pages call the model dir
 
 See `config/model_policy.py` for:
 - `DECEPTION_ACTIVE_VERSION = "v2b"`
-- `CURRENT_SEASON = 2026`
-- Min-pitch thresholds per model
+- `CURRENT_SEASON`, which follows the games on record (`config/season_calendar.py`)
+
+Minimum pitch counts are in `config/qualifiers.py`.
 
 ---
 
@@ -112,21 +113,19 @@ See `config/model_policy.py` for:
 
 1. **Stuff+ next-season xFIP** — missed threshold (−0.225 vs −0.30). Provisional acceptance. Track in future retrains.
 2. **Tunneling+ null** — `pitcher_model_scores.tunneling_plus` holds old scores or NULL; no page reads it.
-3. **Pitch location chart orientation** — may show RHH/LHH reversed vs Savant. Deferred (see `docs/methodology/02_open_decisions.md`).
 
 ---
 
 ## Deferred Decisions
 
-See `docs/methodology/02_open_decisions.md` for the full log. Key open items:
-- ND-LOC-01: Pitch location chart orientation (deferred, low priority)
+See `02_open_decisions.md`.
 
 ---
 
 ## Document Hierarchy
 
-1. `01_handoff_log.md` — operational context, who owns what, deployment notes
-2. **`docs/methodology/05_models_reference.md`** (this file) — authoritative model specs and validation
-3. `docs/methodology/live_models/04_stuff_plus_v4_methodology.html` — detailed Stuff+ v4 methodology
-4. `docs/methodology/02_open_decisions.md` — deferred decision log
-5. `docs/methodology/archive/` — superseded model docs
+1. This file: model specs and validation
+2. `04_stuff_plus_v4_methodology.html`: Stuff+ v4 in detail
+3. `10_tunneling_pair_composite.md`: Tunneling+ in detail
+4. `02_open_decisions.md`: what is still undecided
+5. `archive/`: earlier models, and the project log up to December 2026 (`handoff_log_2026-12.md`)

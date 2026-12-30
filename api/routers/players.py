@@ -1,7 +1,6 @@
 """
-/api/players and /api/player/{id} - the individual player page. Assembles
-exactly what pages/1_Player_Page.py rendered, by calling the same analytics
-modules it did, just packaged as JSON instead of Streamlit widgets/HTML.
+/api/players and /api/player/{id} - the player page (index.html). Collects the numbers from the analytics
+modules and packages them as JSON; the calculations live in analytics/, not here.
 """
 import json
 import random
@@ -554,6 +553,7 @@ def _percentile_groups(pct_dict, labels, fmt_map, groups, qualified=True):
 
 
 def _table_to_rows(df, columns, fmt_map, league_avg_dict=None):
+    """A table as the {label, value} cells the page draws, plus the league-average row when one is given."""
     # Use index-to-dict iteration — df is indexed by pitch_type (set_index called upstream)
     rows = [
         {
@@ -571,6 +571,7 @@ def _table_to_rows(df, columns, fmt_map, league_avg_dict=None):
 
 @ttl_cache()
 def _all_players(conn, season):
+    """Every player the search box can find, with role and latest season."""
     # One row per (player, role) across ALL seasons so inactive players still
     # appear in search. `latest_season` lets the frontend auto-select the
     # player's most recent active season instead of defaulting to the current

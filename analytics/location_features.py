@@ -1,5 +1,9 @@
 """
-Location+ v1 - shared feature engineering. Fourth model in the "+" family
+Location+ - shared feature engineering, written for v1. The live scorer (location_v3_model.py) uses only
+`to_plus_scale` and the two pitch-type helpers from here; `engineer_features` and the feature lists are kept
+because the training scripts in the owner's local archive import them.
+
+Fourth model in the "+" family
 alongside Stuff+, Deception+, Tunneling+ - trained, not hand-built, for the
 same reason all three of those are: consistency, and so a future combined
 Pitching+ stack can treat all four as commensurable inputs.
@@ -24,9 +28,7 @@ this is a deliberate choice, not an oversight. `p_throws` stays excluded:
 pitcher handedness without the batter-handedness interaction mostly reflects
 platoon matchup, a combined-model-level concept, not a location property on
 its own - this follows FanGraphs' own reasoning on that specific point even
-though `stand` itself is being kept in. See
-`training/location_stand_ablation.py` for a direct empirical check of
-whether keeping `stand` actually earns its keep.
+though `stand` itself is being kept in.
 
 ## The known, accepted limitation - documented, not treated as a gap to close
 
@@ -92,13 +94,9 @@ def engineer_features(df):
 # --------------------------------------------------------------------- #
 # Shared empirical-Bayes shrinkage + plus-scale conversion - same
 # methodology as analytics/stuff_model.py's own _shrinkage_params/
-# _shrunk_group_means (Location+ is offline-only this session, so this
-# lives here rather than in a live-serving module, reused by
-# train_location_model.py, validate_location_model.py, and
-# location_predictive_validity.py so the math isn't duplicated three
-# times). NOT the same numeric K constants as Stuff+ - see module
-# docstring and train_location_model.py for why Location+ needs its own,
-# estimated fresh from its own predictions.
+# _shrunk_group_means, kept in one place so the training scripts and the site
+# share the math. NOT the same numeric K constants as Stuff+: Location+ needs
+# its own, estimated fresh from its own predictions.
 # --------------------------------------------------------------------- #
 
 DEFAULT_SHRINKAGE_K = 100.0  # fallback for pitch types too rare to estimate their own - a much larger default than Stuff+'s 1.5, since Location+ is expected to stabilize far slower

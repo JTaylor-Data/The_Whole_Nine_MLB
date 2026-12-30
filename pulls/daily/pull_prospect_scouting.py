@@ -49,6 +49,7 @@ SECTION_START = re.compile(r"<h2[^>]*>(?:\s*<[^>]+>)*\s*Scouting Report")
 
 
 def _parse_blocks(soup):
+    """The reports on a player's page, newest first: label, tool grades and video link. The written report is not kept."""
     header = soup.find(lambda tag: tag.name == "h2" and tag.get_text(strip=True) == "Scouting Report")
     if header is None:
         return []
@@ -105,6 +106,7 @@ def fetch_scouting(mlb_id):
 
 
 def run():
+    """Refreshes every ranked prospect's grades. A player whose page fails keeps the grades already stored."""
     conn = sqlite3.connect(DB_PATH)
     mlb_ids = sorted({r[0] for r in conn.execute("SELECT DISTINCT mlb_id FROM prospects")})
     print(f"Fetching scouting reports for {len(mlb_ids)} prospects...")

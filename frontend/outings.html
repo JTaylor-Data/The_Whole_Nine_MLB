@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Outing Breakdown - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=69" />
+  <link rel="stylesheet" href="css/theme.css?v=70" />
   <style>
     /* -- Controls -------------------------------------------------- */
     /* Outing select hidden until a pitcher is chosen */
@@ -21,14 +21,6 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* -- Stat line ------------------------------------------------- */
-    .stat-line-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 14px 18px; margin-bottom: 18px;
-      box-shadow: var(--shadow);
-    }
-    .stat-line-title { font-size: 10px; font-weight: 800; text-transform: uppercase;
-      letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 10px; }
-    .stat-line-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
     .stat-box {
       display: flex; flex-direction: column; align-items: center;
       background: var(--surface-alt); border: 1px solid var(--border);
@@ -40,8 +32,6 @@
       color: var(--text); line-height: 1.2; }
 
     /* -- Two-panel layout ------------------------------------------ */
-    .outing-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-    @media (max-width: 860px) { .outing-panels { grid-template-columns: 1fr; } }
 
     .panel-card {
       background: var(--surface); border: 1px solid var(--border);
@@ -65,12 +55,6 @@
     table.outing-table td:first-child { text-align: left; font-family: inherit; }
     table.outing-table tr:last-child td { border-bottom: none; }
 
-    /* Usage bar inside table */
-    .usage-bar-cell { display: flex; align-items: center; gap: 6px; }
-    .usage-bar-track { flex: 1; height: 8px; background: var(--border); border-radius: 3px; overflow: hidden; min-width: 40px; }
-    .usage-bar-fill { height: 100%; border-radius: 3px; }
-    .usage-bar-pct { font-size: 11.5px; font-family: var(--font-data); color: var(--text); min-width: 32px; text-align: right; }
-
     /* Delta arrows */
     .delta { font-size: 11px; font-weight: 700; white-space: nowrap; }
     .delta-up   { color: #1a7f37; }
@@ -78,7 +62,6 @@
     .delta-zero { color: var(--text-muted); }
 
     .pt-chip { font-size: 11px; font-weight: 800; letter-spacing: 0.3px; }
-    .result-cell-hi { font-weight: 800; color: var(--forest-dark); }
 
     /* -- Global font-size bump ------------------------------------ */
     .page { font-size: 14px; }
@@ -149,9 +132,8 @@
     }
     .player-search-item { padding: 7px 10px; cursor: pointer; font-size: 13px;
       display: flex; justify-content: space-between; gap: 8px; }
-    .player-search-item:hover, .player-search-item.active-item { background: var(--surface-alt); }
+    .player-search-item:hover { background: var(--surface-alt); }
     .player-search-item .search-role { font-size: 10px; color: var(--text-muted); font-weight: 700; }
-    .player-search-item .search-team { font-size: 10px; color: var(--text-muted); }
     .player-search-heading { padding: 4px 10px; font-size: 9px; font-weight: 800; text-transform: uppercase;
       letter-spacing: 0.5px; color: var(--text-muted); border-bottom: 1px solid var(--border);
       background: var(--surface-alt); }
@@ -235,14 +217,12 @@
     <div id="outing-body" style="margin-top:12px;"></div>
   </div>
 
-  <script src="js/api.js?v=22"></script>
-  <script src="js/gradient.js?v=23"></script>
-  <script src="js/nav.js?v=129"></script>
+  <script src="js/api.js?v=23"></script>
+  <script src="js/gradient.js?v=24"></script>
+  <script src="js/nav.js?v=130"></script>
   <script src="js/player-context.js?v=2"></script>
   <script src="js/player-search.js?v=28"></script>
   <script src="js/outings.js?v=10"></script>
 </body>
 </html>
-
-
 

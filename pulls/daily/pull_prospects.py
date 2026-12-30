@@ -205,6 +205,7 @@ def season_line(stat, is_pitcher):
 
 
 def run(season: int):
+    """Refreshes the rankings, bios and minor-league stats, and drops players no longer on any list."""
     conn = sqlite3.connect(DB_PATH)
     team_ids = {name: tid for tid, name in conn.execute("SELECT team_id, name FROM teams")}
 

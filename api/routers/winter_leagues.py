@@ -135,6 +135,7 @@ def _game_team(game, side):
 
 @ttl_cache_all_args(60, max_entries=40)
 def _games(day):
+    """One day's winter league games with status and score."""
     data = _get("schedule", **_SCHEDULE, date=day, hydrate="team,linescore", fields=_GAME_FIELDS)
     games = []
     for game in (g for d in data.get("dates", []) for g in d["games"]):
@@ -155,6 +156,7 @@ def _games(day):
 # --- Box score ---
 
 def _box_team(team, known):
+    """One team's batting and pitching lines. Players without a page on this site get no player_id, so no link."""
     def rows(ids, group, keys, season_key):
         out = []
         for pid in ids:

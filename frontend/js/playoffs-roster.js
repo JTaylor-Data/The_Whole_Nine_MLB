@@ -56,6 +56,7 @@ function pitcherRowHtml(p, gamesCol, isTop) {
   `;
 }
 
+// A team's playoff roster: the official one once the club has submitted it, our projection before that.
 function rosterHtml(data) {
   let label, note;
   if (data.roster_round_label) {

@@ -1,6 +1,5 @@
-/* Ported from ui_helpers.py - these are functional/data colors, not part of
-   the structural theme, and must stay exactly in sync with the Python
-   originals (same RGB anchors, same pitch-type hexes). */
+/* Colors that carry data (percentile blue-grey-red, one color per pitch type), not part of the site theme.
+   api/routers/tunneling_3d.py has its own copy of the pitch-type colors: change both together. */
 const GRAD_BLUE = [37, 99, 235];
 const GRAD_GREY = [156, 163, 175];
 const GRAD_RED = [220, 38, 38];

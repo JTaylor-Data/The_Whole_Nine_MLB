@@ -41,6 +41,7 @@ function statBlock(label, value) {
   </div>`;
 }
 
+// The "recent starts" line. The API sends either a ready summary or the list of games.
 function recentSummaryHtml(r) {
   if (!r || (Array.isArray(r) && !r.length)) {
     return `<div class="recent-empty">No starts this season</div>`;
@@ -187,6 +188,7 @@ function gameCardHtml(game, dateStr) {
   return `<div class="game-card"><div class="game-card-inner">${gameCardInnerHtml(game, dateStr)}</div></div>`;
 }
 
+// Loads every day of the window at once and draws the game cards in date order.
 async function loadGames(startDate, windowDays = 7) {
   beginLoad();
   setPageLoading(true);

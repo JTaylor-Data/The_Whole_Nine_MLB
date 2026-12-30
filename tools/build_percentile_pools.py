@@ -14,7 +14,7 @@ pool_version is a hash of:
 
 Options:
   --seasons <start>-<end>  Override default range (default: EARLIEST_SEASON to CURRENT_SEASON-1)
-  --season <year>          Build only this one season (used by freeze_season.py)
+  --season <year>          Build only this one season
   --force                  Rebuild even if pool file already exists
   --splits all|pitcher|batter  Default: all
 """
@@ -37,6 +37,7 @@ SPLITS = [None, "L", "R"]
 
 
 def build_season(conn, season: int, player_types: list, splits: list, force: bool):
+    """Builds one season's pools; the ones already up to date are skipped unless forced. Returns the three counts."""
     version = _pool_version(conn, season)
     built = 0
     skipped = 0

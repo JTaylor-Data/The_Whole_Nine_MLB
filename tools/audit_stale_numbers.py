@@ -106,6 +106,7 @@ def official_splits(group, season):
 
 
 def audit(conn, season, pitch_checks=True):
+    """Compares one season with its official sources and prints what differs. Returns the number of problems."""
     print(season)
     problems = 0
     for column, live in pull_season_stats._columns(season).items():
@@ -131,6 +132,7 @@ def audit(conn, season, pitch_checks=True):
 
 
 def audit_pitches(conn, season):
+    """Checks the pitch table against official season totals, and that the model scores cover the pitches."""
     problems = 0
     ours = conn.execute("SELECT SUM(events = 'home_run'), SUM(events LIKE 'strikeout%'), "
                         "SUM(events IS NOT NULL AND events NOT IN ('truncated_pa', '')), COUNT(DISTINCT game_id) "
@@ -176,6 +178,7 @@ def audit_pitches(conn, season):
 
 
 def audit_pools(conn, season):
+    """Checks the saved percentile pools against the database and Savant's own rates."""
     problems = 0
     version = _pool_version(conn, season)
     for kind, columns in POOL_COLUMNS.items():

@@ -26,6 +26,7 @@ from api.routers.players import _tunneling_plus_badge
 from api.cache import ttl_cache, ttl_cache_all_args
 from api.db import DB_PATH, get_conn
 from config.model_policy import CURRENT_SEASON
+from config.qualifiers import LOCATION_MIN_PITCHES_2020, LOCATION_MIN_PITCHES_LEADERBOARD
 from api.routers.deception_report import REPORT_SEASON as DECEPTION_REPORT_SEASON
 
 log = logging.getLogger(__name__)
@@ -51,8 +52,7 @@ def _stuff_dict(conn, season):
 @ttl_cache()
 def _location_dict(conn, season):
     # location_v3_model uses "xrv" column; plus-scale: 100 - 10*(v-mu)/sigma
-    from config.model_policy import LOCATION_PLUS, CURRENT_SEASON
-    min_pitches = LOCATION_PLUS.get("min_pitches_2020", 111) if season == 2020 else LOCATION_PLUS["min_pitches_leaderboard"]
+    min_pitches = LOCATION_MIN_PITCHES_2020 if season == 2020 else LOCATION_MIN_PITCHES_LEADERBOARD
     raw = _loc_raw(conn, season)
     if raw.empty:
         return {}
@@ -77,6 +77,7 @@ def _deception_dict(conn):
 
 
 def _pitcher_scores(conn, season, pitcher_id):
+    """The four model scores of a probable starter; one that cannot be read is left empty, never an error."""
     if pitcher_id is None:
         return None
     try:

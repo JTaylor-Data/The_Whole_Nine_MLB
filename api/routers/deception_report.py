@@ -1,10 +1,9 @@
 """
-/api/deception/* - serves Deception+ v2 scores (pre-computed via cross-fitted
-training pipeline; no per-request model scoring). Season selector enabled.
+/api/deception/* - serves Deception+ scores computed ahead of time; nothing is scored per request.
 
-v2 scores live in diagnostics/deception_v2/deception_v2_scores.parquet
-and are resolved via _bracket() which reads from that file.
-Use DECEPTION_ACTIVE_VERSION from config/model_policy.py to switch versions.
+The scores ship in diagnostics/deception_v2/. The Sunday rescore (tools/maintenance/rescore_models.py) writes the
+season it rescored to its own file, which replaces that season here. DECEPTION_ACTIVE_VERSION in
+config/model_policy.py picks the version (v2b is live, v2 is the fallback).
 """
 import json
 from pathlib import Path
@@ -28,8 +27,6 @@ _SCORES_PATHS = {
     "v2": DIAG_DIR / "deception_v2" / "deception_v2_scores.parquet",
     "v2b": DIAG_DIR / "deception_v2" / "deception_v2b_scores.parquet",
 }
-# Fallback: v1 report JSON for legacy
-_V1_REPORT_PATH = MODELS_DIR / "deception_plus_v1_report_2026.json"
 
 
 @ttl_cache_all_args()  # 36h TTL; cleared on /api/admin/refresh-cache (replaces @lru_cache which had no TTL)
@@ -57,7 +54,6 @@ def _load_scores(version: str) -> pd.DataFrame:
         if "percentile" not in df.columns:
             # Compute within-season percentile rank from deception_plus_v2b
             # (percentage of same-season pitchers with score <= this pitcher)
-            import numpy as np
             pct_vals = df.groupby("season")["deception_plus_v2b"].transform(
                 lambda s: s.rank(pct=True) * 100
             )
@@ -89,20 +85,6 @@ def _bracket(pitcher_id: int, season: str, version: str = None) -> dict | None:
         "flags": r.get("flags", ""),
         "version": version,
     }
-
-
-@router.get("/report")
-def get_report():
-    """The full validation report -- v2 returns the part4 validation results."""
-    version = DECEPTION_ACTIVE_VERSION
-    if version == "v2":
-        report_path = DIAG_DIR / "deception_v2" / "validation_results.json"
-        if report_path.exists():
-            return json.loads(report_path.read_text())
-    # Fallback to v1
-    if _V1_REPORT_PATH.exists():
-        return json.loads(_V1_REPORT_PATH.read_text())
-    raise HTTPException(404, "No deception report found")
 
 
 @router.get("/meta")
@@ -154,7 +136,7 @@ def get_leaderboard(season: str = None, n: int = Query(None, ge=1, le=50), conn=
 # ---------------------------------------------------------------------------
 # Compatibility shims for callers that pre-date the v2 parquet-based router.
 # These names were removed from the original v1 router and are re-exported
-# here so that career.py, players.py, probable_pitchers.py, teams.py and
+# here so that career.py, players.py, probable_pitchers.py and
 # warmup.py continue to import without changes.
 # ---------------------------------------------------------------------------
 
@@ -196,5 +178,3 @@ def get_pitcher_breakdown(pitcher_id: int, season: str = None):
         raise HTTPException(404, f"No score for pitcher {pitcher_id} in {season}")
     result["available_seasons"] = available_seasons
     return result
-
-

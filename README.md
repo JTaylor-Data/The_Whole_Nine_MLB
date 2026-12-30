@@ -21,6 +21,10 @@
 7. A probable pitchers page showing the next day's games
 8. An outing tool allowing in-depth analysis of a single pitcher outing
 9. Prospect scores, rankings, and analysis league-wide and team specific
+10. A homepage with last night's clips, top performers, and today's games
+11. A roster board for every team with drag and drop, free agents, and recent moves
+12. Winter league scores, standings, and playoffs in the offseason
+13. Articles on the models and the research behind them
 
 ## Fun Case Studies 
 1. Stuff+ flagged Aaron Ashby as the best Curveball in baseball (Stuff+: 124) before his historic scoreless playoff run
@@ -30,7 +34,7 @@
 
 ## The Models
 
-1. **Stuff+:** a lightGBM model trained on pitch level data from 2015 - 2026 (excluding 2020). Feature set includes effective speed, release_spin_rate, spin_axis, hb, ivb, vaa_residual, and seperation characteristics from each major fastball as well as a handful of categorical league context variables.
+1. **Stuff+:** a lightGBM model trained on pitch level data from 2016 - 2026 (excluding 2020). Feature set includes effective speed, release_spin_rate, spin_axis, hb, ivb, vaa_residual, and separation characteristics from each major fastball as well as a handful of categorical league context variables.
 
 2. **Location +:** a series of lightGBM models trained to predict at-bat outcomes (whiff, CS, foul, swing, or BIP) it then multiplies these weights by historical run values in each context to determine the value of a certain pitch in a certain location. Aggregate this score to the player-year and you have a Location+ score.
 
@@ -40,22 +44,23 @@
 
 ## Architecture
 
-**Backend:** FastAPI with 21 routers each serving one of the clickable dashboard pages, mounted onto one larger application.
+**Backend:** FastAPI with 24 routers, one per feature, mounted onto one larger application.
 
 **Frontend:** Javascript served as static files through the same FastAPI, allows both backend and frontend to originate from the same place for simplicity.
 
-**Data:** SQLite database, local in dev, and a mounted persistent file for the live site. TTL caching is employed for heavy computations like yearly percentage pools and model scores
+**Data:** SQLite database, local in dev, and a mounted persistent file for the live site. TTL caching is employed for heavy computations like yearly percentile pools and model scores
 
 **Models:** 3 LightGBM models and a hand-built composite model with their own feature sets, governance rules, and qualifying validation statistics
 
-**Pipeline:** sheduled pull scripts (pulls/, orchestrated by api/pull.py) sourcing from Savant and MLB StatsAPI, feeds the SQLite database
+**Pipeline:** Scheduled pull scripts (pulls/, orchestrated by api/pull.py) sourcing from Savant and MLB StatsAPI, feeds the SQLite database
 
 **Deployment:** Dockerized app deployed to Fly.io (fly.toml) with a persistent volume database and an admin token set as a Fly secret.
 
+More detail in [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
 
 ## Limitations
 
-- Deception+ feature set is relatively thin due to extremely limited pitcher delivery metrics available publicly. This mean that ERA and xFIP correlations appear relatively weak and the model struggles to indepedently predict future results for a player
+- Deception+ feature set is relatively thin due to extremely limited pitcher delivery metrics available publicly. This means that ERA and xFIP correlations appear relatively weak and the model struggles to independently predict future results for a player
 -  Multiple iterations of the tunneling model agree broadly on the worst tunnelers in the league, but disagree starkly on the best. Suggests that there might be a larger floor for "Poor tunnelling" than there is a ceiling for "Elite tunnelling" and limits the potential signal capturable by ANY model
 - Certain large computations (percentile pools, Model scores) take significant time to pre-load and cache, so requests made to a cold server can be slow to process. 
 
@@ -68,20 +73,20 @@
 ## Repo Structure
 ```
 The_Whole_Nine_MLB/
+├── Archive/               [record of files moved out of the project]
 ├── analytics/             [core model + data logic]
 ├── api/                   [FastAPI backend, routers]
 ├── config/                [model policy, thresholds]
-├── data/                  [local data, DB files]
+├── data/                  [MLB Stats API and news clients]
 ├── deploy/                [deployment config]
 ├── diagnostics/           [live validation artifacts]
 ├── docs/                  [methodology + architecture docs]
 ├── frontend/              [vanilla JS/HTML site]
 ├── models/                [trained model artifacts]
-├── parquets/              [cached score data]
+├── parquets/              [precomputed scores + percentile pools]
 ├── pulls/                 [data-pull scripts]
 ├── tests/                 [test suite]
 ├── tools/                 [maintenance scripts]
-├── training/              [model training artifacts]
 ├── Dockerfile             [container build]
 ├── README.md              [this file]
 ├── pytest.ini             [test config]

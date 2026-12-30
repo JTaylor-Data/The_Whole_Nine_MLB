@@ -28,6 +28,7 @@ function wlLeagueStandings(league) {
   ]);
 }
 
+// In winter, adds the winter-league tables and opens on them. A failed request leaves the MLB standings.
 async function showWinterStandings() {
   let data;
   try {

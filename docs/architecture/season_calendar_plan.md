@@ -31,7 +31,7 @@ Sep 27 to Oct 31.
    year has real games on record, not on Opening Day. If a lockout or delay means no games, the site keeps showing the
    finished season with a banner ("2027 has not started") instead of an empty or broken 2027. The same check keeps the
    spring and Opening-Day pages from showing a schedule that does not exist.
-3. **Pages come and go from one table** (`config/page_windows.py`), served by `/api/meta` and read by nav.js.
+3. **Pages come and go from one table** (`pages()` in `config/season_calendar.py`), served by `/api/meta` and read by nav.js.
 4. **Every pull declares the phases it runs in.** A test fails if a pull is not in the table.
 5. **Restart only when something changed** in winter and spring; every night in season.
 6. **Transition jobs run once** on the first nightly run after a flip, logged and emailed.

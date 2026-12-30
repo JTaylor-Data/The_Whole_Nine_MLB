@@ -1,3 +1,4 @@
+// Compare page: two players side by side (same percentiles as the player page), from /api/compare.
 let state = { role: "batter", split: "ALL", playerA: null, playerB: null, season: 2026 };
 
 const splitToggle = document.getElementById("split-toggle");

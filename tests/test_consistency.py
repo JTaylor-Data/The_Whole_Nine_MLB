@@ -304,7 +304,6 @@ def _stuff_plus_from_parquet(parquet_df, pitcher_id, season, norm_mean, norm_std
     The real scoring adds shrinkage; this simplified version is close enough to
     detect a wrong-version swap (would move scores by 5-20 points).
     """
-    import numpy as np
     sub = parquet_df[parquet_df["pitcher_id"] == pitcher_id]
     if sub.empty:
         return None

@@ -16,8 +16,8 @@ PERSON_STATS_URL = "https://statsapi.mlb.com/api/v1/people/{player_id}/stats"
 
 # A finished game's box score is immutable (MLB doesn't retroactively revise
 # final stats), so this is a plain permanent dict, not a TTL cache - same
-# module-level-dict pattern stuff_model.py/deception_model.py already use
-# for their own internal caches, with the same clear_cache() hook wired
+# module-level-dict pattern stuff_model.py already uses
+# for its own internal caches, with the same clear_cache() hook wired
 # into api/pull.py's refresh cycle for consistency (in practice this only
 # ever matters for the current day's still-being-played games). Before this,
 # every caller independently re-fetched the same game's box score over the

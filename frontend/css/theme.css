@@ -130,18 +130,6 @@ h3 { font-size: 15px; }
   #nav-data-as-of { display: none; }
   .nav-links { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
-.nav-refresh {
-  background: var(--forest-light);
-  border: 1px solid rgba(255,255,255,0.25);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.nav-refresh:hover { background: #386f52; }
-.nav-refresh:disabled { opacity: 0.6; cursor: default; }
 
 /* Second-level tab strip for pages grouped under Player/Models - see
    nav.js's PLAYER_GROUP/MODELS_GROUP. Only rendered on pages that belong
@@ -528,20 +516,6 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
 .walkoff-panel-item .name { font-size: 12px; font-weight: 700; color: var(--text); }
 .walkoff-panel-item .line { font-size: 11px; color: var(--text-muted); }
 
-.player-card-handedness {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-muted);
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 3px 8px;
-  align-self: center;
-}
-.player-card-handedness-stacked { text-align: center; line-height: 1.3; padding: 3px 10px; }
-.handedness-label { font-size: 9px; letter-spacing: 0.3px; }
-.handedness-value { font-size: 14px; font-weight: 800; color: var(--forest-dark); }
-
 .il-badge-wrap { position: relative; align-self: center; }
 .il-badge {
   font-size: 11px; font-weight: 800; letter-spacing: 0.3px; text-transform: uppercase;
@@ -874,9 +848,8 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
     font-size: 13px;
     padding: 7px 10px;
   }
-  /* "Data as of" text hides; keep the Refresh button but shrink it */
+  /* "Data as of" text hides */
   #nav-data-as-of { display: none; }
-  .nav-refresh { font-size: 11px; padding: 5px 8px; white-space: nowrap; }
 
   /* Sub-nav scrollable too */
   .subnav-inner {
@@ -899,8 +872,7 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
   #prospects-list,
   #table-mount,
   #roster-mount,
-  .wc-card,
-  .movement-summary-wrap {
+  .wc-card {
     overflow-x: auto;
   }
   /* Ensure all data tables inside scrolling containers don't wrap cells */

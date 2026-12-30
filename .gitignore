@@ -7,34 +7,15 @@ mlb_data.db.backup-*
 pull_state.json
 rebuild_pending.json
 
-# Score cache parquets (large, regenerable via tools/maintenance/rescore_models.py)
-parquets/*.parquet
-# Precomputed snapshots committed for the Fly launch (top level only; subfolders stay ignored)
-!parquets/*.parquet
-
-# Research/model-dev artifacts (large parquet/npy files, regenerable via build scripts)
-training/tunneling_v3_artifacts/*.parquet
-training/tunneling_v3_artifacts/*.npy
-training/location_v1_artifacts/*.parquet
-training/location_v1_artifacts/*.png
-training/tunneling_plus_ext_artifacts/*.parquet
-training/tunneling_plus_ext_artifacts/*.csv
-training/location_plus_ext_artifacts/*.parquet
-
-# All legacy/archived artifacts and model backups
-project_artifacts/
+# Model training files (large, regenerable)
+training/
 
 # Archive/ (root): non-live training/diagnostic code and retired-model
 # junk, consolidated here for reference but not tracked in git.
-Archive/
+/Archive/
 
-# CV venv (hundreds of MB of DLLs and wheels, never belongs in git)
-pitcher_cv/bcv_venv311/
-
-# Large model weights (regenerable / downloadable upstream)
-pitcher_cv/models/
-pitcher_cv/*.pt
-pitcher_cv/*.task
+# Video pipeline (its own project: environment, model weights, videos)
+pitcher_cv/
 
 # Empty/stray secondary db
 data/mlb.db
@@ -55,26 +36,9 @@ Thumbs.db
 mlb_data.db-shm
 mlb_data.db-wal
 
-# Pitcher CV R&D outputs (not part of the live dashboard)
-pitcher_cv/out_*/
-pitcher_cv/deception_v4/landmarks/
-pitcher_cv/deception_v4/frames/
-pitcher_cv/deception_v4/videos/
-
-# v2 training artifacts (large parquet/JSON, regenerable)
-training/v2_artifacts/
-training/v2_checkpoints/
-
-# Performance audit derived cache and golden snapshots (runtime, not source)
-derived_cache.db
-derived_cache.db-shm
-derived_cache.db-wal
-mlb_data.db.bak_pre_perf
-
 # Location v3 large diagnostic artifacts (regenerable)
 diagnostics/location_v3/*.parquet
 diagnostics/location_v3/v2_outputs/*.parquet
-training/location_v3_checkpoints/
 
 # Deception v2 large diagnostic artifacts (regenerable) - except the two score files the app reads
 diagnostics/deception_v2/*.parquet

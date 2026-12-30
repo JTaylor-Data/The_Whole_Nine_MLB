@@ -1,26 +1,27 @@
 # tools/
 
-Build utilities and maintenance scripts. These are owner-run tools, not server code.
+Scripts run by hand, or by the nightly pull where it says so. Run them from the project folder. They use the database
+in `DB_PATH` (or `mlb_data.db`). Each file's first lines explain its options.
 
-## Current (live)
+## Run by the nightly pull (`api/pull.py`)
 
-- `build_validation_content.py` — Regenerates `frontend/content/validation_results.json` from `diagnostics/stuff_v4/` artifacts
-- `build_percentile_pools.py` — Builds percentile pool parquets for complete past seasons
-- `freeze_season.py` — Utility for freezing a season's worth of model scores
-- `verify_stuff_page.py` — Smoke-checks the Stuff+ model page output
-- `model_correlation_heatmap.py` — Generates model correlation heatmap for diagnostics
-- `maintenance/rescore_models.py` — Scheduled weekly rescore pipeline (run by `api/pull.py` in the Sunday refresh)
-- `precompute_tunneling_pairs.py` — Writes the current season's tunneling pair and total parquets (run by the daily pull when new pitches arrive)
-- `build_unqualified_pools.py` — Builds and persists the threshold-free pitcher percentile pools (`pitcher_unq_*` under `parquets/percentile_pools/`) for every complete season, so the first unqualified pitcher viewed per season/split doesn't rescan the pitches table. Safe to rerun; files are versioned by the season's row count
-- `precompute_career_aggregates.py` — Writes `parquets/career_season_aggregates.json`, the per-season league aggregates the Career page reads for complete seasons. Rerun it whenever a past season's pitch data is re-pulled or corrected, and at each season rollover after bumping `CURRENT_SEASON`; the file's `_meta` records the build time and per-season pitch-row counts so staleness can be checked
-- `maintenance/check_archive_hygiene.py` — Lists unreferenced live files as Archive candidates
+| Script | What it does |
+|---|---|
+| `precompute_tunneling_pairs.py` | Saves the current season's Tunneling+ when new pitches arrive |
+| `rebuild_qualified_players.py` | Rebuilds the player search list |
+| `audit_stale_numbers.py` | Compares stored numbers with Savant and MLB; read-only. Accepted differences are in `audit_known.py` |
+| `maintenance/rescore_models.py` | Scores the current season with Stuff+, Location+ and Deception+ (Sundays in season) |
 
-## Archive
+## Run by hand
 
-No files archived yet. See `docs/methodology/06_archive_policy.md`.
+| Script | When |
+|---|---|
+| `precompute_career_aggregates.py` | Before Opening Day, or after correcting a past season: the Career page's league tables |
+| `precompute_past_season_pitcher_page.py` | Same: the player and Trends pages' league tables |
+| `build_percentile_pools.py`, `build_unqualified_pools.py` | Same: percentile pools of finished seasons. Files already up to date are skipped |
+| `maintenance/build_season_clips.py` | After the World Series: the homepage's clips for the winter |
+| `maintenance/docx_to_article.py` | To publish an article written in Word or Google Docs |
+| `maintenance/fetch_live_db.py` | Weekly: keeps one copy of the live database on the laptop |
+| `maintenance/check_archive_hygiene.py` | Before a cleanup: lists files nothing mentions |
 
-## precompute_past_season_pitcher_page.py
-
-Writes `parquets/past_season_pitcher_page.json`: for every complete season, the season-wide tables the pitcher page (arm angles, peer movement, approach-angle pools) and Trends page (league averages) would otherwise scan live on the first view after each restart. The app falls back to the live query when an entry is missing. Rerun if past-season pitch data is re-pulled or corrected.
-
-    python tools/precompute_past_season_pitcher_page.py
+The yearly order of these is in `docs/architecture/scheduled_processes.md`, section 7.
