@@ -1,8 +1,7 @@
 // Trend Viewer v5 — multi-series, display cards, compatible-unit gating
 
-const CHART_W = 720, CHART_H = 300;
+const CHART_W = 720, CHART_H = 300; // CHART_W is the widest the drawing gets
 const PAD = { top: 16, right: 28, bottom: 50, left: 60 };
-const INNER_W = CHART_W - PAD.left - PAD.right;
 const INNER_H = CHART_H - PAD.top - PAD.bottom;
 
 const LINE_COLORS = ["#2d6a4f","#1f77b4","#e6a020","#c9302c","#8c564b","#a040c0","#17becf","#e377c2"];
@@ -161,6 +160,14 @@ function filterByHorizon(games, horizon) {
 
 // ── chart rendering ───────────────────────────────────────────────────────
 
+let drawnWidth = CHART_W;
+
+// On a narrow screen the chart is drawn at its real width: a 720 wide drawing scaled into a phone makes
+// the labels too small to read.
+function chartWidth() {
+  return Math.min(CHART_W, document.getElementById("chart-mount").clientWidth || CHART_W);
+}
+
 // The chart as SVG text: axes, one line per metric, league averages and trend lines when switched on.
 function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendline) {
   const games = filterByHorizon(allGames, horizon);
@@ -187,7 +194,9 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
   const yPad = span * 0.15 || Math.abs(yMax) * 0.05 || 1;
   yMin -= yPad; yMax += yPad;
 
-  const xStep = games.length > 1 ? INNER_W / (games.length - 1) : INNER_W;
+  drawnWidth = chartWidth();
+  const innerW = drawnWidth - PAD.left - PAD.right;
+  const xStep = games.length > 1 ? innerW / (games.length - 1) : innerW;
   function xPos(i) { return PAD.left + i * xStep; }
   function yPos(v) { return PAD.top + INNER_H - ((v - yMin) / (yMax - yMin)) * INNER_H; }
 
@@ -265,13 +274,13 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
   const yTickEls = yTicks.map(t => {
     const label = fmtVal(t.v, decimals);
     return `<text x="${PAD.left - 6}" y="${t.y + 4}" text-anchor="end" font-size="10" fill="var(--text-muted)">${label}</text>
-      <line x1="${PAD.left}" y1="${t.y}" x2="${PAD.left + INNER_W}" y2="${t.y}" stroke="var(--border)" stroke-width="0.5"/>`;
+      <line x1="${PAD.left}" y1="${t.y}" x2="${PAD.left + innerW}" y2="${t.y}" stroke="var(--border)" stroke-width="0.5"/>`;
   }).join("");
 
   const xTickEls = filteredXTicks.map(t => {
     const x = xPos(t.i);
     const anchor = t.anchor || "middle";
-    return `<text x="${x}" y="${PAD.top + INNER_H + 15}" text-anchor="${anchor}" font-size="9.5" fill="var(--text-muted)">${t.label}</text>`;
+    return `<text x="${x}" y="${PAD.top + INNER_H + 15}" text-anchor="${anchor}" font-size="10" fill="var(--text-muted)">${t.label}</text>`;
   }).join("");
 
   // Build line path
@@ -300,7 +309,7 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
       const lgv = lgAvgs[disp.key];
       if (lgv == null) continue;
       const ly = yPos(lgv);
-      lgAvgEls += `<line x1="${PAD.left}" y1="${ly}" x2="${PAD.left + INNER_W}" y2="${ly}"
+      lgAvgEls += `<line x1="${PAD.left}" y1="${ly}" x2="${PAD.left + innerW}" y2="${ly}"
         stroke="#f09a00" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.85"/>`;
     }
   }
@@ -339,9 +348,9 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
   }).join("");
 
   return `
-    <svg class="trend-svg" viewBox="0 0 ${CHART_W} ${CHART_H}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+    <svg class="trend-svg" role="img" aria-label="${escHtml(`Line chart of ${displays.map(d => d.label).join(", ")} by game, ${state.playerName || "player"}`)}" viewBox="0 0 ${drawnWidth} ${CHART_H}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
       ${yTickEls}
-      <line x1="${PAD.left}" y1="${PAD.top + INNER_H}" x2="${PAD.left + INNER_W}" y2="${PAD.top + INNER_H}" stroke="var(--border)" stroke-width="1"/>
+      <line x1="${PAD.left}" y1="${PAD.top + INNER_H}" x2="${PAD.left + innerW}" y2="${PAD.top + INNER_H}" stroke="var(--border)" stroke-width="1"/>
       ${xTickEls}
       ${lgAvgEls}
       ${seriesEls}
@@ -373,7 +382,7 @@ function initHover() {
       ttbg.setAttribute("width", tw);
       ttbg.setAttribute("height", 20);
       let tx = cx + 8, ty = cy - 28;
-      if (tx + tw > CHART_W - PAD.right) tx = cx - tw - 8;
+      if (tx + tw > drawnWidth - PAD.right) tx = Math.max(0, cx - tw - 8);
       if (ty < PAD.top) ty = cy + 8;
       ttbg.setAttribute("x", tx); ttbg.setAttribute("y", ty);
       tttxt.setAttribute("x", tx + 6); tttxt.setAttribute("y", ty + 14);
@@ -754,6 +763,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       renderChart();
     });
   });
+
+  window.addEventListener("resize", () => { if (chartWidth() !== drawnWidth) renderChart(); });
 
   // Seed from PlayerContext
   const ctx = typeof PlayerContext !== "undefined" && PlayerContext.getCurrent();

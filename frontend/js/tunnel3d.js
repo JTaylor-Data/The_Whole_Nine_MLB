@@ -30,6 +30,8 @@ const camera = new THREE.PerspectiveCamera(50, containerSize().w / containerSize
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(containerSize().w, containerSize().h);
+renderer.domElement.setAttribute("role", "img");
+renderer.domElement.setAttribute("aria-label", "3D view of each pitch type's average flight from the mound to the plate");
 container.insertBefore(renderer.domElement, container.firstChild);
 
 const controls = new OrbitControls(camera, renderer.domElement);

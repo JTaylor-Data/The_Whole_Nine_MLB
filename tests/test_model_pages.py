@@ -109,3 +109,28 @@ def test_failed_leaderboard_does_not_stop_the_model_pages():
       assert.equal(await dc.showLeaderboard(2026), null);
       assert.match(dc.document.getElementById("dc-lb-top").innerHTML, /failed/);
     """)
+
+
+def test_trends_chart_is_drawn_at_the_width_it_gets_on_a_phone():
+    run_js(TRENDS + """
+      const games = [{ game_date: "2026-04-01", v: 1 }, { game_date: "2026-05-01", v: 2 }];
+      const shown = [{ key: "v", label: "V", unit: "", decimals: 1 }];
+      const draw = (width) => { el("chart-mount").clientWidth = width; return c.buildChart(games, shown, "career", null, false, false); };
+      assert.match(draw(300), /viewBox="0 0 300 300"/);
+      assert.match(draw(1200), /viewBox="0 0 720 300"/);
+      assert.match(draw(300), /role="img" aria-label="Line chart of V by game/);
+    """)
+
+
+def test_player_search_tells_screen_readers_when_its_list_is_open():
+    run_js("""
+      const c = load(["js/player-search.js"]);
+      const input = element(), list = Object.assign(element(), { id: "drop" });
+      c.createPlayerSearch(input, list, () => {});
+      assert.deepStrictEqual([input.attrs.role, input.attrs["aria-controls"], input.attrs["aria-expanded"], list.attrs.role],
+        ["combobox", "drop", "false", "listbox"]);
+      input.listeners.focus();
+      assert.equal(input.attrs["aria-expanded"], "true");
+      input.listeners.keydown({ key: "Escape" });
+      assert.equal(input.attrs["aria-expanded"], "false");
+    """)
