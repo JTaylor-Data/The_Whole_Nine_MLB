@@ -12,6 +12,7 @@ Run once to populate all seasons:
 
 Uses MLBAM player IDs directly — no crosswalk needed.
 """
+import os
 import sqlite3
 import sys
 import time
@@ -21,7 +22,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-DB_PATH = "mlb_data.db"
+DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 STATS_URL = "https://statsapi.mlb.com/api/v1/stats"
 FIRST_SEASON = 2015
 from config.model_policy import CURRENT_SEASON
