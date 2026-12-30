@@ -57,3 +57,8 @@ def test_failed_game_logs_are_not_called_no_starts():
     functions = ["recentSummaryHtml", "statBlock"]
     assert "unavailable" in run_js("probable-pitchers.js", functions, "recentSummaryHtml(false)")
     assert "No starts this season" in run_js("probable-pitchers.js", functions, "recentSummaryHtml(null)")
+
+
+def test_prospect_headshots_are_asked_for_small():
+    stored = "https://img.mlbstatic.com/x/c_fill,g_auto/w_360/v1/people/1/headshot/milb/current"
+    assert "/w_96/" in run_js("prospects.js", ["headshot"], f'headshot({{headshot_url: "{stored}"}}, 96)')
