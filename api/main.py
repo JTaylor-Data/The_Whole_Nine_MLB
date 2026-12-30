@@ -234,12 +234,9 @@ app.include_router(home.router)  # homepage clips and moves - unplug here
 app.include_router(visits.router)  # morning visit email - unplug here
 
 
-# Report-only for now: several pages still have inline <script> blocks and
-# JS-generated inline style="" attributes, so script-src/style-src need
-# 'unsafe-inline' to avoid blocking those outright. This header only logs
-# violations to the browser console — see security-report/csp-violations.txt
-# for what it caught. Enforcement is a separate follow-up.
-CSP_REPORT_ONLY_POLICY = (
+# Several pages have inline <script> blocks and JS-generated inline style="" attributes,
+# so script-src and style-src need 'unsafe-inline'. A new outside host has to be added here.
+CSP_POLICY = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' https://www.youtube.com; "  # homepage winter clips
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
@@ -259,7 +256,7 @@ async def security_headers(request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("Content-Security-Policy-Report-Only", CSP_REPORT_ONLY_POLICY)
+    response.headers.setdefault("Content-Security-Policy", CSP_POLICY)
     # The platform terminates TLS in front of this app, so every request this
     # process actually sees has already gone over HTTPS - safe to tell
     # browsers to always use HTTPS for this host going forward.
