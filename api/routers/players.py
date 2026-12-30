@@ -376,12 +376,16 @@ def _last_5_basic(conn, season, player_id, role):
     scores for every game of each day - several seconds when those days
     haven't been seen since the last restart, and past seasons' never have).
     The page renders from this and fills the top-performer highlight in from
-    _last_5_games below, via /player/{id}/last-5."""
-    try:
-        games = player_last_n_games(conn, season, player_id, role, 5,
-                                    roles=_pitcher_roles(conn, season) if role == "pitcher" else None)
-    except Exception:
-        return []
+    _last_5_games below, via /player/{id}/last-5.
+
+    Raises when the games can't be read, so the failure isn't cached and the next request tries again."""
+    games = player_last_n_games(conn, season, player_id, role, 5,
+                                roles=_pitcher_roles(conn, season) if role == "pitcher" else None)
+    # A box score that fails to load is left out of the list, so a player with pitches and no games means MLB failed.
+    id_col = "pitcher_id" if role == "pitcher" else "batter_id"
+    if not games and conn.execute(f"SELECT 1 FROM pitches WHERE season = ? AND {id_col} = ? LIMIT 1",
+                                  (season, player_id)).fetchone():
+        raise LookupError(f"no box scores for {player_id} in {season}")
     for g in games:
         game_id = g.get("game_id")
         g["walkoff"] = role == "batter" and game_id is not None and find_walkoff_batter(conn, game_id) == player_id
@@ -390,7 +394,7 @@ def _last_5_basic(conn, season, player_id, role):
 
 
 @ttl_cache()
-def _last_5_games(conn, season, player_id, role):
+def _last_5_highlighted(conn, season, player_id, role):
     games = [dict(g) for g in _last_5_basic(conn, season, player_id, role)]
     if not games:
         return games
@@ -402,21 +406,24 @@ def _last_5_games(conn, season, player_id, role):
     # before-viewed dates); running them concurrently cuts that to roughly
     # the slowest single date instead of the sum of all five.
     dates = [g["date"] for g in games]
-    boards = {}
-    if dates:
-        with ThreadPoolExecutor(max_workers=min(len(dates), 5)) as pool:
-            futures = {pool.submit(_leaderboard_for_date, d): d for d in dates}
-            for future in futures:
-                d = futures[future]
-                try:
-                    boards[d] = future.result()
-                except Exception:
-                    boards[d] = None
+    with ThreadPoolExecutor(max_workers=min(len(dates), 5)) as pool:
+        boards = dict(zip(dates, pool.map(_leaderboard_for_date, dates)))
 
     for g in games:
-        board = boards.get(g["date"])
-        g["top_performer"] = bool(board) and any(e["player_id"] == player_id for e in board["entries"])
+        g["top_performer"] = any(e["player_id"] == player_id for e in boards[g["date"]]["entries"])
     return games
+
+
+def _last_5_games(conn, season, player_id, role):
+    """The last five games: without the highlight if a day's leaderboard fails, None if the games themselves do."""
+    try:
+        games = _last_5_basic(conn, season, player_id, role)
+    except Exception:
+        return None
+    try:
+        return _last_5_highlighted(conn, season, player_id, role)
+    except Exception:
+        return games
 
 
 def _deception_plus_badge(season, player_id):
@@ -450,14 +457,18 @@ def _tunneling_plus_badge(conn, season, player_id):
 
 
 @ttl_cache()
+def _location_plus_score(conn, season, player_id):
+    """Location+ v3 score from analytics.location_v3_model, with the same
+    min-300-pitches qualifying threshold as the v3 leaderboard."""
+    league = _location_raw_predictions_table(conn, season)
+    if league.empty:
+        return None
+    return location_v3_pitcher_score(conn, season, player_id, league)
+
+
 def _location_plus_badge(conn, season, player_id):
-    """Location+ v3 badge scorer - real data from analytics.location_v3_model,
-    min-300-pitches qualifying threshold applied (same as the v3 leaderboard)."""
     try:
-        league = _location_raw_predictions_table(conn, season)
-        if league.empty:
-            return None
-        return location_v3_pitcher_score(conn, season, player_id, league)
+        return _location_plus_score(conn, season, player_id)
     except Exception:
         return None
 
@@ -985,7 +996,10 @@ def get_player_last_5(
     """Last five games with the top-performer highlight filled in - the part of
     the player payload that needs full-day leaderboards, split out so the page
     doesn't wait on it."""
-    return {"last_5_games": _last_5_games(conn, season, player_id, role)}
+    games = _last_5_games(conn, season, player_id, role)
+    if games is None:
+        raise HTTPException(status_code=502, detail="Recent games couldn't be loaded")
+    return {"last_5_games": games}
 
 
 @router.get("/player/{player_id}/progress")
