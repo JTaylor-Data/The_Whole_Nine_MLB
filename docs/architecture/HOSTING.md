@@ -42,7 +42,7 @@ No env vars needed — defaults to `mlb_data.db` in the repo root with no admin 
 
 `.gitignore` already excludes:
 - `mlb_data.db` — lives on the Fly volume, not in git
-- `scores/*.parquet`, `Archive/`, `diagnostics/` — not needed at runtime (see `.dockerignore`)
+- `Archive/` and most of `diagnostics/` — not needed at runtime (see `.dockerignore`)
 - `__pycache__/`, `*.pyc`
 
 ---

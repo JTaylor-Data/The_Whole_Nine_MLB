@@ -1,9 +1,8 @@
 # Scheduled and background processes
 
 What runs automatically, what each one pulls or precomputes, where the result is
-stored, and what will break (or need a manual step) when the season rolls over to
-2027. Written 2026-11-07 from the code as deployed on Fly (app `thewholenine`,
-one 1 GB shared-CPU machine, volume `/data`).
+stored, and what needs doing by hand when a new season starts. The app runs on Fly (app
+`thewholenine`, one 1 GB shared-CPU machine, volume `/data`).
 
 ## 1. The big picture
 
@@ -51,7 +50,7 @@ Percentile pools built at runtime still land on the container disk and are rebui
 
 | # | Step | Source | Writes to | Notes |
 |---|---|---|---|---|
-| 1 | Statcast pitches | pybaseball | `pitches`, `ingested_dates` | Checks 2021-03-20 -> today against a skip-list; always re-checks the last 3 days (14 on the weekly run) and updates plate appearances whose ruling MLB changed. **Regular season only** (`KEEP_GAME_TYPES = {"R"}` in `pulls/daily/pull_statcast.py`). Postseason pitches are never ingested. |
+| 1 | Statcast pitches | pybaseball | `pitches`, `ingested_dates` | Checks 2021-03-20 -> today against a skip-list; always re-checks the last 14 days in season (3 on other runs, 60 once three weeks after the World Series) and updates plate appearances whose ruling MLB changed. **Regular season only** (`KEEP_GAME_TYPES = {"R"}` in `pulls/daily/pull_statcast.py`). Postseason pitches are never ingested. |
 | 2 | Players and games | MLB Stats API | `players`, `games` | Recent-days window plus anything never seen, and every active player (current teams). |
 | 3 | Team stats snapshot | MLB Stats API | `team_stats_snapshot` | Trailing window ends at the season's last game once it is over |
 | 4 | Upcoming schedule (14 days) | MLB Stats API | `schedule_games` | Includes probable pitchers. |
@@ -105,54 +104,46 @@ The scripts in `pulls/annual/` are one-time jobs: the past-season backfill and t
 ## 6. Where the postseason lives today
 
 - **Pitches:** nowhere. Only game type `R` is ingested, so `pitches` ends at the last
-  regular-season game (2026-09-27). (`docs/methodology/09_season_phase_guide.md` says
-  postseason pitch data is ingested; the code does not do that.)
+  regular-season game (2026-09-27).
 - **Bracket and series results:** fetched live from the MLB Stats API
   (`analytics/playoffs.py`, `gameType` F/D/L/W) with a 5-minute cache. Nothing is stored.
 - **Box scores / top performers:** fetched live from the Stats API per game
   (`analytics/boxscore.py`, in-memory dict).
 - **Rosters and the schedule rows (statuses can go stale):** `rosters`, `schedule_games`.
 
-## 7. Season rollover: what flips by itself and what doesn't
+## 7. A new season: what happens by itself and what doesn't
 
-Flips by itself once 2027 pitches are ingested:
-- Season pickers and pages that use "latest season with data" (player, compare,
-  splits, standings, playoffs, teams, trends, team card ranking lists).
-- Warm-up targets, percentile pools for the new season (built lazily, then persisted).
-- The nav's "games through" date.
+By itself (`config/season_calendar.py`):
+- The phase follows MLB's own dates.
+- The default season moves to the new year once its first regular-season pitches are stored; the pulls, the warm-up,
+  the cache clearing and every page follow it.
+- Percentile pools of the new season are built when first needed.
+- The weekly rescore starts again, and writes the new season's score files on the first Sunday. Until then the scores
+  are worked out live.
 
-Needs a manual change (in this order, before Opening Day):
-1. `config/model_policy.py`: `CURRENT_SEASON = 2027`. Backend defaults, the pulls,
-   warm-up and cache clearing all key off this.
-2. Nothing: the season clock switches itself (`config/season_calendar.py`).
-   **If this is forgotten:** new pitches take the
-   postseason branch that only clears the leaderboard and standings caches (pools
-   and model tables go stale), and the weekly rescore never runs. Also the freeze banners keep showing.
-3. Rerun the precompute tools so 2026 becomes a "past" season:
-   `precompute_career_aggregates.py`, `precompute_past_season_pitcher_page.py`,
-   `build_unqualified_pools.py`, `build_percentile_pools.py`, and make sure
-   `tunneling_pairs_2026/totals_2026` exist. Until you do, 2026 falls back to the
-   slow live scans.
-4. Run `rescore_models.py --season 2027` (or wait for the first Sunday) so the new
-   season has score parquets. Before that, 2027 scores are computed live.
-5. `analytics/splits.py` `ALL_STAR_DATES`: add 2027 (otherwise it warns and uses July 14).
-6. Re-run the prospect pull once the new list posts if you don't want to wait for Monday.
+By hand, on the laptop with a current copy of the database, then deploy:
 
-Things that look season-bound but are fine: model training ranges (2015-2026 in the
-Location/Tunneling level derivation) are fixed on purpose; `EARLIEST_SEASON_START`
-(2021-03-20) only bounds how far back the skip-list checks.
+| When | What |
+|---|---|
+| November | `tools/maintenance/build_season_clips.py <season>`: the homepage's clips for the winter |
+| November | The full Savant re-read (a reminder is emailed) |
+| Winter | Decide how Stuff+ and Location+ treat the new year ([open decisions](../methodology/02_open_decisions.md)) |
+| Before Opening Day | `tools/precompute_career_aggregates.py` and `tools/precompute_past_season_pitcher_page.py`. They hold finished seasons only, and which season is finished changes on Opening Day. Both must include the season that just ended, or its pages fall back to slow live scans |
+| Before Opening Day | `tools/build_percentile_pools.py` and `tools/build_unqualified_pools.py` for the season that just ended |
+| Before Opening Day | Check that `tunneling_pairs_<season>.parquet` and `tunneling_totals_<season>.parquet` of the season that just ended are in `parquets/` |
+| During the season | Add the year to `WOBA_WEIGHTS` (`analytics/splits.py`); the year before is used until then |
+| Each winter | Add the next year to `ALL_STAR_DATES` (`analytics/splits.py`; 2027 is there) and to the fallback dates in `config/season_calendar.py` |
+
+Season-bound on purpose, leave alone: the years the models were trained on, and `EARLIEST_SEASON_START` (2021-03-20),
+which only limits how far back the nightly pull looks for missing days.
 
 ## 8. Risks worth knowing about
 
-1. **Percentile pools are on the container disk, not the volume.** One built at runtime survives
-   only until the next restart or deploy, then it is built again.
-2. **Postseason is not stored.** The Outings tab cannot show postseason games until
-   postseason pitches are ingested into a separate place (the main `pitches` table is
-   read by every regular-season stat and by model training, so postseason rows must not
-   go there).
-3. **Phase handling is only partly wired.** `OFFSEASON` is defined, but the pull only
-   checks `is_postseason`; `should_pull_statcast()` is not
-   consulted, so the daily pull still runs in the offseason (cheaply: it finds nothing new).
-4. **Memory:** one 1 GB machine. The out-of-memory kill earlier on 2026-11-07 wiped the
-   caches; `MALLOC_ARENA_MAX=2` and chunked league averages address the known cause, but
-   a new unbounded per-season scan could bring it back.
+1. **Percentile pools built by the running app are on the container disk, not the volume.** They last until the next
+   restart, then they are built again.
+2. **Postseason pitches are not stored.** The main `pitches` table is read by every regular-season number and by model
+   training, so they would need a table of their own.
+3. **Memory.** The machine has 1 GB. A new query that loads a whole season of pitches at once can bring the app down;
+   read it in groups of pitchers (`pitcher_batches` in `analytics/score_parquet_cache.py`).
+4. **Backups.** The live database is saved only by Fly's daily snapshots, kept five days.
+   `tools/maintenance/fetch_live_db.py` keeps one copy on the laptop.
