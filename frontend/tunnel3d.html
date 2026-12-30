@@ -19,13 +19,15 @@
       padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.6; z-index: 10;
       border: 1px solid #2a3550; max-width: 320px; font-family: system-ui, sans-serif;
     }
-    #t3-legend h1 { font-size: 14px; margin: 0 0 6px; color: #fff; }
+    #t3-legend h2 { font-size: 14px; margin: 0 0 6px; color: #fff; }
     .t3-leg-row { display: flex; align-items: center; gap: 8px; }
     .t3-leg-row input[type=checkbox] { accent-color: #5578c2; width: 14px; height: 14px; cursor: pointer; }
     .t3-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
     .t3-tunnel-info { margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a3550; color: #aab8d6; font-size: 11.5px; line-height: 1.5; }
     .t3-tunnel-info b { color: #fff; }
-    #t3-hint { position: absolute; bottom: 10px; left: 12px; color: #789; font-size: 11px; z-index: 10; font-family: system-ui, sans-serif; }
+    /* Its own dark backing: the scene behind it is light and changes as it orbits */
+    #t3-hint { position: absolute; bottom: 10px; left: 12px; color: #cdd8ee; background: rgba(15,20,30,0.85); border-radius: 6px; padding: 3px 8px; font-size: 11px; z-index: 10; font-family: system-ui, sans-serif; }
+    @media (max-width: 680px) { #t3-hint { bottom: 72px; } } /* clear of the playback bar */
     #t3-views, #t3-splits {
       position: absolute; right: 12px; z-index: 10; display: flex; gap: 6px;
     }
@@ -86,7 +88,7 @@
     <div id="t3-status"></div>
 
     <div id="t3-container">
-      <div id="t3-legend"><h1>Search a pitcher above</h1></div>
+      <div id="t3-legend"><h2>Search a pitcher above</h2></div>
       <div id="t3-views">
         <button data-view="pitcher" onclick="window.__t3.setView('pitcher')">Pitcher View</button>
         <button data-view="side" onclick="window.__t3.setView('side')">Side View</button>

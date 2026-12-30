@@ -13,6 +13,7 @@
     /* -- Header band -- */
     .sp-header   { margin: 20px 0 6px; }
     .sp-title    { font-size: 24px; font-weight: 800; color: var(--forest-dark); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .sp-title h1 { font: inherit; margin: 0; }
     .sp-badge    { font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px; padding: 3px 9px; border-radius: 12px; background: var(--bark-tint); color: var(--bark-dark); white-space: nowrap; }
     .sp-badge.validated { background: #d1fae5; color: #065f46; }
     .sp-blurb    { font-size: 13.5px; color: var(--text-muted); line-height: 1.6; margin: 10px 0 4px; max-width: 860px; }
@@ -110,7 +111,7 @@
     <!-- ------------------------------------------------------- HEADER -->
     <div class="sp-header sp-content">
       <div class="sp-title">
-        <span id="sp-title-text">Stuff+</span>
+        <h1 id="sp-title-text">Stuff+</h1>
         <span class="sp-badge" id="sp-version-badge">v4 — loading…</span>
       </div>
       <p class="sp-blurb" id="sp-opening-blurb"></p>
@@ -135,7 +136,7 @@
         </div>
         <div id="sp-lookup-season-wrap" style="display:none;">
           <span class="control-label">Season</span>
-          <select id="sp-lookup-season"></select>
+          <select id="sp-lookup-season" aria-label="Season"></select>
         </div>
       </div>
       <div class="loading-bar" id="sp-loading"><div class="loading-bar-fill"></div></div>
@@ -148,7 +149,7 @@
       <div class="sp-controls">
         <div>
           <span class="control-label">Season</span>
-          <select id="sp-lb-season"></select>
+          <select id="sp-lb-season" aria-label="Leaderboard season"></select>
         </div>
       </div>
       <div class="sp-lb-grid">
@@ -171,13 +172,13 @@
       <div class="sp-pt-lb-controls">
         <div>
           <span class="control-label">Pitch type</span>
-          <select id="sp-pt-select">
+          <select id="sp-pt-select" aria-label="Pitch type">
             <option value="FF">FF — Four-seam</option>
           </select>
         </div>
         <div>
           <span class="control-label">Season</span>
-          <select id="sp-pt-season"></select>
+          <select id="sp-pt-season" aria-label="Pitch type leaderboard season"></select>
         </div>
       </div>
       <div class="sp-lb-grid">

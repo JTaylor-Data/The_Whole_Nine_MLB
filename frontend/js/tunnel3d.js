@@ -401,7 +401,7 @@ function renderSplit(stand) {
       <div id="t3-pair-score" style="margin-top:6px;"></div>
     </div>`;
 
-  legendEl.innerHTML = `<h1>${trajData.name} - ${trajData.season} (vs ${stand}HH)</h1>` + (split.pitches.length === 0
+  legendEl.innerHTML = `<h2>${trajData.name} - ${trajData.season} (vs ${stand}HH)</h2>` + (split.pitches.length === 0
     ? `<div class="t3-tunnel-info">No qualifying pitches vs ${stand}HH.</div>`
     : split.pitches.map((p) => `
         <div class="t3-leg-row">
@@ -479,7 +479,10 @@ async function loadPitcher(pitcherId, season) {
   beginLoad();
   currentPitcherId = pitcherId;
   currentSeason = season;
-  legendEl.innerHTML = `<h1>Loading...</h1>`;
+  const statusEl = document.getElementById("t3-status");
+  statusEl.textContent = "";
+  legendEl.style.display = "";
+  legendEl.innerHTML = `<h2>Loading...</h2>`;
   const deliveryUrl = DELIVERY_ASSETS[pitcherId];
   let traj, detail, delivery;
   try {
@@ -494,7 +497,9 @@ async function loadPitcher(pitcherId, season) {
     deliveryData = null;
     disposeDynamic();
     resetToIdle();
-    legendEl.innerHTML = `<h1>${LOAD_ERROR}</h1>`;
+    // Above the scene: on a phone the view buttons cover the legend.
+    legendEl.style.display = "none";
+    statusEl.textContent = LOAD_ERROR;
     return;
   }
   trajData = traj;
@@ -571,7 +576,6 @@ async function init() {
     document.getElementById("player-search-input"),
     document.getElementById("player-search-dropdown"),
     (player) => {
-      document.getElementById("t3-status").textContent = "";
       loadPitcher(player.player_id, seasonSelect.value);
     },
     { roleFilter: "pitcher" }
@@ -580,7 +584,6 @@ async function init() {
 
   const remembered = PlayerContext.getCurrent();
   if (urlPitcherId) {
-    document.getElementById("t3-status").textContent = "";
     loadPitcher(Number(urlPitcherId), Number(params.get("season")) || defaultSeason);
   } else if (remembered && remembered.role === "pitcher") {
     search.setValue(remembered);
