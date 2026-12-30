@@ -49,6 +49,17 @@ _lock = threading.Lock()
 router = APIRouter(prefix="/api/visits")
 
 
+def _hide_key(record):
+    """uvicorn's access log prints the query string, which for /api/visits/me holds the owner's key."""
+    args = record.args
+    if isinstance(args, tuple) and len(args) > 2 and str(args[2]).startswith("/api/visits/me"):
+        record.args = (*args[:2], str(args[2]).split("?")[0], *args[3:])
+    return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_hide_key)
+
+
 def _connect():
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.execute("CREATE TABLE IF NOT EXISTS site_visits (visited_at TEXT, page TEXT)")

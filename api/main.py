@@ -9,6 +9,8 @@ etc. against the analytics/ package, same as the Streamlit pages did.)
 """
 import logging
 import sys
+import threading
+import time
 from datetime import date
 from pathlib import Path
 
@@ -50,7 +52,7 @@ from api import visits  # morning visit email - remove with its lines below to u
 from api.routers import spring_games  # spring training Games tab - unplug with its include line below
 from api.routers import winter_leagues  # offseason Games tab - see docs/architecture/winter_leagues.md to unplug
 from api.routers import home  # homepage clips and moves - unplug with its include line below
-from api.warmup import warm_cache_background
+from api.warmup import _rss_mb, warm_cache_background
 from config import season_calendar
 from config.model_policy import CURRENT_SEASON
 
@@ -95,6 +97,14 @@ def _id_too_large(request: Request, exc: OverflowError):
     return JSONResponse({"detail": "Not Found"}, status_code=404)
 
 
+def _log_memory():
+    """One line an hour with the process's memory, to see how close the machine runs to its limit.
+    Needs /proc, so it does nothing outside Linux."""
+    while (mb := _rss_mb()) >= 0:
+        logging.getLogger("memory").info("resident %.0f MB", mb)
+        time.sleep(3600)
+
+
 @app.on_event("startup")
 def _refresh_on_startup():
     # Pulls fresh data AND warms the cache (not just the cache-only warm
@@ -105,6 +115,7 @@ def _refresh_on_startup():
     add_missing_columns()
     scheduler.start()
     visits.start()  # morning visit email - unplug here
+    threading.Thread(target=_log_memory, daemon=True).start()
 
 
 @app.on_event("shutdown")
