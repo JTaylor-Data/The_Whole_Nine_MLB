@@ -166,7 +166,7 @@ async function renderHitZones() {
 
 // Pitch Locations - integrated into the player page's left-column slot for
 // pitchers. The left/right orientation was wrong twice before; read the sign
-// convention note above the pitching rubber drawing before changing it. One dot
+// convention note above the pitching rubber drawing in player-movement.js before changing it. One dot
 // per pitch TYPE at its own season-average (plate_x, plate_z), radius from
 // its own spread. Colored via the shared pitchColor() palette so a pitch
 // type reads consistently against the movement plot elsewhere on this page.

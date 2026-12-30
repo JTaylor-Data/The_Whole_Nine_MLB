@@ -10,7 +10,7 @@ directly from those real coordinates rather than Statcast's own `zone`
 integer code, to avoid trusting a second, independent numbering convention
 on top of the one this page's Pitch Locations chart already has verified.
 zone_idx is computed here from RAW, unmirrored plate_x (col 0 = most
-negative plate_x). The frontend (buildHitZonesSVG, player.js) now mirrors
+negative plate_x). The frontend (buildHitZonesSVG, player-zones.js) now mirrors
 this to a Pitcher's View column-for-column at render time (matching the
 Pitch Locations chart's own convention - was deliberately Catcher's View
 here, switched per direction) rather than negating plate_x itself here, so

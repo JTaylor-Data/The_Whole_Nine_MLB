@@ -142,7 +142,7 @@ function buildMovementPlotSVG(points, armAngle, throws, peerMovement) {
 // honestly as a straight release-to-plate line.
 //
 // ViewBox reuses GAUGE_VB (140×90) so it scales and aligns like every
-// other gauge in this file.
+// gauge in player-swing.js.
 const APPROACH_RANGE_FT = 3; // clamp range ±3 ft
 
 // Tertile cutoffs on |angle| (degrees, atan2(release_pos_x, 55ft)) across all

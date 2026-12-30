@@ -1,7 +1,7 @@
 /* Design tokens - dark forest green / warm parchment cream / bark brown
    ("woodsy"), updated 2026-08-17. Structural/decorative only. Functional
    DATA colors (percentile gradient, pitch-type colors, run-diff, good/bad
-   grade colors) are defined separately in gradient.js/player.js and applied
+   grade colors) are defined separately in gradient.js/player-card.js and applied
    inline or via dedicated classes - never overridden here. Decorative RANK
    accents (Top 100 plaques, best-record highlight, walk-off badge, podium
    rows) are NOT data-encoding and were deliberately moved off gold onto the
@@ -405,7 +405,7 @@ table.data-table tr.league-avg-row {
 }
 table.data-table tr.league-avg-row td { color: var(--text); }
 /* Faint group divider between the sample-size, outcome/physical, and
-   percent-stat column clusters (see TABLE_GROUP_START_KEYS in player.js) -
+   percent-stat column clusters (see TABLE_GROUP_START_KEYS in player-card.js) -
    a left border on the group's first column, not a separate element, so
    column widths/alignment are untouched. */
 table.data-table th.col-group-start,
@@ -546,7 +546,7 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
    fill, centered) for BOTH pitcher and batter panels - only the fill/badge
    COLOR differs (pitchers: green>=50th/red<50th threshold; batters: the
    original blue-grey-red continuous gradient), passed in per role from
-   player.js's renderPercentiles(). --- */
+   player-card.js's renderPercentiles(). --- */
 .rt-panel { display: flex; flex-direction: column; gap: 18px; justify-content: space-between; font-family: var(--font-data); }
 .rt-section-title {
   font-size: 12px;
