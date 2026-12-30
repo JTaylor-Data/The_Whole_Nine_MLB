@@ -62,3 +62,8 @@ def test_failed_game_logs_are_not_called_no_starts():
 def test_prospect_headshots_are_asked_for_small():
     stored = "https://img.mlbstatic.com/x/c_fill,g_auto/w_360/v1/people/1/headshot/milb/current"
     assert "/w_96/" in run_js("prospects.js", ["headshot"], f'headshot({{headshot_url: "{stored}"}}, 96)')
+
+
+def test_stadium_photos_stay_small():
+    heavy = [p.name for p in (FRONTEND / "img" / "stadiums").glob("*.jpg") if p.stat().st_size > 250_000]
+    assert not heavy, "resize to about 1000 px wide before adding"
