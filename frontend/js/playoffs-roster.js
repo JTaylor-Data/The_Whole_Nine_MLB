@@ -12,7 +12,7 @@ const seasonSelect = createSeasonSelect(document.getElementById("season-select")
 });
 
 function logoImg(teamId, size) {
-  return `<img class="team-logo" src="https://www.mlbstatic.com/team-logos/${teamId}.svg" onerror="this.style.display='none'" style="width:${size}px; height:${size}px;" />`;
+  return `<img class="team-logo" alt="" src="https://www.mlbstatic.com/team-logos/${teamId}.svg" onerror="this.style.display='none'" style="width:${size}px; height:${size}px;" />`;
 }
 
 // Indices (not team_ids) of the top `n` entries by `key`, ranked `dir`
@@ -79,7 +79,7 @@ function rosterHtml(data) {
 
   return `
     <div class="card">
-      <div class="roster-title">${label}</div>
+      <h1 class="roster-title">${label}</h1>
       <div class="muted" style="font-size:11px; margin-bottom:14px;">${note}</div>
 
       <div class="roster-section-title">Lineup <span class="muted" style="font-weight:400;">- top 3 bats by WAR highlighted</span></div>

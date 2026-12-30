@@ -90,3 +90,9 @@ def test_difference_colours_are_readable_on_tinted_rows(name):
     colour, share = re.search(rf"--{name}: color-mix\(in srgb, (#\w{{6}}) (\d+)%, var\(--text\)\);", css).groups()
     mixed = [c * int(share) / 100 + t * (1 - int(share) / 100) for c, t in zip(rgb(colour), variable("text"))]
     assert _contrast(mixed, variable("bark-tint")) >= 4.5
+
+
+@pytest.mark.parametrize("page", ["top-performers.html", "probable-pitchers.html", "prospects.html", "roster-board.html"])
+def test_form_fields_have_labels(page):
+    fields = re.findall(r"<(?:input|select)\b[^>]*>", read(page))
+    assert fields and all("aria-label=" in field for field in fields)

@@ -18,7 +18,7 @@ document.getElementById("league-toggle").addEventListener("click", async (e) => 
 });
 
 function teamLogoHtml(teamId, size) {
-  return `<img class="team-logo" src="https://www.mlbstatic.com/team-logos/${teamId}.svg" onerror="this.style.display='none'" style="${size ? `width:${size}px; height:${size}px;` : ""}" />`;
+  return `<img class="team-logo" alt="" src="https://www.mlbstatic.com/team-logos/${teamId}.svg" onerror="this.style.display='none'" style="${size ? `width:${size}px; height:${size}px;` : ""}" />`;
 }
 function teamNameHtml(t) {
   return `<span class="team-card-link" data-teamcard-id="${t.team_id}">${t.name}</span>`;
@@ -46,7 +46,7 @@ function divisionLeadersHtml(leaders) {
         .join("")}
     </div>
   `;
-  return `<div class="card dl-card"><div class="dl-title">Division Leaders</div><div class="dl-grid">${col("AL")}${col("NL")}</div></div>`;
+  return `<div class="card dl-card"><h1 class="dl-title">Division Leaders</h1><div class="dl-grid">${col("AL")}${col("NL")}</div></div>`;
 }
 
 async function loadDivisionLeaders() {

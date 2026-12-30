@@ -844,7 +844,7 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
 /* --- Playoffs: WC Race page --- */
 :root { --gold: #e6c200; --gold-dark: #a68f00; }
 .dl-card { padding: 20px 26px; }
-.dl-title { font-size: 17px; font-weight: 800; color: var(--forest-dark); margin-bottom: 16px; letter-spacing: 0.2px; }
+.dl-title { font-size: 17px; font-weight: 800; color: var(--forest-dark); margin: 0 0 16px; letter-spacing: 0.2px; }
 .dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
 @media (max-width: 700px) { .dl-grid { grid-template-columns: 1fr; gap: 20px; } }
 
@@ -1088,7 +1088,7 @@ tr.wc-in-spot:first-child td { border-top: none; }
 .roster-team-btn:hover { transform: translateY(-2px); }
 .roster-team-btn.active { border-color: var(--forest); background: var(--surface-alt); }
 .roster-team-btn img.team-logo { width: 34px; height: 34px; display: block; }
-.roster-title { font-size: 16px; font-weight: 800; color: var(--forest-dark); }
+.roster-title { font-size: 16px; font-weight: 800; color: var(--forest-dark); margin: 0; }
 .roster-section-title { font-size: 12.5px; font-weight: 800; color: var(--forest); letter-spacing: 0.3px; margin-bottom: 6px; }
 td.pos-cell { font-weight: 700; color: var(--text-muted); width: 40px; }
 tr.roster-highlight td.team-cell { color: var(--forest-dark); font-weight: 800; }

@@ -28,10 +28,10 @@
         <button data-value="performers">Top Performers</button>
       </div>
       <div id="team-select-wrap" style="display:none;">
-        <select id="team-select"></select>
+        <select id="team-select" aria-label="Team"></select>
       </div>
       <div id="position-filter-wrap">
-        <select id="position-filter">
+        <select id="position-filter" aria-label="Position">
           <option value="">All positions</option>
           <option value="RHP">RHP</option>
           <option value="LHP">LHP</option>
@@ -45,11 +45,11 @@
         </select>
       </div>
       <div id="date-wrap" style="display:none;">
-        <input type="date" id="performers-date-input" />
+        <input type="date" id="performers-date-input" aria-label="Date" />
       </div>
       <div id="search-wrap" style="min-width:260px; flex:1; max-width:340px;">
         <div class="player-search">
-          <input type="text" class="player-search-input" id="prospect-search-input" placeholder="Find a player on this list..." autocomplete="off" />
+          <input type="text" class="player-search-input" id="prospect-search-input" aria-label="Find a player on this list" placeholder="Find a player on this list..." autocomplete="off" />
           <div class="player-search-dropdown" id="prospect-search-dropdown"></div>
         </div>
       </div>
