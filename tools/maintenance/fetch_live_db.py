@@ -111,6 +111,8 @@ def main():
     wal = STAGE / "mlb_data.db-wal"
     wal.unlink(missing_ok=True)
     (STAGE / "mlb_data.db-shm").unlink(missing_ok=True)
+    for suffix in ("-wal", "-shm"):  # left by the old copy, a log would be applied to the new file
+        Path(f"{FINAL}{suffix}").unlink(missing_ok=True)
     (STAGE / "mlb_data.db").replace(FINAL)
     shutil.rmtree(STAGE, ignore_errors=True)
     print(f"Updated {FINAL} (newest pitches {newest}, {FINAL.stat().st_size / 1e9:.2f} GB)")
