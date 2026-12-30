@@ -1133,10 +1133,15 @@ async function renderSimilarPlayers() {
   const cacheKey = `${state.playerId}|${role}|${state.season}`;
   let d = similarPlayersCache.get(cacheKey);
   if (!d) {
-    d = await getJSON(`/api/player/${state.playerId}/similar?role=${role}&season=${state.season}`);
+    try {
+      d = await getJSON(`/api/player/${state.playerId}/similar?role=${role}&season=${state.season}`);
+    } catch (err) {
+      mount.innerHTML = `<div class="sp-title">SIMILAR PLAYERS</div><div class="sp-empty">${LOAD_ERROR}</div>`;
+      return;
+    }
     similarPlayersCache.set(cacheKey, d);
   }
-  if (!document.getElementById("similar-players-mount")) return;
+  if (!mount.isConnected) return; // another player's card has replaced this one
   if (!d.qualified || !d.comps.length) {
     mount.innerHTML = `
       <div class="sp-title">SIMILAR PLAYERS</div>
@@ -1780,7 +1785,8 @@ const careerSeasonsCache = new Map();
 async function showCareerSeasons(playerId, mode) {
   const key = `${playerId}:${mode}`;
   if (!careerSeasonsCache.has(key)) {
-    careerSeasonsCache.set(key, getJSON(`/api/players/${playerId}/career-seasons?role=${mode}`).catch(() => []));
+    careerSeasonsCache.set(key, getJSON(`/api/players/${playerId}/career-seasons?role=${mode}`, { persist: true })
+      .catch(() => { careerSeasonsCache.delete(key); return []; }));
   }
   const seasons = await careerSeasonsCache.get(key);
   if (playerId === state.playerId && mode === state.mode) seasonSelect.setSeasons(seasons);
@@ -1802,6 +1808,9 @@ async function loadPlayer() {
   const requestMode = state.mode;
   const cacheKey = playerCacheKey(state.playerId, state.mode, state.split, state.season);
   showCareerSeasons(state.playerId, state.mode);
+  // Hidden until this load draws it, so the previous hitter's chart never sits under the new one.
+  document.getElementById("rolling-xwoba-section").style.display = "none";
+  const superseded = () => requestId !== loadPlayerRequestId;
 
   let data = playerDataCache.get(cacheKey);
   if (!data) {
@@ -1846,8 +1855,7 @@ async function loadPlayer() {
     // and this fills it in once the leaderboards are ready.
     const last5Id = requestId;
     const last5Mode = state.mode;
-    fetch(`/api/player/${state.playerId}/last-5?role=${last5Mode}&season=${state.season}`)
-      .then(r => r.json())
+    getJSON(`/api/player/${state.playerId}/last-5?role=${last5Mode}&season=${state.season}`)
       .then(full => {
         if (last5Id !== loadPlayerRequestId) return;
         document.getElementById("last-5-mount").innerHTML = buildLast5Card(full.last_5_games, last5Mode, data.il_status);
@@ -1855,7 +1863,7 @@ async function loadPlayer() {
       })
       .catch(() => {
         if (last5Id === loadPlayerRequestId) {
-          document.getElementById("last-5-mount").innerHTML = buildLast5Card([], last5Mode, data.il_status);
+          document.getElementById("last-5-mount").innerHTML = `<div class="card"><div class="empty-state">${LOAD_ERROR}</div></div>`;
         }
       });
   }
@@ -1877,16 +1885,12 @@ async function loadPlayer() {
         })
         .catch(() => {});
     }
-    // Rolling xwOBA is a hitter-only graphic - force it hidden and skip the
-    // fetch entirely on a pitcher page rather than relying on it to come
-    // back empty (it won't always: a true two-way player like Ohtani has
-    // real batting PAs under his own player_id).
-    const xwobaSection = document.getElementById("rolling-xwoba-section");
-    if (xwobaSection) xwobaSection.style.display = "none";
     currentPitchUsage = data.pitch_usage_by_stand;
     renderTable(data.pitch_table, "");
     await renderPitchLocations();
+    if (superseded()) return;
     await renderSimilarPlayers();
+    if (superseded()) return;
     // Part D: show outing breakdown for pitchers
     const outingSection = document.getElementById("outing-section");
     if (outingSection) {
@@ -1898,7 +1902,9 @@ async function loadPlayer() {
   } else {
     renderTable(data.pitch_type_table, "Pitch types under 1% are left out.");
     await renderHitZones();
+    if (superseded()) return;
     await renderSimilarPlayers();
+    if (superseded()) return;
     // Hide outing section for batters
     const outingSection = document.getElementById("outing-section");
     if (outingSection) outingSection.style.display = "none";
@@ -2033,13 +2039,19 @@ async function renderRollingXwoba(playerId, season) {
   const toggleContainer = document.getElementById("rolling-xwoba-toggle");
   if (!section || !mount) return;
 
+  const requestId = loadPlayerRequestId;
   let result;
   try {
     result = await getJSON(`/api/players/${playerId}/rolling-xwoba?season=${season}`);
   } catch (e) {
-    section.style.display = "none";
+    if (requestId !== loadPlayerRequestId) return;
+    section.style.display = "";
+    toggleContainer.innerHTML = "";
+    captionEl.textContent = "";
+    mount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
     return;
   }
+  if (requestId !== loadPlayerRequestId) return;
 
   const allPts = result.points || [];
   const lgAvg = result.league_avg ?? 0.320;
