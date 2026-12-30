@@ -55,6 +55,7 @@ function divisionTableHtml(division) {
 async function loadStandings() {
   beginLoad();
   setPageLoading(true);
+  document.getElementById("rs-freeze-year").textContent = state.season;
   try {
     const data = await getJSON(`/api/standings?league=${currentLeague}&season=${state.season}`);
     document.getElementById("divisions-mount").innerHTML = data.divisions.map(divisionTableHtml).join("");

@@ -195,7 +195,7 @@
       <span class="rs-freeze-banner-icon">&#128197;</span>
       Data includes postseason results.
     </div>
-    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&(m.season_phase!=='REGULAR_SEASON'||m.season_started===false)){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
+    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase==='POSTSEASON'){document.getElementById('rs-freeze-banner').style.display='flex';}}).catch(function(){});</script>
     <div class="freshness-note" id="freshness-note"></div>
     <div id="motd-mount"></div>
     <div id="games-mount"></div>
