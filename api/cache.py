@@ -78,7 +78,7 @@ def _ttl_for(key, ttl_seconds):
     return ttl_seconds
 
 
-def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES):
+def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES, keep=None):
     """
     Every cached function in this app takes a fresh sqlite3 connection as its
     first argument (see db.get_conn - a new object every request), so that
@@ -96,6 +96,8 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES):
     Bounded to max_entries distinct keys (FIFO eviction) so a
     long-running process can't accumulate an unbounded number of cached
     player/season/split combinations.
+
+    keep(value), when given, says whether a result may be stored at all.
     """
     def decorator(fn):
         store = {}
@@ -119,7 +121,8 @@ def ttl_cache(ttl_seconds=DEFAULT_TTL_SECONDS, max_entries=DEFAULT_MAX_ENTRIES):
                     if now < expires_at:
                         return value
                 value = fn(conn, *args, **kwargs)
-                _store_set(store, key, (value, time.monotonic() + _ttl_for(key, ttl_seconds)), max_entries)
+                if keep is None or keep(value):
+                    _store_set(store, key, (value, time.monotonic() + _ttl_for(key, ttl_seconds)), max_entries)
             return value
 
         def clear():

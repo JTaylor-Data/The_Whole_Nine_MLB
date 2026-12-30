@@ -12,14 +12,15 @@ import requests
 from config.model_policy import CURRENT_SEASON
 
 BOXSCORE_URL = "https://statsapi.mlb.com/api/v1/game/{game_id}/boxscore"
+STATUS_URL = "https://statsapi.mlb.com/api/v1.1/game/{game_id}/feed/live"
 PERSON_STATS_URL = "https://statsapi.mlb.com/api/v1/people/{player_id}/stats"
 
 # A finished game's box score is immutable (MLB doesn't retroactively revise
 # final stats), so this is a plain permanent dict, not a TTL cache - same
 # module-level-dict pattern stuff_model.py already uses
 # for its own internal caches, with the same clear_cache() hook wired
-# into api/pull.py's refresh cycle for consistency (in practice this only
-# ever matters for the current day's still-being-played games). Before this,
+# into api/pull.py's refresh cycle for consistency. Only finished games are
+# kept: a game still being played is read again every time. Before this,
 # every caller independently re-fetched the same game's box score over the
 # network - real, measured cost: a single day's Top Performers leaderboard
 # alone fetches ~10-15 distinct games, and a player's Last 5 Games/Outings
@@ -36,15 +37,29 @@ _DAILY_FIELDS = {
 
 
 def fetch_boxscore(game_id):
+    """The game's box score; "final" says whether MLB has the game as over."""
     if game_id in _boxscore_cache:
         return _boxscore_cache[game_id]
+    final = _is_final(game_id)  # asked first, so a box score read as final is complete
     resp = requests.get(BOXSCORE_URL.format(game_id=game_id), timeout=30)
     resp.raise_for_status()
-    data = _slim(resp.json())
-    if len(_boxscore_cache) >= MAX_CACHED:
-        _boxscore_cache.pop(next(iter(_boxscore_cache)), None)  # the oldest
-    _boxscore_cache[game_id] = data
+    data = {**_slim(resp.json()), "final": final}
+    if final:
+        if len(_boxscore_cache) >= MAX_CACHED:
+            _boxscore_cache.pop(next(iter(_boxscore_cache)), None)  # the oldest
+        _boxscore_cache[game_id] = data
     return data
+
+
+def _is_final(game_id):
+    """False when MLB can't say, so that nothing unconfirmed is kept."""
+    try:
+        resp = requests.get(STATUS_URL.format(game_id=game_id),
+                            params={"fields": "gameData,status,abstractGameState"}, timeout=30)
+        resp.raise_for_status()
+        return resp.json()["gameData"]["status"]["abstractGameState"] == "Final"
+    except (requests.RequestException, ValueError, KeyError):
+        return False
 
 
 def _slim(box):
