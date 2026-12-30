@@ -40,6 +40,7 @@ function load(scripts, globals = {}) {
       createElement: element, addEventListener() {}, dispatchEvent() {},
     },
     location: { search: "", pathname: "/page.html" },
+    history: { pushState() {}, replaceState() {} },
     addEventListener() {},
     ...globals,
   });

@@ -67,7 +67,7 @@ def test_failed_lookup_drops_the_previous_pitchers_season_menu():
 
 
 TRENDS = """
-  const c = load(["js/api.js", "js/trends.js"]);
+  const c = load(["js/api.js", "js/url-state.js", "js/trends.js"]);
   const el = (id) => c.document.getElementById(id);
 """
 
@@ -90,7 +90,7 @@ def test_trends_says_when_a_season_has_no_data():
 
 def test_career_totals_clear_while_the_next_player_loads():
     run_js("""
-      const c = load(["js/api.js", "js/career.js"], { fetch: () => new Promise(() => {}) });
+      const c = load(["js/api.js", "js/url-state.js", "js/career.js"], { fetch: () => new Promise(() => {}) });
       const el = (id) => c.document.getElementById(id);
       el("career-summary").style.display = "block";
       c.run("careerState.playerId = 2; renderCareer()");
@@ -101,7 +101,7 @@ def test_career_totals_clear_while_the_next_player_loads():
 def test_failed_leaderboard_does_not_stop_the_model_pages():
     run_js("""
       const fail = { getJSON: () => Promise.reject(new Error("down")), LOAD_ERROR: "failed", console: { error() {} } };
-      const tn = load(["js/tunneling-model.js"], fail);
+      const tn = load(["js/url-state.js", "js/tunneling-model.js"], fail);
       await tn.loadReport(2026);
       assert.match(tn.document.getElementById("tn-top-table").innerHTML, /failed/);
 
@@ -133,4 +133,28 @@ def test_player_search_tells_screen_readers_when_its_list_is_open():
       assert.equal(input.attrs["aria-expanded"], "true");
       input.listeners.keydown({ key: "Escape" });
       assert.equal(input.attrs["aria-expanded"], "false");
+    """)
+
+
+def test_address_keeps_other_values_and_only_adds_history_when_something_changes():
+    run_js("""
+      const calls = [], location = { search: "?season=2025", pathname: "/c.html" };
+      const history = Object.fromEntries(["pushState", "replaceState"].map((kind) =>
+        [kind, (s, t, url) => { calls.push([kind, url]); location.search = url.slice(url.indexOf("?")); }]));
+      const c = load(["js/url-state.js"], { location, history });
+      c.setParams({ player_id: 5, split: null }, true);
+      c.setParams({ player_id: 5 }, true);
+      c.setParam("season", 2024);
+      assert.deepStrictEqual(calls, [["pushState", "/c.html?season=2025&player_id=5"],
+        ["replaceState", "/c.html?season=2024&player_id=5"]]);
+    """)
+
+
+def test_trends_restores_the_metrics_named_in_the_address():
+    run_js("""
+      const c = load(["js/api.js", "js/url-state.js", "js/trends.js"]);
+      const metrics = [["a", "%"], ["b", "mph"], ["c", "%"]].map(([key, unit]) => ({ key, unit, label: key, category: "Process" }));
+      c.showMetrics({ metrics }, ["a", "gone", "b", "c"]);
+      assert.deepStrictEqual([...c.run("state.activeDisplays.map((d) => d.key)")], ["a", "c"]);
+      assert.equal(c.run("state.activeCat"), "Process");
     """)

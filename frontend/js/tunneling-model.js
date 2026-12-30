@@ -89,12 +89,16 @@ async function loadReport(season) {
 
 async function init() {
   let selectedPlayer = null;
+  let reportSeason; // the season the leaderboard shows
 
   const seasonSelect = createSeasonSelect(document.getElementById("season-select"), () => {
+    setParams({ season: seasonSelect.value }, true);
+    reportSeason = seasonSelect.value;
     loadReport(seasonSelect.value);
     if (selectedPlayer) loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, seasonSelect.value);
   });
   const defaultSeason = await seasonSelect.load();
+  reportSeason = defaultSeason;
   await loadReport(defaultSeason);
 
   const search = createPlayerSearch(
@@ -102,29 +106,44 @@ async function init() {
     document.getElementById("player-search-dropdown"),
     (player) => {
       selectedPlayer = player;
+      setParams({ pitcher_id: player.player_id, season: seasonSelect.value }, true);
       loadPitcherDetail(player.player_id, player.name, seasonSelect.value);
     },
     { roleFilter: "pitcher" }
   );
   await search.load(defaultSeason);
 
-  const params = new URLSearchParams(location.search);
-  const urlPitcherId = params.get("pitcher_id");
-  const remembered = PlayerContext.getCurrent();
-  if (urlPitcherId) {
-    selectedPlayer = search.find((p) => p.player_id === Number(urlPitcherId)) || { player_id: Number(urlPitcherId), name: "" };
-    if (selectedPlayer.name) search.setValue(selectedPlayer);
-    const linkedSeason = Number(params.get("season"));
-    if (linkedSeason && linkedSeason !== seasonSelect.value) {
-      seasonSelect.set(linkedSeason);
-      loadReport(linkedSeason);
+  // Rebuilds the page from the address: a shared link, or Back and Forward.
+  function showFromUrl() {
+    const season = Number(getParam("season")) || defaultSeason;
+    seasonSelect.set(season);
+    if (season !== reportSeason) loadReport(season);
+    reportSeason = season;
+    const id = Number(getParam("pitcher_id"));
+    if (!id) {
+      selectedPlayer = null;
+      detailRequestId++; // drops a pitcher still loading
+      document.getElementById("player-search-input").value = "";
+      document.getElementById("tn-status").textContent = "";
+      document.getElementById("tn-pitcher-mount").innerHTML = "";
+      document.getElementById("tn-loading").classList.remove("active");
+      return;
     }
-    loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, seasonSelect.value);
-  } else if (remembered && remembered.role === "pitcher") {
-    selectedPlayer = remembered;
-    search.setValue(remembered);
-    loadPitcherDetail(remembered.player_id, remembered.name, seasonSelect.value);
+    const found = search.find((p) => p.player_id === id);
+    const remembered = PlayerContext.getCurrent();
+    selectedPlayer = found || (remembered && remembered.player_id === id ? remembered : { player_id: id, name: "" });
+    if (selectedPlayer.name) search.setValue(selectedPlayer);
+    else document.getElementById("player-search-input").value = "";
+    if (found) PlayerContext.setCurrent(found);
+    loadPitcherDetail(id, selectedPlayer.name, season);
   }
+
+  const remembered = PlayerContext.getCurrent();
+  if (!getParam("pitcher_id") && remembered && remembered.role === "pitcher") {
+    setParams({ pitcher_id: remembered.player_id, season: Number(getParam("season")) || defaultSeason });
+  }
+  window.addEventListener("popstate", showFromUrl);
+  showFromUrl();
 }
 
 document.addEventListener("DOMContentLoaded", init);

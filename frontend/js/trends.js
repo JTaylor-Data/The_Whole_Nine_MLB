@@ -43,6 +43,7 @@ let state = {
   compatibleUnit: null,
   rolling: true,         // the "Rolling / Per game" toggle
   needsDefault: false,   // a player was just loaded: pick a metric for them once the data is in
+  wantedMetrics: null,   // metric keys named in the address, shown once the data is in
 };
 
 // The metric a player opens on, and how many games the rolling line covers.
@@ -66,6 +67,28 @@ function selectDefaultMetric(data) {
   setCategory(meta.category);
   state.activeDisplays = [displayOf(meta, LINE_COLORS[0])];
   state.compatibleUnit = meta.unit;
+}
+
+// The metrics named in the address. Ones this player or unit can't show are left out.
+function showMetrics(data, keys) {
+  const metas = keys.map(k => data.metrics.find(m => m.key === k)).filter(Boolean);
+  if (!metas.length) return;
+  setCategory(metas[0].category);
+  state.activeDisplays = metas.filter(m => m.unit === metas[0].unit).map((m, i) => displayOf(m, LINE_COLORS[i % LINE_COLORS.length]));
+  state.compatibleUnit = metas[0].unit;
+}
+
+// The view in the address. Without a player only the role is kept.
+function writeUrl(push) {
+  const shown = !!state.playerId;
+  setParams({
+    role: state.role,
+    player_id: state.playerId,
+    season: shown ? state.season : null,
+    metrics: shown ? state.activeDisplays.map(d => d.key).join(",") : null,
+    pitch: shown ? state.pitchType : null,
+    horizon: shown ? state.horizon : null,
+  }, push);
 }
 
 // ── rolling line ──────────────────────────────────────────────────────────
@@ -109,6 +132,8 @@ async function initTrendsSearch(role) {
     state.compatibleUnit = null;
     state.pitchType = null;
     state.needsDefault = true;
+    state.wantedMetrics = null;
+    writeUrl(true);
     render();
   }, { roleFilter: role });
   const season = state.season === "all" ? String(latestSeason) : state.season;
@@ -516,6 +541,8 @@ async function render() {
     state.activeDisplays = state.activeDisplays.filter(d =>
       data.metrics.some(m => m.key === d.key));
     if (!state.activeDisplays.length) state.compatibleUnit = null;
+    if (state.wantedMetrics) showMetrics(data, state.wantedMetrics);
+    state.wantedMetrics = null;
     if (state.needsDefault && !state.activeDisplays.length) selectDefaultMetric(data);
     state.needsDefault = false;
 
@@ -561,6 +588,7 @@ function clearActiveChips() {
 
 function renderChart() {
   if (!state.data) return;
+  writeUrl();
   const chartMount = document.getElementById("chart-mount");
   const legendMount = document.getElementById("legend-mount");
   const chipsEl = document.getElementById("active-chips");
@@ -648,6 +676,30 @@ function renderChart() {
   initHover();
 }
 
+// Back to the state before any player was picked.
+function clearView() {
+  state.activeCat = "Physical";
+  state.playerId = null; state.playerName = null; state.data = null;
+  renderRequestId++;
+  beginLoad();
+  state.activeDisplays = []; state.compatibleUnit = null; state.pitchType = null; state.wantedMetrics = null;
+  document.getElementById("player-input").value = "";
+  document.getElementById("chart-mount").innerHTML = `<div class="trend-empty">Select a player and metric to view trends.</div>`;
+  document.getElementById("metric-grid").innerHTML = "";
+  document.getElementById("pitch-type-selector").style.display = "none";
+  document.getElementById("rolling-toggle").style.display = "none";
+  document.getElementById("chart-title").textContent = "";
+  document.getElementById("legend-mount").innerHTML = "";
+  document.getElementById("active-chips").innerHTML = "";
+  document.querySelectorAll(".cat-tab").forEach(t =>
+    t.classList.toggle("active", t.dataset.cat === "Physical"));
+}
+
+function showRole(role) {
+  document.querySelectorAll(".pill-btn[data-role]").forEach(b =>
+    b.classList.toggle("active", b.dataset.role === role));
+}
+
 // ── controls wiring ───────────────────────────────────────────────────────
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -662,21 +714,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     btn.addEventListener("click", async () => {
       if (state.role === btn.dataset.role) return;
       state.role = btn.dataset.role;
-      state.activeCat = "Physical";
-      state.playerId = null; state.playerName = null; state.data = null;
-      renderRequestId++;
-      state.activeDisplays = []; state.compatibleUnit = null;
-      document.getElementById("player-input").value = "";
-      document.getElementById("chart-mount").innerHTML = `<div class="trend-empty">Select a player and metric to view trends.</div>`;
-      document.getElementById("metric-grid").innerHTML = "";
-      document.getElementById("chart-title").textContent = "";
-      document.getElementById("legend-mount").innerHTML = "";
-      document.getElementById("active-chips").innerHTML = "";
-      document.querySelectorAll(".pill-btn[data-role]").forEach(b =>
-        b.classList.toggle("active", b === btn));
-      document.querySelectorAll(".cat-tab").forEach(t =>
-        t.classList.toggle("active", t.dataset.cat === "Physical"));
+      clearView();
+      showRole(state.role);
       syncHorizonGroup();
+      writeUrl(true);
       await initTrendsSearch(state.role);
     });
   });
@@ -689,7 +730,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (wasAll !== (state.season === "all")) syncHorizonGroup();
     state.activeDisplays = []; state.compatibleUnit = null;
     state.needsDefault = true;
-    if (state.playerId) await render();
+    state.wantedMetrics = null;
+    if (!state.playerId) return;
+    writeUrl(true);
+    await render();
   });
 
   // Horizon toggle — shared handler for both pitcher and batter groups
@@ -709,14 +753,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   wireHorizonButtons();
 
   // Show the right horizon group for the current role and reset active button
-  function syncHorizonGroup() {
+  function syncHorizonGroup(wanted) {
     const isPitcher = state.role === "pitcher";
     const pitcherGroup = document.getElementById("horizon-pitcher");
     const batterGroup  = document.getElementById("horizon-batter");
     if (pitcherGroup) pitcherGroup.style.display = isPitcher ? "" : "none";
     if (batterGroup)  batterGroup.style.display  = isPitcher ? "none" : "";
     // default horizon per role
-    state.horizon = state.season === "all" ? "career" : isPitcher ? "days365" : "pa150";
+    state.horizon = wanted || (state.season === "all" ? "career" : isPitcher ? "days365" : "pa150");
     document.querySelectorAll(".pill-btn[data-horizon]").forEach(b => {
       const inActiveGroup = !b.closest(".horizon-group") || b.closest(".horizon-group").style.display !== "none";
       b.setAttribute("aria-pressed", String(inActiveGroup && b.dataset.horizon === state.horizon));
@@ -766,25 +810,41 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   window.addEventListener("resize", () => { if (chartWidth() !== drawnWidth) renderChart(); });
 
-  // Seed from PlayerContext
-  const ctx = typeof PlayerContext !== "undefined" && PlayerContext.getCurrent();
-  if (ctx && ctx.player_id) {
-    state.playerId = ctx.player_id;
-    state.playerName = ctx.name;
-    state.role = ctx.role || "pitcher";
-    document.querySelectorAll(".pill-btn[data-role]").forEach(b =>
-      b.classList.toggle("active", b.dataset.role === state.role));
-  }
-  syncHorizonGroup(); // after the role is known, so a hitter gets the hitter horizons
+  // Rebuilds the page from the address: a shared link, or Back and Forward.
+  async function showFromUrl() {
+    const role = getParam("role") === "batter" ? "batter" : "pitcher";
+    const id = Number(getParam("player_id")) || null;
+    const newSearch = !_trendsSearch || role !== state.role;
+    state.role = role;
+    clearView();
+    showRole(role);
+    const yearSelect = document.getElementById("year-select");
+    yearSelect.value = getParam("season") || String(latestSeason);
+    if (!yearSelect.value) yearSelect.value = String(latestSeason); // a year the menu doesn't offer
+    state.season = yearSelect.value;
+    syncHorizonGroup(id ? getParam("horizon") : null); // after the role is known, so a hitter gets the hitter horizons
+    if (newSearch) await initTrendsSearch(role);
+    if (!id || state.role !== role) return;
 
-  await initTrendsSearch(state.role);
-
-  if (ctx && ctx.player_id && _trendsSearch) {
-    if (!_trendsSearch.selectDefault(p => p.player_id === ctx.player_id)) {
-      // A two-way player can be listed under his other role only: show the one he was opened in.
-      _trendsSearch.setValue(ctx);
-      state.needsDefault = true;
-      render();
-    }
+    const found = _trendsSearch.find(p => p.player_id === id);
+    // A two-way player can be listed under his other role only: the remembered one still has his name.
+    const remembered = PlayerContext.getCurrent();
+    const player = found || (remembered && remembered.player_id === id ? remembered : null);
+    state.playerId = id;
+    state.playerName = player ? player.name : null;
+    if (player) _trendsSearch.setValue(player);
+    if (found) PlayerContext.setCurrent(found);
+    state.pitchType = getParam("pitch");
+    if (state.pitchType) setCategory("Pitch Type");
+    const keys = (getParam("metrics") || "").split(",").filter(Boolean);
+    state.wantedMetrics = keys.length ? keys : null;
+    state.needsDefault = !keys.length && !state.pitchType;
+    render();
   }
+
+  // A link names the player; otherwise the one open on the other tabs.
+  const ctx = PlayerContext.getCurrent();
+  if (!getParam("player_id") && ctx) setParams({ player_id: ctx.player_id, role: ctx.role || "pitcher" });
+  window.addEventListener("popstate", showFromUrl);
+  await showFromUrl();
 });

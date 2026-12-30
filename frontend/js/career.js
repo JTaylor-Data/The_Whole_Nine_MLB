@@ -329,20 +329,21 @@ function bindRowSelection() {
         careerState.selectedSeasons.add(season);
         tr.classList.add("ct-selected");
       }
+      setParams({ seasons: [...careerState.selectedSeasons].sort().join(",") });
       updateSummaryBox(careerState.data, careerState.playerName, careerState.selectedSeasons);
     });
   });
 }
 
 // ── Main render ─────────────────────────────────────────────────
-async function renderCareer() {
+async function renderCareer(seasons = []) {
   beginLoad();
   if (!careerState.playerId) return;
   const mount = document.getElementById("career-mount");
   const title = document.getElementById("career-title");
   mount.innerHTML = "";
   title.textContent = "";
-  careerState.selectedSeasons.clear();
+  careerState.selectedSeasons = new Set(seasons);
   // The last player's totals and footnote go now, so they can't sit beside a new name or an error.
   updateSummaryBox(null);
   document.getElementById("career-note").style.display = "none";
@@ -365,6 +366,29 @@ async function renderCareer() {
   }
 }
 
+// ── The address ─────────────────────────────────────────────────
+function showFromUrl() {
+  const id = Number(getParam("player_id"));
+  const input = document.getElementById("career-player-input");
+  if (!id) {
+    beginLoad(); // drops a player still loading
+    careerState.playerId = null;
+    input.value = "";
+    document.getElementById("career-title").textContent = "";
+    document.getElementById("career-mount").innerHTML = `<div class="empty-state">Select a player to view their career stats.</div>`;
+    document.getElementById("career-note").style.display = "none";
+    updateSummaryBox(null);
+    return;
+  }
+  const found = _careerSearch.find(p => p.player_id === id);
+  const player = found || PlayerContext.getCurrent();
+  careerState.playerId = id;
+  careerState.playerName = player && player.player_id === id ? player.name : null;
+  if (careerState.playerName) _careerSearch.setValue(player); else input.value = "";
+  if (found) PlayerContext.setCurrent(found);
+  renderCareer((getParam("seasons") || "").split(",").filter(Boolean).map(Number));
+}
+
 // ── Init ─────────────────────────────────────────────────────────
 document.addEventListener("DOMContentLoaded", async () => {
   const inputEl    = document.getElementById("career-player-input");
@@ -373,6 +397,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   _careerSearch = createPlayerSearch(inputEl, dropdownEl, (p) => {
     careerState.playerId   = p.player_id;
     careerState.playerName = p.name;
+    setParams({ player_id: p.player_id, seasons: null }, true);
     renderCareer();
   });  // No roleFilter → all players
 
@@ -380,16 +405,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   const season = meta && meta.current_season;
   await _careerSearch.load(season);
 
-  // Seed from PlayerContext if available
-  if (typeof PlayerContext !== "undefined") {
-    const cur = PlayerContext.getCurrent();
-    if (cur && cur.player_id) {
-      // selectDefault loads the page itself; it finds nothing for a player the search doesn't list.
-      if (!_careerSearch.selectDefault(p => p.player_id === cur.player_id)) {
-        careerState.playerId   = cur.player_id;
-        careerState.playerName = cur.name;
-        renderCareer();
-      }
-    }
-  }
+  // A link names the player; otherwise the one open on the other tabs.
+  const remembered = PlayerContext.getCurrent();
+  if (!getParam("player_id") && remembered) setParams({ player_id: remembered.player_id });
+  window.addEventListener("popstate", showFromUrl);
+  showFromUrl();
 });

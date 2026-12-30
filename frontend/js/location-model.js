@@ -101,8 +101,10 @@ async function loadPitcherDetail(playerId, name, season) {
 
 async function init() {
   let selectedPlayer = null;
+  let lbSeasonShown; // the season the leaderboard shows
 
   const seasonSelect = createSeasonSelect(document.getElementById("season-select"), () => {
+    setParams({ season: seasonSelect.value }, true);
     if (selectedPlayer) loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, seasonSelect.value);
   });
   const defaultSeason = await seasonSelect.load();
@@ -112,6 +114,7 @@ async function init() {
     document.getElementById("player-search-dropdown"),
     (player) => {
       selectedPlayer = player;
+      setParams({ pitcher_id: player.player_id, season: seasonSelect.value }, true);
       loadPitcherDetail(player.player_id, player.name, seasonSelect.value);
     },
     { roleFilter: "pitcher" }
@@ -122,29 +125,55 @@ async function init() {
   function onLbRowClick(pitcherId, name) {
     selectedPlayer = search.find((p) => p.player_id === pitcherId) || { player_id: pitcherId, name };
     search.setValue(selectedPlayer);
-    seasonSelect.set(Number(lbSeasonSelect.value));
-    loadPitcherDetail(pitcherId, name, Number(lbSeasonSelect.value));
+    seasonSelect.set(lbSeasonSelect.value);
+    setParams({ pitcher_id: pitcherId, season: lbSeasonSelect.value }, true);
+    loadPitcherDetail(pitcherId, name, lbSeasonSelect.value);
     document.getElementById("lc-lookup-card").scrollIntoView({ behavior: "smooth" });
   }
+  function showLeaderboard(season) {
+    lbSeasonShown = season;
+    return loadOverallLeaderboard(season, onLbRowClick);
+  }
   const lbSeasonSelect = createSeasonSelect(document.getElementById("lc-lb-season"), (s) => {
-    loadOverallLeaderboard(s, onLbRowClick);
+    setParams({ lb_season: s }, true);
+    showLeaderboard(s);
   });
   const lbDefaultSeason = await lbSeasonSelect.load();
-  await loadOverallLeaderboard(lbDefaultSeason, onLbRowClick);
+  lbSeasonSelect.set(Number(getParam("lb_season")) || lbDefaultSeason);
+  await showLeaderboard(lbSeasonSelect.value);
 
-  const params = new URLSearchParams(location.search);
-  const urlPitcherId = params.get("pitcher_id");
-  const remembered = PlayerContext.getCurrent();
-  if (urlPitcherId) {
-    selectedPlayer = search.find((p) => p.player_id === Number(urlPitcherId)) || { player_id: Number(urlPitcherId), name: "" };
+  // Rebuilds the page from the address: a shared link, or Back and Forward.
+  function showFromUrl() {
+    const lbSeason = Number(getParam("lb_season")) || lbDefaultSeason;
+    lbSeasonSelect.set(lbSeason);
+    if (lbSeason !== lbSeasonShown) showLeaderboard(lbSeason);
+    const season = Number(getParam("season")) || defaultSeason;
+    seasonSelect.set(season);
+    const id = Number(getParam("pitcher_id"));
+    if (!id) {
+      selectedPlayer = null;
+      detailRequestId++; // drops a pitcher still loading
+      document.getElementById("player-search-input").value = "";
+      document.getElementById("lc-status").textContent = "";
+      document.getElementById("lc-pitcher-mount").innerHTML = "";
+      document.getElementById("lc-loading").classList.remove("active");
+      return;
+    }
+    const found = search.find((p) => p.player_id === id);
+    const remembered = PlayerContext.getCurrent();
+    selectedPlayer = found || (remembered && remembered.player_id === id ? remembered : { player_id: id, name: "" });
     if (selectedPlayer.name) search.setValue(selectedPlayer);
-    if (Number(params.get("season"))) seasonSelect.set(Number(params.get("season")));
-    loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, seasonSelect.value);
-  } else if (remembered && remembered.role === "pitcher") {
-    selectedPlayer = remembered;
-    search.setValue(remembered);
-    loadPitcherDetail(remembered.player_id, remembered.name, defaultSeason);
+    else document.getElementById("player-search-input").value = "";
+    if (found) PlayerContext.setCurrent(found);
+    loadPitcherDetail(id, selectedPlayer.name, season);
   }
+
+  const remembered = PlayerContext.getCurrent();
+  if (!getParam("pitcher_id") && remembered && remembered.role === "pitcher") {
+    setParams({ pitcher_id: remembered.player_id, season: Number(getParam("season")) || defaultSeason });
+  }
+  window.addEventListener("popstate", showFromUrl);
+  showFromUrl();
 }
 
 document.addEventListener("DOMContentLoaded", init);
