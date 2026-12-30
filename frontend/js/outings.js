@@ -32,18 +32,14 @@
 
   // Delta arrow: positive = up (green), negative = down (red).
   // Threshold 0.05 keeps near-zero deltas from showing arrows.
-  function deltaHtml(d) {
+  function deltaHtml(d, dec = 1) {
     if (d == null) return `<span class="delta delta-zero">—</span>`;
     const abs = Math.abs(d);
     if (abs < 0.05) return `<span class="delta delta-zero">±0</span>`;
     const cls = d > 0 ? "delta-up" : "delta-down";
     const arrow = d > 0 ? "▲" : "▼";
-    const disp = abs < 1 ? abs.toFixed(1) : abs.toFixed(0);
-    return `<span class="delta ${cls}">${arrow}${disp}</span>`;
+    return `<span class="delta ${cls}">${arrow}${abs.toFixed(dec)}</span>`;
   }
-
-  // pfx_x / pfx_z come from the DB in feet; convert to inches for display.
-  function toIn(v) { return v != null ? +(v * 12).toFixed(1) : null; }
 
   // ── URL params ────────────────────────────────────────────────────────────
   function urlParam(k) { return new URLSearchParams(window.location.search).get(k); }
@@ -363,20 +359,16 @@
     const rows = pts.map(pt => {
       const color      = pitchColor(pt.pitch_type);
       const fullName   = pitchFullNameLocal(pt.pitch_type);
-      const avgIvbIn   = toIn(pt.avg_ivb);
-      const ivbDeltaIn = toIn(pt.ivb_delta);
-      const avgHbIn    = toIn(pt.avg_hb);
-      const hbDeltaIn  = toIn(pt.hb_delta);
       const spin       = pt.avg_spin != null ? Math.round(pt.avg_spin) : null;
       const stuffPlus  = pt.stuff_plus != null ? Math.round(pt.stuff_plus) : "—";
       return `<tr>
         <td><span class="pt-chip" style="color:${color};">${fullName}</span></td>
-        <td>${avgIvbIn ?? "—"}</td>
-        <td class="col-divider-right">${deltaHtml(ivbDeltaIn)}</td>
-        <td>${avgHbIn ?? "—"}</td>
-        <td class="col-divider-right">${deltaHtml(hbDeltaIn)}</td>
+        <td>${fmt(pt.avg_ivb)}</td>
+        <td class="col-divider-right">${deltaHtml(pt.ivb_delta)}</td>
+        <td>${fmt(pt.avg_hb)}</td>
+        <td class="col-divider-right">${deltaHtml(pt.hb_delta)}</td>
         <td>${spin ?? "—"}</td>
-        <td>${deltaHtml(pt.spin_delta)}</td>
+        <td>${deltaHtml(pt.spin_delta, 0)}</td>
         <td>${stuffPlus}</td>
       </tr>`;
     }).join("");
@@ -390,7 +382,7 @@
             <th>IVB (in)</th><th class="col-divider-right" title="vs. season avg">±IVB</th>
             <th>HB (in)</th><th class="col-divider-right" title="vs. season avg">±HB</th>
             <th>Spin (rpm)</th><th title="vs. season avg">±Spin</th>
-            <th>Stuff+</th>
+            <th title="Stuff+ for the whole season, not this game">Season Stuff+</th>
           </tr></thead>
           <tbody>${rows}</tbody>
         </table>

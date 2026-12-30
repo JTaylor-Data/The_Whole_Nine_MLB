@@ -1197,7 +1197,8 @@ def get_pitcher_outing(
     pitches_df = pd.read_sql(
         """
         SELECT pitch_type, release_speed, release_spin_rate,
-               pfx_x, pfx_z, release_extension,
+               pfx_x * CASE p_throws WHEN 'R' THEN -12 ELSE 12 END AS hb,  -- inches, positive = arm side
+               pfx_z * 12 AS ivb, release_extension,
                description, events, zone,
                balls, strikes, stand, launch_speed, bb_type,
                game_id, at_bat_number, pitch_number, inning, inning_topbot,
@@ -1226,8 +1227,9 @@ def get_pitcher_outing(
     # Season averages + counts in one query (for delta arrows and yr_usage_pct)
     season_agg_df = pd.read_sql(
         """SELECT CASE pitch_type WHEN 'KC' THEN 'CU' ELSE pitch_type END AS type, COUNT(*) as n_pitches,
-                  AVG(release_speed) as avg_velo, AVG(pfx_x) as avg_hb,
-                  AVG(pfx_z) as avg_ivb, AVG(release_spin_rate) as avg_spin
+                  AVG(release_speed) as avg_velo,
+                  AVG(pfx_x * CASE p_throws WHEN 'R' THEN -12 ELSE 12 END) as avg_hb,
+                  AVG(pfx_z * 12) as avg_ivb, AVG(release_spin_rate) as avg_spin
            FROM pitches WHERE pitcher_id = ? AND season = ? AND pitch_type IS NOT NULL
              AND description NOT IN ('automatic_ball', 'automatic_strike') GROUP BY type""",
         conn, params=(player_id, season),
@@ -1299,27 +1301,32 @@ def get_pitcher_outing(
         pass
 
     summaries = []
-    total_pitches = n_thrown
+    total_pitches = int(pitches_df["pitch_type"].notna().sum())  # shares add to 100% of the typed pitches
     for pt, grp in pitches_df.groupby("pitch_type"):
         n = len(grp)
         swings = int(grp["_swing"].sum())
         whiffs = int(grp["_whiff"].sum())
         whiff_rate = whiffs / swings if swings > 0 else None
 
-        def avg_col(col):
-            s = grp[col].dropna()
-            return round(float(s.mean()), 2) if not s.empty else None
-
-        velo = avg_col("release_speed")
-        hb = avg_col("pfx_x")
-        ivb = avg_col("pfx_z")
-        spin = round(float(grp["release_spin_rate"].dropna().mean()), 0) if not grp["release_spin_rate"].dropna().empty else None
-
         sa = season_avg.get(pt)
-        def delta(val, avg_val):
-            if val is None or avg_val is None or (hasattr(avg_val, 'item') and pd.isna(avg_val)):
+
+        def mean_col(col):
+            s = grp[col].dropna()
+            return float(s.mean()) if not s.empty else None
+
+        def rounded(value, digits):
+            return None if value is None else round(value, digits)
+
+        # Differences are taken before any rounding.
+        def delta(val, col):
+            if val is None or sa is None or pd.isna(sa[col]):
                 return None
-            return round(float(val) - float(avg_val), 1)
+            return round(val - float(sa[col]), 1)
+
+        velo = mean_col("release_speed")
+        hb = mean_col("hb")
+        ivb = mean_col("ivb")
+        spin = mean_col("release_spin_rate")
 
         fp_pitches = grp[grp["_first_pitch"]]
         fp_strike_pct = round(fp_pitches["_fp_strike"].mean() * 100, 1) if not fp_pitches.empty else None
@@ -1341,8 +1348,6 @@ def get_pitcher_outing(
         lhh_n = int((grp["stand"] == "L").sum())
         yr_count = season_type_counts.get(pt, 0)
         yr_usage_pct = round(yr_count / season_total_all * 100, 1) if season_total_all > 0 else None
-        _sa_spin = float(sa.avg_spin) if sa is not None and not pd.isna(sa.avg_spin) else None
-        spin_delta_val = delta(spin, _sa_spin)
 
         summaries.append({
             "pitch_type": pt,
@@ -1353,14 +1358,14 @@ def get_pitcher_outing(
             "rhh_pct": round(rhh_n / total_pitches * 100, 1),
             "lhh_count": lhh_n,
             "lhh_pct": round(lhh_n / total_pitches * 100, 1),
-            "avg_velo": velo,
-            "velo_delta": delta(velo, sa.avg_velo if sa is not None else None),
-            "avg_spin": spin,
-            "spin_delta": spin_delta_val,
-            "avg_hb": hb,
-            "hb_delta": delta(hb, sa.avg_hb if sa is not None else None),
-            "avg_ivb": ivb,
-            "ivb_delta": delta(ivb, sa.avg_ivb if sa is not None else None),
+            "avg_velo": rounded(velo, 2),
+            "velo_delta": delta(velo, "avg_velo"),
+            "avg_spin": rounded(spin, 0),
+            "spin_delta": delta(spin, "avg_spin"),
+            "avg_hb": rounded(hb, 1),
+            "hb_delta": delta(hb, "avg_hb"),
+            "avg_ivb": rounded(ivb, 1),
+            "ivb_delta": delta(ivb, "avg_ivb"),
             "swings": swings,
             "called_strikes": called_strikes_n,
             "k_count": k_count,
