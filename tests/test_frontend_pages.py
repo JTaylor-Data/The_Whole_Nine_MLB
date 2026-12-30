@@ -67,3 +67,26 @@ def test_prospect_headshots_are_asked_for_small():
 def test_stadium_photos_stay_small():
     heavy = [p.name for p in (FRONTEND / "img" / "stadiums").glob("*.jpg") if p.stat().st_size > 250_000]
     assert not heavy, "resize to about 1000 px wide before adding"
+
+
+def _contrast(a, b):
+    def luminance(rgb):
+        channels = [c / 255 / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+    low, high = sorted((luminance(a), luminance(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("name", ["diff-up", "diff-down"])
+def test_difference_colours_are_readable_on_tinted_rows(name):
+    css = read("css/theme.css")
+
+    def rgb(value):
+        return [int(value[i:i + 2], 16) for i in (1, 3, 5)]
+
+    def variable(var):
+        return rgb(re.search(rf"--{var}: (#\w{{6}});", css).group(1))
+
+    colour, share = re.search(rf"--{name}: color-mix\(in srgb, (#\w{{6}}) (\d+)%, var\(--text\)\);", css).groups()
+    mixed = [c * int(share) / 100 + t * (1 - int(share) / 100) for c, t in zip(rgb(colour), variable("text"))]
+    assert _contrast(mixed, variable("bark-tint")) >= 4.5

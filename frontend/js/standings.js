@@ -21,7 +21,7 @@ function divisionTableHtml(division) {
       const logo = `https://www.mlbstatic.com/team-logos/${t.team_id}.svg`;
       const crown = t.is_best_in_league ? " &#128081;" : "";
       const rdStr = t.run_diff > 0 ? `+${t.run_diff}` : `${t.run_diff}`;
-      const rdColor = t.run_diff > 0 ? "#1a7f37" : t.run_diff < 0 ? "#c9302c" : "var(--text-muted)";
+      const rdColor = t.run_diff > 0 ? "var(--diff-up)" : t.run_diff < 0 ? "var(--diff-down)" : "var(--text-muted)";
       return `
         <tr class="${t.is_best_in_league ? "best-record" : ""}">
           <td><img class="team-logo" alt="" src="${logo}" onerror="this.style.display='none'" /></td>

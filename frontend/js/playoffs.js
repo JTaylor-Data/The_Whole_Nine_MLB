@@ -61,7 +61,7 @@ function wildcardHtml(race) {
   const rows = race
     .map((t, i) => {
       const cutline = t.in_wc_spot && !race[i + 1]?.in_wc_spot; // under the last wild card spot, however many there were
-      const rdColor = t.run_diff > 0 ? "#1a7f37" : t.run_diff < 0 ? "#c9302c" : "var(--text-muted)";
+      const rdColor = t.run_diff > 0 ? "var(--diff-up)" : t.run_diff < 0 ? "var(--diff-down)" : "var(--text-muted)";
       return `
         <tr class="${cutline ? "wc-cutline" : ""}${t.in_wc_spot ? " wc-in-spot" : ""}">
           <td class="wc-rank">${t.rank}</td>

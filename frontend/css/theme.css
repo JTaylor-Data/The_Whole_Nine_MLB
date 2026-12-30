@@ -20,6 +20,9 @@
   --text: #1a1f1c;
   --text-muted: #6b6153;
   --border: #ddceac;
+  /* +/- numbers: dark enough to read on the tinted rows too */
+  --diff-up: color-mix(in srgb, #1a7f37 85%, var(--text));
+  --diff-down: color-mix(in srgb, #c9302c 85%, var(--text));
   --radius: 10px;
   --shadow: 0 1px 3px rgba(27, 67, 50, 0.08);
   /* Distinct font, used ONLY inside data-dense grids (pitch table,
@@ -441,7 +444,7 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
 .performers-list {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
+  overflow-x: auto;
   background: var(--surface);
 }
 .performer-row {
@@ -451,6 +454,7 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
   gap: 10px;
   padding: 14px 20px;
   border-bottom: 1px solid var(--border);
+  min-width: fit-content; /* the row's tint covers it all when the list scrolls sideways */
 }
 .performer-row:last-child { border-bottom: none; }
 .performer-rank { font-size: 20px; font-weight: 800; color: var(--text-muted); }
@@ -806,7 +810,7 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
 
 /* --- Farm Rankings --- */
 .farm-table-wrap {
-  border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto;
   background: var(--surface); box-shadow: var(--shadow);
 }
 table.farm-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -890,7 +894,6 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
      data-table wrappers rather than the <table> elements themselves,
      because setting display:block on a <table> breaks its layout. */
   #divisions-mount,
-  #prospects-list,
   #table-mount,
   #roster-mount,
   .wc-card {
@@ -898,7 +901,6 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
   }
   /* Ensure all data tables inside scrolling containers don't wrap cells */
   #divisions-mount table,
-  #prospects-list table,
   #table-mount table,
   .wc-card table {
     white-space: nowrap;

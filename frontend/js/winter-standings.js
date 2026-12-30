@@ -7,7 +7,7 @@ const WL_STANDINGS_COLUMNS = ["", "Team", "W", "L", "Win%", "GB", "Run Diff", "1
 
 function wlStandingsRow(team, index) {
   const diff = wlEl("td", "", team.run_diff > 0 ? `+${team.run_diff}` : team.run_diff);
-  diff.style.cssText = `font-weight:600; color:${team.run_diff > 0 ? "#1a7f37" : team.run_diff < 0 ? "#c9302c" : "var(--text-muted)"}`;
+  diff.style.cssText = `font-weight:600; color:${team.run_diff > 0 ? "var(--diff-up)" : team.run_diff < 0 ? "var(--diff-down)" : "var(--text-muted)"}`;
   const gamesBack = team.games_back === 0 ? "-" : team.games_back.toFixed(1);
   return wlEl("tr", index === 0 && team.wins ? "best-record" : "", [
     wlEl("td", "", wlLogo(team)), wlEl("td", "team-cell", team.name),

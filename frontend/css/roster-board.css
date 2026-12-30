@@ -78,7 +78,8 @@
 .rb-pane{overflow-y:auto;display:none;flex-direction:column;gap:5px;margin-right:-10px;padding:2px 12px 2px 2px}
 .rb-pane.on{display:flex}
 .rb-pane .rb-lane{min-height:200px}
-.rb-search{border:0;border-bottom:2px solid var(--border);padding:7px 2px;font-size:14px;background:transparent;margin-bottom:6px;outline:none}
+.rb-search{border:0;border-bottom:2px solid var(--border);padding:7px 2px;font-size:14px;background:transparent;margin-bottom:6px}
+.rb-search:focus{outline:2px solid var(--forest-light);outline-offset:-1px}
 .rb-chips{display:flex;flex-wrap:nowrap;justify-content:space-between;margin-bottom:6px}
 .rb-chips span{font-family:var(--font-data);font-size:11.5px;border-radius:999px;padding:3px 5px;cursor:pointer;color:var(--text-muted);white-space:nowrap}
 .rb-chips span.on{background:var(--bark-tint);color:var(--bark-dark);font-weight:700}
