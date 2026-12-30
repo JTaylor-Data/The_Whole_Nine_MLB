@@ -1273,6 +1273,7 @@ const HITZONE_HIP_FRAC = 0.55;
 // zone's position/size is unchanged from before the (reverted) shrink.
 const HITZONE_ZONE_Y_SHIFT = 6;
 let currentHitZonePitchType = "ALL";
+const HITZONE_MIN_PA = 5; // a cell with fewer plate appearances than this gets no colour
 
 function xwobaColor(xwoba) {
   if (xwoba === null || xwoba === undefined) return "var(--surface)";
@@ -1283,7 +1284,7 @@ function xwobaColor(xwoba) {
   return gradientColor(pct, 0.8);
 }
 
-function buildHitZonesSVG(d, bats) {
+function buildHitZonesSVG(d) {
   const groundY = HITZONE_H - 15;
   const boxW = 120, boxH = HITZONE_H - 40;
   const imgH = boxH * 0.92 * 1.10, imgW = imgH * HITZONE_IMG_ASPECT;
@@ -1303,17 +1304,17 @@ function buildHitZonesSVG(d, bats) {
       const label = c.xwoba !== null ? c.xwoba.toFixed(3).replace(/^0/, "") : "-";
       return `
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cellW.toFixed(1)}" height="${cellH.toFixed(1)}"
-              fill="${xwobaColor(c.xwoba)}" stroke="var(--surface-alt)" stroke-width="2.5" />
+              fill="${xwobaColor(c.n_pa >= HITZONE_MIN_PA ? c.xwoba : null)}" stroke="var(--surface-alt)" stroke-width="2.5" />
         <text x="${(x + cellW / 2).toFixed(1)}" y="${(y + cellH / 2 + 6).toFixed(1)}" font-size="19" font-weight="800"
               text-anchor="middle" fill="var(--forest-dark)">${label}</text>
         <text x="${(x + cellW / 2).toFixed(1)}" y="${(y + cellH / 2 + 24).toFixed(1)}" font-size="10.5"
-              text-anchor="middle" fill="var(--text-muted)">${c.n} P</text>
+              text-anchor="middle" fill="var(--text-muted)">${c.n_pa} PA</text>
       `;
     })
     .join("");
 
-  // Only ONE silhouette should ever be visible - the batter's own real
-  // hand - not the same image mirrored onto both sides. Same left/right-by-hand
+  // Only ONE silhouette should ever be visible - the side he batted from in
+  // this selection (a switch hitter has two) - not the same image mirrored onto both sides. Same left/right-by-hand
   // convention the Pitch Locations chart uses (RHH box = right box on screen
   // under Pitcher's View), so the invisible box is opacity 0 exactly like that
   // chart's inactive side, not a second copy of the same real person.
@@ -1330,8 +1331,8 @@ function buildHitZonesSVG(d, bats) {
   return `
     <svg viewBox="0 0 ${HITZONE_W} ${HITZONE_H}" width="100%" style="max-width:500px; display:block; margin:0 auto;">
       <rect x="0" y="0" width="${HITZONE_W}" height="${HITZONE_H}" fill="var(--surface-alt)" />
-      ${silhouette(leftBoxX0, leftBoxX0 + boxW, lhhFile, bats === "L")}
-      ${silhouette(rightBoxX1 - boxW, rightBoxX1, rhhFile, bats !== "L")}
+      ${silhouette(leftBoxX0, leftBoxX0 + boxW, lhhFile, d.stand === "L")}
+      ${silhouette(rightBoxX1 - boxW, rightBoxX1, rhhFile, d.stand !== "L")}
       <rect x="${zoneX0.toFixed(1)}" y="${zoneTopY.toFixed(1)}" width="${HITZONE_ZONE_W}" height="${HITZONE_ZONE_H}"
             fill="none" stroke="var(--forest-dark)" stroke-width="2.5" />
       ${cellsHtml}
@@ -1360,7 +1361,6 @@ async function renderHitZones() {
   const cacheKey = `${state.playerId}|${state.season}|${state.split}`;
   const d = await leftPanelData(hitzoneCache, cacheKey, `/api/hitzones/${state.playerId}?season=${state.season}&split=${state.split}`);
   if (!d) return;
-  const bats = (currentPlayerBats || "R");
   if (!d.has_data) {
     mount.innerHTML = `<div class="card"><div class="empty-state">No qualifying at-bats for this selection.</div></div>`;
     return;
@@ -1394,7 +1394,7 @@ async function renderHitZones() {
     <div class="card pitch-locations-card">
       <div class="pitch-locations-header hitzone-header-centered">${toggleHtml}</div>
       <div class="heatmap-subtitle">Pitcher's View</div>
-      <div class="heatmap-wrap">${buildHitZonesSVG(d, bats)}</div>
+      <div class="heatmap-wrap">${buildHitZonesSVG(d)}</div>
       <div class="heatmap-caption">xwOBA by zone. The zone is drawn wider than it really is.</div>
     </div>
   `;
@@ -1729,7 +1729,6 @@ function buildPitchLocationsSVG(d, split, usage) {
 
 let currentPitchUsage = null; // vs_l/vs_r per pitch type, set in loadPlayer() - read here since this
                                // function re-renders on its own local toggles without a fresh /api/player fetch
-let currentPlayerBats = null; // set in loadPlayer(), read by renderHitZones() on its own pitch-type toggle re-renders
 
 async function renderPitchLocations() {
   const mount = document.getElementById("left-panel-mount");
@@ -1897,7 +1896,6 @@ async function loadPlayer() {
       }
     }
   } else {
-    currentPlayerBats = data.swing_3d ? data.swing_3d.bats : null;
     renderTable(data.pitch_type_table, "Pitch types under 1% are left out.");
     await renderHitZones();
     await renderSimilarPlayers();

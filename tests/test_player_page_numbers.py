@@ -50,3 +50,33 @@ def test_approach_angle_percentile_reads_the_same_for_both_hands():
     for pitcher, hand, sign in ((1, "R", -1), (2, "L", 1)):
         pool = pd.Series([sign * 1.0, sign * 2.0, sign * 3.0])
         assert pitcher_approach_angle_percentile(conn, 2026, pitcher, hand, pool=pool)["percentile"] == 100
+
+
+def test_hit_zone_cells_count_plate_appearances_and_name_the_side_batted_from():
+    from api.routers.hitzones import _hit_zone_summary
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE pitches (season INT, batter_id INT, p_throws TEXT, stand TEXT, pitch_type TEXT, "
+                 "plate_x REAL, plate_z REAL, sz_top REAL, sz_bot REAL, woba_denom INT, "
+                 "estimated_woba_using_speedangle REAL)")
+    middle = (0.0, 2.5, 3.5, 1.5)
+    for throws, stand, ended_pa in [("R", "L", 1), ("R", "L", None), ("R", "L", None), ("L", "R", 1)]:
+        conn.execute("INSERT INTO pitches VALUES (2026, 7, ?, ?, 'FF', ?, ?, ?, ?, ?, 0.5)",
+                     (throws, stand, *middle, ended_pa))
+    summary = _hit_zone_summary(conn, 2026, 7, "ALL")
+    cell = summary["cells"]["ALL"][4]
+    assert (cell["n"], cell["n_pa"], summary["stand"]) == (4, 2, "L")
+    assert _hit_zone_summary(conn, 2026, 7, "L")["stand"] == "R"
+
+
+def test_career_location_plus_is_the_player_page_score(monkeypatch):
+    from analytics.location_v3_model import pitcher_score
+    from api.routers import career
+    # two qualified pitchers and one far below the pitch minimum
+    raw = pd.DataFrame({"pitcher_id": [1] * 300 + [2] * 300 + [3] * 10,
+                        "xrv": [-0.01, 0.05] * 150 + [0.01, 0.07] * 150 + [0.0] * 10})
+    monkeypatch.setattr(career, "_loc_raw_if_cached", lambda season: raw)
+    monkeypatch.setattr(career, "compute_stuff_plus_if_cached", lambda season: None)
+    shown = career._pitcher_scores_live(1, 2026)["location_plus"]
+    assert shown == round(pitcher_score(None, 2026, 1, league_raw=raw), 1)
+    assert shown > 105
+    assert career._pitcher_scores_live(3, 2026)["location_plus"] is None

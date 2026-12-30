@@ -27,6 +27,7 @@ from api.cache import ttl_cache
 from api.db import get_conn
 from config.model_policy import CURRENT_SEASON
 from analytics.stuff_model import compute_stuff_plus_if_cached, overall_stuff_plus
+from analytics.location_v3_model import pitcher_score as _loc_pitcher_score
 from analytics.location_v3_model import raw_predictions_if_cached as _loc_raw_if_cached
 from analytics.location_features import to_plus_scale
 from analytics.score_parquet_cache import score_path
@@ -283,12 +284,8 @@ def _pitcher_scores_live(pitcher_id, season):
     try:
         raw = _loc_raw_if_cached(season)
         if raw is not None and not raw.empty:
-            # location_v3_model uses "xrv" column; plus-scale: 100 - 10*(v-mu)/sigma
-            pp = raw[raw["pitcher_id"] == pitcher_id]["xrv"]
-            if len(pp) > 0:
-                m, s = raw["xrv"].mean(), raw["xrv"].std()
-                if s > 0:
-                    location_plus = _cf(to_plus_scale(pp.mean(), m, s), 1)
+            # The player page's own score: scaled against qualified pitchers, none below the pitch minimum
+            location_plus = _cf(_loc_pitcher_score(None, season, pitcher_id, league_raw=raw), 1)
     except Exception:
         pass
 
