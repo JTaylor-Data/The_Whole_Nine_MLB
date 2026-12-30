@@ -46,7 +46,7 @@ def test_scores_written_by_the_app_win_over_the_deployed_ones(monkeypatch, tmp_p
 
 def test_box_score_cache_is_capped(monkeypatch):
     response = types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {
-        "teams": {}, "gameData": {"status": {"abstractGameState": "Final"}}})
+        "gameData": {"status": {"abstractGameState": "Final"}}, "liveData": {"boxscore": {"teams": {}}}})
     monkeypatch.setattr(boxscore.requests, "get", lambda *a, **k: response)
     monkeypatch.setattr(boxscore, "_boxscore_cache", {})
     for game_id in range(boxscore.MAX_CACHED + 5):

@@ -12,7 +12,7 @@ from api.routers import top_performers
 @pytest.fixture
 def mlb(monkeypatch):
     game = {"state": "Live"}
-    body = lambda: {"teams": {}, "gameData": {"status": {"abstractGameState": game["state"]}}}
+    body = lambda: {"gameData": {"status": {"abstractGameState": game["state"]}}, "liveData": {"boxscore": {"teams": {}}}}
     monkeypatch.setattr(boxscore.requests, "get",
                         lambda *a, **k: types.SimpleNamespace(raise_for_status=lambda: None, json=body))
     monkeypatch.setattr(boxscore, "_boxscore_cache", {})
