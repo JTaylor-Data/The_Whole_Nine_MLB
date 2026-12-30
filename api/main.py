@@ -28,12 +28,14 @@ logging.basicConfig(
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.gzip import GZipMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from api import refresh_window
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -332,6 +334,14 @@ async def count_visits(request, call_next):
 
 
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _not_found_page(request: Request, exc: StarletteHTTPException):
+    """A page address that doesn't exist gets a page of the site; /api addresses keep their JSON."""
+    if exc.status_code == 404 and not request.url.path.startswith("/api/"):
+        return FileResponse(frontend_dir / "not-found.html", status_code=404)
+    return await http_exception_handler(request, exc)
 
 
 @app.get("/", include_in_schema=False)
