@@ -461,7 +461,9 @@ function toggleDisplay(key) {
   // Check compatibility
   if (state.compatibleUnit !== null && meta.unit !== state.compatibleUnit) return;
 
-  const color = LINE_COLORS[state.activeDisplays.length % LINE_COLORS.length];
+  // The first colour not on the chart: counting the lines would repeat one after a removal.
+  const color = LINE_COLORS.find(c => !state.activeDisplays.some(d => d.color === c))
+    || LINE_COLORS[state.activeDisplays.length % LINE_COLORS.length];
   state.activeDisplays.push(displayOf(meta, color));
   state.compatibleUnit = meta.unit;
 
@@ -574,6 +576,16 @@ function renderChart() {
       state.pitchType = null;
       render();
     });
+  }
+
+  if (!state.data.games.length) {
+    const what = state.pitchType ? `${state.pitchType} data` : "data for this player";
+    const when = state.season === "all" ? "" : ` in ${state.season}`;
+    titleEl.textContent = state.playerName || "";
+    document.getElementById("rolling-toggle").style.display = "none";
+    chartMount.innerHTML = `<div class="trend-empty">No ${what}${when}.</div>`;
+    legendMount.innerHTML = "";
+    return;
   }
 
   // Rolling or per game. Maximums and counts can't be rolled, so the toggle hides for them.

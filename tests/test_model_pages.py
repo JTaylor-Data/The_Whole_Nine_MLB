@@ -64,3 +64,35 @@ def test_failed_lookup_drops_the_previous_pitchers_season_menu():
       await dc.selectPitcher(2);
       assert.deepStrictEqual([sel.innerHTML, sel.onchange, sel.parentElement.style.display], ["", null, "none"]);
     """)
+
+
+TRENDS = """
+  const c = load(["js/api.js", "js/trends.js"]);
+  const el = (id) => c.document.getElementById(id);
+"""
+
+
+def test_trends_line_colours_stay_distinct_after_a_removal():
+    run_js(TRENDS + """
+      c.buildMetricGrid = c.renderChart = () => {};
+      c._trendsMetrics = ["a", "b", "c"].map((key) => ({ key, label: key, unit: "%" }));
+      c.run('toggleDisplay("a"); toggleDisplay("b"); toggleDisplay("a"); toggleDisplay("c")');
+      assert.equal(new Set(c.run("state.activeDisplays.map((d) => d.color)")).size, 2);
+    """)
+
+
+def test_trends_says_when_a_season_has_no_data():
+    run_js(TRENDS + """
+      c.run('state.data = { games: [], metrics: [] }; state.season = "2024"; state.playerName = "A"; renderChart()');
+      assert.match(el("chart-mount").innerHTML, /No data for this player in 2024/);
+    """)
+
+
+def test_career_totals_clear_while_the_next_player_loads():
+    run_js("""
+      const c = load(["js/api.js", "js/career.js"], { fetch: () => new Promise(() => {}) });
+      const el = (id) => c.document.getElementById(id);
+      el("career-summary").style.display = "block";
+      c.run("careerState.playerId = 2; renderCareer()");
+      assert.equal(el("career-summary").style.display, "none");
+    """)

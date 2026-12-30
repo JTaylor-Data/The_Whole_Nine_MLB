@@ -343,6 +343,9 @@ async function renderCareer() {
   mount.innerHTML = "";
   title.textContent = "";
   careerState.selectedSeasons.clear();
+  // The last player's totals and footnote go now, so they can't sit beside a new name or an error.
+  updateSummaryBox(null);
+  document.getElementById("career-note").style.display = "none";
 
   try {
     const data = await getJSON(`/api/players/${careerState.playerId}/career`);

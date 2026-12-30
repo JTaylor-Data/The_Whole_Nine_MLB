@@ -378,6 +378,7 @@ function renderPairScoreForCheckedTypes() {
 function renderSplit(stand) {
   currentStand = stand;
   document.querySelectorAll("#t3-splits button").forEach((b) => b.classList.toggle("active", b.dataset.stand === stand));
+  if (!trajData) return; // nothing loaded to draw
   disposeDynamic();
   setBatterSilhouette(stand);
 
@@ -478,11 +479,22 @@ async function loadPitcher(pitcherId, season) {
   currentSeason = season;
   legendEl.innerHTML = `<h1>Loading...</h1>`;
   const deliveryUrl = DELIVERY_ASSETS[pitcherId];
-  const [traj, detail, delivery] = await Promise.all([
-    getJSON(`/api/tunneling/${pitcherId}/trajectories?season=${season}`),
-    getJSON(`/api/tunneling/pitcher/${pitcherId}?season=${season}`).catch(() => null),
-    deliveryUrl ? getJSON(deliveryUrl).catch(() => null) : Promise.resolve(null),
-  ]);
+  let traj, detail, delivery;
+  try {
+    [traj, detail, delivery] = await Promise.all([
+      getJSON(`/api/tunneling/${pitcherId}/trajectories?season=${season}`),
+      getJSON(`/api/tunneling/pitcher/${pitcherId}?season=${season}`).catch(() => null),
+      deliveryUrl ? getJSON(deliveryUrl).catch(() => null) : Promise.resolve(null),
+    ]);
+  } catch (err) {
+    // Clear the last pitcher's flights too, so they don't stay under the message.
+    trajData = null;
+    deliveryData = null;
+    disposeDynamic();
+    resetToIdle();
+    legendEl.innerHTML = `<h1>${LOAD_ERROR}</h1>`;
+    return;
+  }
   trajData = traj;
   pairDetail = detail;
   deliveryData = delivery;
