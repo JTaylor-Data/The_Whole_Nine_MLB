@@ -53,6 +53,7 @@ from api.routers import roster_board  # roster board page - remove with its incl
 from api import visits  # morning visit email - remove with its lines below to unplug
 from api.routers import spring_games  # spring training Games tab - unplug with its include line below
 from api.routers import winter_leagues  # offseason Games tab - see docs/architecture/winter_leagues.md to unplug
+from api.routers import live_scores  # scores on the Games page - unplug with its include line below
 from api.routers import home  # homepage clips and moves - unplug with its include line below
 from api.warmup import _rss_mb, warm_cache_background
 from config import season_calendar
@@ -232,6 +233,7 @@ app.include_router(career.router)
 app.include_router(roster_board.router)  # roster board page - unplug here
 app.include_router(spring_games.router)  # spring training Games tab - unplug here
 app.include_router(winter_leagues.router)  # offseason Games tab - unplug here
+app.include_router(live_scores.router)  # scores on the Games page - unplug here
 app.include_router(home.router)  # homepage clips and moves - unplug here
 app.include_router(visits.router)  # morning visit email - unplug here
 

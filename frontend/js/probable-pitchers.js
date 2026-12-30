@@ -136,7 +136,7 @@ function matchupOfDayHtml(game, dateStr) {
       <span class="motd-crown">★</span>
       <span class="motd-title">MATCHUP OF THE DAY</span>
     </div>
-    <div class="game-card-inner">${inner}</div>
+    <div class="game-card-inner" data-game-pk="${game.game_pk}">${inner}</div>
   </div>`;
 }
 
@@ -183,7 +183,7 @@ function gameCardInnerHtml(game, gameDate) {
 }
 
 function gameCardHtml(game, dateStr) {
-  return `<div class="game-card"><div class="game-card-inner">${gameCardInnerHtml(game, dateStr)}</div></div>`;
+  return `<div class="game-card"><div class="game-card-inner" data-game-pk="${game.game_pk}">${gameCardInnerHtml(game, dateStr)}</div></div>`;
 }
 
 // Loads every day of the window at once and draws the game cards in date order.
@@ -228,6 +228,7 @@ async function loadGames(startDate, windowDays = 7) {
       mount.innerHTML = `<div class="no-games">No upcoming games found in the next ${windowDays} days.</div>`;
     } else {
       mount.innerHTML = html;
+      if (window.showLiveScores && startDate <= todayStr()) showLiveScores(startDate); // js/live-scores.js
     }
   } catch (err) {
     mount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
