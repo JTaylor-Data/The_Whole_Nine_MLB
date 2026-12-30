@@ -23,6 +23,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from pulls.checks import require
+
 BASE_URL = "https://statsapi.mlb.com/api/v1"
 TIMEOUT = 30  # seconds per request
 DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
@@ -126,6 +128,8 @@ def team_roster(team_id: int, roster_type: str = "active",
             "status_code": status.get("code"),
             "pulled_at": pulled_at,
         })
+    if rows:  # an empty list is an answer (no postseason roster yet); a list without names is not
+        require(rows, ("player_id", "player_name", "status_code"), f"roster of team {team_id}")
 
     conn = _get_conn(db_path)
     ensure_tables(conn)

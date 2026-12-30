@@ -46,7 +46,7 @@ typing_extensions==4.15.0
 
 # ---------------------------------------------------------------------------
 # Indirect: pulled in by the packages above (beautifulsoup4 is also imported by
-# our own code). Pinned to what pip installs for Python 3.11 on Linux x86_64;
+# our own code). Pinned to the versions the live site runs (Python 3.11, Linux x86_64);
 # when a pin above changes, pin these again.
 # ---------------------------------------------------------------------------
 annotated-doc==0.0.7
@@ -74,7 +74,7 @@ PyJWT==2.15.1
 PyNaCl==1.6.2
 pyparsing==3.3.4
 python-dateutil==4.0.0
-soupsieve==2.10
+soupsieve==4.1.6
 threadpoolctl==3.8.0
 tqdm==4.70.2
 typing-inspection==0.4.5
