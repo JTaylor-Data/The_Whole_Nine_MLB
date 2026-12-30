@@ -81,7 +81,7 @@ def get_pitcher_outing(
     pitches_df = pd.read_sql(
         """
         SELECT pitch_type, release_speed, release_spin_rate,
-               pfx_x * CASE p_throws WHEN 'R' THEN -12 ELSE 12 END AS hb,  -- inches, positive = arm side
+               pfx_x * -12 AS hb,  -- inches, the pitcher's view: arm side is positive for a righty, negative for a lefty
                pfx_z * 12 AS ivb, release_extension,
                description, events, zone,
                balls, strikes, stand, launch_speed, bb_type,
@@ -112,7 +112,7 @@ def get_pitcher_outing(
     season_agg_df = pd.read_sql(
         """SELECT CASE pitch_type WHEN 'KC' THEN 'CU' ELSE pitch_type END AS type, COUNT(*) as n_pitches,
                   AVG(release_speed) as avg_velo,
-                  AVG(pfx_x * CASE p_throws WHEN 'R' THEN -12 ELSE 12 END) as avg_hb,
+                  AVG(pfx_x * -12) as avg_hb,
                   AVG(pfx_z * 12) as avg_ivb, AVG(release_spin_rate) as avg_spin
            FROM pitches WHERE pitcher_id = ? AND season = ? AND pitch_type IS NOT NULL
              AND description NOT IN ('automatic_ball', 'automatic_strike') GROUP BY type""",

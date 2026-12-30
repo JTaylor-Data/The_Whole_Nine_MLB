@@ -299,6 +299,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             summary_rows.sort(key=lambda r: -r["n_pitches"])
 
         peer_movement = _similar_arm_angle_movement(conn, season, player_id)
+        arm_side = -1 if throws == "L" else 1  # the peers' HB is arm-side positive
         base["movement_plot"] = {
             "arm_angle": _clean(arm_angle),
             "points": [
@@ -312,7 +313,7 @@ def _build_player_steps(conn, player_id, role, split, season):
             # movement" reference circles (a delivery-comparable peer
             # group's average, not this pitcher's own self-referential mean).
             "peer_avg_movement": {
-                pt: {"hb": _clean(v["hb"]), "ivb": _clean(v["ivb"]),
+                pt: {"hb": _clean(v["hb"] * arm_side), "ivb": _clean(v["ivb"]),
                      "n_pitchers": int(v["n_pitchers"]), "n_pitches": int(v["n_pitches"])}
                 for pt, v in peer_movement.items()
             },

@@ -1,17 +1,11 @@
 // Player page, pitchers: movement plot, approach angle, Tunnel+ pairs and the plot's height alignment.
 
-// Arm-side-adjusted HB (positive = arm side, for EITHER hand, per Savant's
-// own convention - see caption) makes a RHP and a LHP plot identically,
-// which is exactly the "looks the same" complaint. Mirroring HB back to an
-// absolute/catcher's-eye view for lefties specifically (negate hb here, and
-// only here - the raw data/summary table stay arm-side-adjusted, matching
-// Savant) is what actually makes them look different, the way a real
-// scatter of pitch shapes would if you were standing behind the plate.
+// HB is the pitcher's view: a righty's arm side is positive (right), a lefty's negative (left).
 function buildMovementPlotSVG(points, armAngle, throws, peerMovement) {
   const size = 440, pad = 40;
   const plotSize = size - pad * 2;
   const domain = 25;
-  const mirror = throws === "L" ? -1 : 1;
+  const armSide = throws === "L" ? -1 : 1;
 
   const toSvgX = (hb) => pad + ((hb + domain) / (2 * domain)) * plotSize;
   const toSvgY = (ivb) => pad + ((domain - ivb) / (2 * domain)) * plotSize;
@@ -25,7 +19,7 @@ function buildMovementPlotSVG(points, armAngle, throws, peerMovement) {
     const rad = (armAngle * Math.PI) / 180;
     const r = domain;
     const x1 = toSvgX(0), y1 = toSvgY(0);
-    const x2 = toSvgX(mirror * r * Math.cos(rad)), y2 = toSvgY(r * Math.sin(rad));
+    const x2 = toSvgX(armSide * r * Math.cos(rad)), y2 = toSvgY(r * Math.sin(rad));
     const labelAnchor = x2 > x1 ? "start" : "end";
     const labelDx = x2 > x1 ? 6 : -6;
     armLine = `
@@ -37,7 +31,7 @@ function buildMovementPlotSVG(points, armAngle, throws, peerMovement) {
   const circles = points
     .map((p) => {
       const color = pitchColor(p.pitch_type);
-      return `<circle cx="${toSvgX(mirror * p.hb)}" cy="${toSvgY(p.ivb)}" r="3.6" fill="${color}" fill-opacity="0.9" stroke="rgba(0,0,0,0.45)" stroke-width="0.75"/>`;
+      return `<circle cx="${toSvgX(p.hb)}" cy="${toSvgY(p.ivb)}" r="3.6" fill="${color}" fill-opacity="0.9" stroke="rgba(0,0,0,0.45)" stroke-width="0.75"/>`;
     })
     .join("");
 
@@ -73,7 +67,7 @@ function buildMovementPlotSVG(points, armAngle, throws, peerMovement) {
       const title = peer
         ? `<title>League average at a similar arm angle (${peer.n_pitchers} pitchers, ${peer.n_pitches} pitches)</title>`
         : "";
-      return `<circle cx="${toSvgX(mirror * mHb).toFixed(1)}" cy="${toSvgY(mIvb).toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" fill-opacity="0.16" stroke="${color}" stroke-opacity="0.4" stroke-width="1.5">${title}</circle>`;
+      return `<circle cx="${toSvgX(mHb).toFixed(1)}" cy="${toSvgY(mIvb).toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" fill-opacity="0.16" stroke="${color}" stroke-opacity="0.4" stroke-width="1.5">${title}</circle>`;
     })
     .join("");
 
@@ -84,7 +78,7 @@ function buildMovementPlotSVG(points, armAngle, throws, peerMovement) {
   let ticks = "";
   for (let v = -domain; v <= domain; v += TICK_STEP) {
     if (v === 0) continue;
-    const tx = toSvgX(mirror * v), ty = toSvgY(v);
+    const tx = toSvgX(v), ty = toSvgY(v);
     ticks += `
       <line x1="${tx}" y1="${toSvgY(0) - 4}" x2="${tx}" y2="${toSvgY(0) + 4}" stroke="#999" stroke-width="1"/>
       <text x="${tx}" y="${toSvgY(0) + 16}" font-size="10" text-anchor="middle" fill="var(--text-muted)">${v}</text>

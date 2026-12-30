@@ -77,17 +77,11 @@ def _add_flags(df):
     return df
 
 
-def _add_arm_side_hb(df):
-    """Horizontal break in inches, sign-flipped for RHP so positive = arm
-    side for every pitcher regardless of hand - matches Baseball Savant's
-    documented convention ('positive = toward the pitcher's arm side').
-    Statcast's raw pfx_x is a fixed field-relative coordinate, not
-    handedness-adjusted, so without this a RHP's arm-side run and a LHP's
-    arm-side run show with opposite signs even though they mean the same
-    thing."""
+def add_hb(df):
+    """Horizontal break in inches as the pitcher sees it: a righty's arm side is positive, a lefty's negative.
+    Statcast's pfx_x is the catcher's view, so the sign is turned for everyone."""
     df = df.copy()
-    sign = np.where(df["p_throws"] == "R", -1, 1)
-    df["hb"] = df["pfx_x"] * 12 * sign
+    df["hb"] = df["pfx_x"] * -12
     return df
 
 
@@ -237,7 +231,7 @@ def pitcher_pitch_table(conn, season, pitcher_id, stand_filter=None, stuff_plus_
     if df.empty:
         return pd.DataFrame()
     df = _add_flags(df)
-    df = _add_arm_side_hb(df)
+    df = add_hb(df)
     total = len(df)
 
     rows = []
@@ -336,14 +330,7 @@ def pitcher_league_avg_row(conn, season, stand_filter=None):
 
 
 def movement_plot_data(conn, season, pitcher_id, stand_filter=None):
-    """Arm-side-adjusted horizontal break (positive = arm side regardless of
-    pitcher hand) - matches Baseball Savant's convention and the main pitch
-    table. A prior version plotted raw, unadjusted field-relative break
-    instead (a direct request at the time, so a LHP's chart would mirror a
-    same-shaped RHP's) - reverted after that turned out to make a RHP's
-    chart look backwards compared to Savant's own real chart for the same
-    pitcher (raw pfx_x needs the sign flip for RHP specifically; LHP was
-    fine either way, which is why only righties looked wrong)."""
+    """Every pitch's horizontal (see add_hb) and induced vertical break, for the movement plot."""
     df = _load(conn, season, "pitcher_id", pitcher_id, "stand", stand_filter,
                columns=["pitch_type", "pfx_x", "pfx_z", "p_throws"])
     # Same non-competitive pitch types excluded from the pitch table
@@ -356,7 +343,7 @@ def movement_plot_data(conn, season, pitcher_id, stand_filter=None):
     total_n = len(df)
     keep = {pt for pt, g in df.groupby("pitch_type") if len(g) / total_n * 100 >= 1.0}
     df = df[df["pitch_type"].isin(keep)]
-    df = _add_arm_side_hb(df)
+    df = add_hb(df)
     df["HB"] = df["hb"]
     df["IVB"] = df["pfx_z"] * 12
     return df[["pitch_type", "HB", "IVB"]]
@@ -515,9 +502,9 @@ def similar_arm_angle_movement(conn, season, pitcher_id, arm_angles=None, peer_t
     tautological (a pitcher's own points are, by definition, centered near
     their own mean); this instead answers "how does this pitch move
     compared to other pitchers who release it from a similar slot," a real
-    delivery-comparable peer group rather than a self-reference. Same
-    arm-side-adjusted HB convention as movement_plot_data (positive = arm
-    side for either hand).
+    delivery-comparable peer group rather than a self-reference. HB
+    here is positive toward the arm side for either hand, since the peers are
+    lefties and righties together; the caller turns it for a lefty.
 
     `arm_angles` (all_pitcher_arm_angles' output) can be passed in by a
     caller that already has it cached season-wide; computed fresh here

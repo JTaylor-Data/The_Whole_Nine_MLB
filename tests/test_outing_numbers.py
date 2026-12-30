@@ -37,10 +37,11 @@ def _outing(monkeypatch, throws):
 
 
 @pytest.mark.parametrize("throws", ["R", "L"])
-def test_movement_is_in_inches_with_arm_side_positive(monkeypatch, throws):
+def test_movement_is_in_inches_with_a_leftys_arm_side_negative(monkeypatch, throws):
     fastball, = _outing(monkeypatch, throws)
+    side = 1 if throws == "R" else -1
     # Game 0.74 ft against a season average of 0.60 ft: 1.7 inches (rounding in feet first gave 1.2).
-    assert (fastball["avg_hb"], fastball["hb_delta"]) == (8.9, 1.7)
+    assert (fastball["avg_hb"], fastball["hb_delta"]) == (8.9 * side, 1.7 * side)
     assert (fastball["avg_ivb"], fastball["ivb_delta"]) == (17.3, 1.7)
 
 
