@@ -38,7 +38,7 @@
 
     <div class="rs-freeze-banner" id="rs-freeze-banner" style="display:none;">
       <span class="rs-freeze-banner-icon">&#128197;</span>
-      Regular season complete &mdash; these are the final <span id="rs-freeze-year">2026</span> standings.
+      <span>Regular season complete &mdash; these are the final <span id="rs-freeze-year">2026</span> standings.</span>
     </div>
     <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&(m.season_phase!=='REGULAR_SEASON'||m.season_started===false)){document.getElementById('rs-freeze-banner').style.display='flex';}}).catch(function(){});</script>
     <div class="muted" style="font-size:12px; margin-bottom:10px;">
