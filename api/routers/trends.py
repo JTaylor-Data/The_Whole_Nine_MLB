@@ -130,6 +130,8 @@ def _cf(v, decimals=3):
 
 
 def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
+    """One row per game for the Trends chart. `weights` holds each metric's denominator, so the page can combine
+    games correctly (a whiff rate is weighted by swings, not by games)."""
     ph = ",".join("?" * len(seasons))
     extra = f" AND pitch_type = ?" if pitch_type else ""
     params = [player_id] + list(seasons) + ([pitch_type] if pitch_type else [])
@@ -222,6 +224,7 @@ def _pitcher_rows(conn, player_id, seasons, pitch_type=None):
 
 
 def _batter_rows(conn, player_id, seasons, pitch_type=None):
+    """One row per game for the Trends chart; `weights` works as in _pitcher_rows."""
     ph = ",".join("?" * len(seasons))
     extra = f" AND pitch_type = ?" if pitch_type else ""
     params = [player_id] + list(seasons) + ([pitch_type] if pitch_type else [])
@@ -275,7 +278,6 @@ def _batter_rows(conn, player_id, seasons, pitch_type=None):
             "sweet_spot_pct": _cf(sweet_spot / n_ev * 100, 1) if n_ev else None,
             "hard_hit_pct":   _cf(hard / len(bip) * 100, 1) if n_ev else None,  # of all batted balls, as on Savant
             "barrel_pct":     _cf(barrel / len(bip) * 100, 1) if n_ev else None,
-            "n_pa":           n_pa,
             "xwoba":          _cf(xwoba_vals.mean(), 3) if len(xwoba_vals) else None,
             "whiff_pct":      _cf(whiffs / swings * 100, 1) if swings else None,
             "k_pct":          _cf(k / n_pa * 100, 1) if n_pa else None,

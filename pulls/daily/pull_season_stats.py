@@ -92,6 +92,7 @@ def _season_stat(season, group, key):
 
 
 def _columns(season):
+    """Every season stat from its official source, as {column in player_advanced_stats: {player_id: value}}."""
     hitting, pitching = _sabermetrics(season, "hitting"), _sabermetrics(season, "pitching")
 
     def pick(stats, key):
@@ -127,6 +128,8 @@ def run(season=CURRENT_SEASON, db_path=DB_PATH):
 
 
 def save(season, columns, db_path=DB_PATH):
+    """Replaces each column whole, so a player who dropped off a source loses the old value. A column that comes
+    back with less than half of what is stored is kept as it was, and reported at the end as an error."""
     conn = sqlite3.connect(db_path)
     try:
         existing = {row[1] for row in conn.execute("PRAGMA table_info(player_advanced_stats)")}

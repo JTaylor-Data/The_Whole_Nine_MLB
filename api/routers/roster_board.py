@@ -74,6 +74,7 @@ def _player(row, war, stuff, ages):
 
 @ttl_cache()
 def _boards(conn):
+    """Every team's projected roster (lineup, rotation, bullpen, bench, depth, injured) and the free agents, in one call."""
     season = _season(conn)
     war, stuff, pa = _metrics(conn, season)
     ages = ages_for(conn)

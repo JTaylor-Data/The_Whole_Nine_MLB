@@ -30,8 +30,6 @@ ROUTES = [
     "/api/heatmaps/543037?season=2026&split=L",
     "/api/trends/league-averages",
     "/api/players/543037/trends?season=2026",
-    "/api/radar/543037",
-    "/api/stuff-model/predictive-validity",
     "/api/stuff-model/pitch-types?season=2026",
     "/api/team/147/card",
     "/api/hitzones/592518?season=2026",

@@ -193,6 +193,7 @@ const fmtCount = (v) => String(Math.round(v));
 const fmtParkFactor = (v) => v.toFixed(1);
 const FMT_BY_NAME = { rate: fmtRate, era: fmtEra, runs: fmtRuns, war: fmtWar, pct1: fmtPct1, count: fmtCount, park: fmtParkFactor };
 
+// The slide-out team card that opens from a team name on any page.
 function renderTeamCard(data) {
   const logo = `https://www.mlbstatic.com/team-logos/${data.team_id}.svg`;
   const sos = data.metrics.remaining_sos;
@@ -228,6 +229,7 @@ function renderTeamCard(data) {
 // only) doesn't re-hit the endpoint.
 const metricRankingsCache = {};
 
+// Opens or closes the 30-team ranking under one team-card number (loaded on first open, then kept).
 async function toggleMetricExpand(btn) {
   const metric = btn.dataset.metric;
   const fmt = FMT_BY_NAME[btn.dataset.fmt] || fmtCount;

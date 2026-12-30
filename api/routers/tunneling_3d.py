@@ -3,7 +3,7 @@
 for the Tunneling+ 3D viewer (tunnel3d.html). This is the VISUAL layer only
 - every distance/score a user sees (release/tunnel/plate distances, the
 three "+"-scaled components, tunneling_plus itself) still comes straight
-from analytics/tunneling_model.py's validated pipeline via the existing
+from the saved results of the first Tunneling+ (v1) via the existing
 /api/tunneling/pitcher/{id} endpoint, unmodified. This endpoint exists only
 to turn that same physics into a smooth curve instead of three isolated
 points, using the exact same solve (position_at_y, Y0=50, DECISION_POINT_Y)
@@ -13,7 +13,7 @@ the validated numbers say they do - not a second, competing calculation.
 Split by batter handedness (stand) for the visual, since real release point/
 movement/location all genuinely differ by opponent side and that's real,
 useful signal to look at - but note the pairwise "+" scores themselves are
-NOT split by hand (analytics/tunneling_model.py scores a pitcher's whole
+NOT split by hand (v1 scores a pitcher's whole
 arsenal together), so don't expect the two to derive from identical subsets
 of pitches. The curve's own decision_similarity/plate_separation numbers
 here are informal (centroid-based, this pitcher/split only) - shown as
@@ -58,6 +58,7 @@ def _load_pitcher_pitches(conn, pitcher_id, season):
 
 
 def _build_split(df, stand):
+    """Each pitch type's average flight path against one batter side, as points the viewer can draw."""
     sub = df[df["stand"] == stand]
     total = len(sub)
     pitches = []

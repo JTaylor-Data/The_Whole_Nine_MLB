@@ -1,3 +1,4 @@
+// Top Performers page: the day's ten best hitters and pitchers and any walk-offs, from /api/top-performers.
 const dateInput = document.getElementById("date-input");
 
 const RANK_BG = { 1: "#e3c48c", 2: "#ecd7ab", 3: "#f3e6cb" };

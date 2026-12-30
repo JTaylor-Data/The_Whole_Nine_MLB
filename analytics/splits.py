@@ -83,6 +83,7 @@ def _load_pitches(conn, season, entity_col, entity_id=None, pitch_type=None):
 
 
 def _add_common_columns(df, season):
+    """Adds what several splits need: month, first or second half (by All-Star date), swing, whiff, in or out of zone."""
     df = df.copy()
     df["month"] = pd.to_datetime(df["game_date"]).dt.strftime("%Y-%m")
     if season not in ALL_STAR_DATES:

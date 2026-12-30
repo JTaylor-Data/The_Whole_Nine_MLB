@@ -1,3 +1,4 @@
+// Standings page: MLB division tables; in winter the winter-league tables (winter-standings.js) open first.
 let currentLeague = "AL";
 const leagueToggle = document.getElementById("league-toggle");
 const seasonSelect = createSeasonSelect(document.getElementById("season-select"), async (season) => {

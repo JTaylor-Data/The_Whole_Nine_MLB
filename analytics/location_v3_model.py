@@ -60,6 +60,7 @@ def _meta():
 
 
 def _rv():
+    """The run-value table (what each outcome is worth in each count), read once and turned into arrays."""
     if "rv" not in _cache:
         if not RV_PATH.exists():
             _cache["rv"] = None
@@ -80,6 +81,8 @@ def _rv():
 
 
 def _build_rv_arrays(rv_count, bip_classes):
+    """The table as [balls, strikes] arrays, so a season of pitches can be looked up at once. A count too rare
+    to have its own value uses that outcome's average over all counts."""
     MAX_BALLS, MAX_STRIKES = 4, 3
     def build_count_matrix(event):
         mat = np.zeros((MAX_BALLS, MAX_STRIKES), dtype=np.float64)
@@ -115,6 +118,8 @@ def _models():
 
 
 def _cat_levels(conn):
+    """Every pitch type, batter side and season the model was trained on, in training order. LightGBM reads
+    categories by position, so a different order would silently score the wrong pitch type."""
     if "cat_levels" not in _cache:
         meta = _meta()
         if meta and "all_cats" in meta:
@@ -137,6 +142,8 @@ def _cat_levels(conn):
 
 
 def _prep(df, cat_levels, feat_cols=None, cat_cols=None):
+    """Pitches ready for the model: KC counted as CU, non-pitches dropped, categories in training order (a value
+    the model never saw becomes missing)."""
     meta = _meta()
     if feat_cols is None:
         feat_cols = meta["feat_cols"] if meta else [
@@ -186,6 +193,9 @@ def _combine_xrv(df, models, rv_count, rv_arrays, rv_hb, bip_classes, bip_rv_mat
 
 
 def _raw_predictions(conn, season):
+    """Expected run value of every pitch in a season: columns pitcher_id and xrv (lower is better for the
+    pitcher). Read from the saved file when there is one; otherwise the model scores the season, pitchers in
+    batches so memory stays low."""
     key = f"raw_v3_{season}"
     entry = _cache.get(key)
     if entry is not None and (time.monotonic() - entry[1]) < _TTL:
@@ -238,7 +248,7 @@ def _raw_predictions(conn, season):
 
 def raw_predictions_if_cached(season):
     """Return cached raw predictions if available and fresh, else None. Non-blocking.
-    Mirrors the same helper in location_model.py used by career.py."""
+    Used by the Career page, which must not start a season's scoring."""
     key = f"raw_v3_{season}"
     entry = _cache.get(key)
     if entry is not None and (time.monotonic() - entry[1]) < _TTL:
@@ -255,6 +265,7 @@ def _min_pitches(season):
 
 
 def leaderboard(conn, season, min_pitches=None, top_n=15):
+    """Best and worst pitchers of a season. The scale is set by qualified pitchers: average 100, 10 points per SD."""
     if min_pitches is None:
         min_pitches = _min_pitches(season)
     league = _raw_predictions(conn, season)
@@ -302,6 +313,7 @@ def leaderboard(conn, season, min_pitches=None, top_n=15):
 
 
 def pitcher_score(conn, season, pitcher_id, league_raw=None, min_pitches=None):
+    """One pitcher's Location+, on the same scale as leaderboard(). None below the pitch minimum."""
     if min_pitches is None:
         min_pitches = _min_pitches(season)
     if league_raw is None:

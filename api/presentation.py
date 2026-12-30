@@ -1,8 +1,6 @@
 """
-Presentation constants for the player page endpoint - ported verbatim from
-pages/1_Player_Page.py's module-level dicts. This is where "how do we label
-and format this metric" lives now instead of inside a Streamlit page, so the
-API can return {label, value_str} pairs the frontend just renders.
+How each metric is labelled and formatted (names, decimals, the groups on the player page), so the API can
+return {label, value_str} pairs and the pages only have to draw them.
 """
 import math
 
@@ -75,20 +73,6 @@ BATTER_GROUPS = [
     ("Process", ["k_pct", "bb_pct", "chase_pct", "whiff_pct"]),
     ("Physical", ["oaa", "arm_strength", "bat_speed", "sprint_speed"]),
 ]
-
-# Curated 6-axis set for the Radar tab - same underlying metrics for both
-# roles (xwoba is against-batter for pitchers, own-production for hitters;
-# polarity per-metric already encoded in percentiles.PITCHER_POLARITY /
-# BATTER_POLARITY so "toward the edge" always means "good" regardless of role).
-RADAR_METRICS = [
-    ("avg_la_95plus", "Avg LA 95+"), ("ev_90th", "EV 90th"), ("xwoba", "xwOBA"),
-    ("zone_whiff_pct", "Zone Whiff%"), ("whiff_pct", "SwM%"), ("chase_pct", "Chase%"),
-]
-
-PITCH_COLORS = {
-    "FF": "#d62728", "CU": "#1f77b4", "FC": "#8c564b", "SI": "#ff7f0e",
-    "CH": "#2ca02c", "FS": "#40E0D0", "ST": "#b35900", "SL": "#e6c200",
-}
 
 PITCHER_TABLE_FMT = {
     "usage_pct": "{:.1f}%", "n_pitches": "{:.0f}", "ops": "{:.3f}", "velo": "{:.1f}", "spin": "{:.0f}",

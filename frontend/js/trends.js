@@ -161,6 +161,7 @@ function filterByHorizon(games, horizon) {
 
 // ── chart rendering ───────────────────────────────────────────────────────
 
+// The chart as SVG text: axes, one line per metric, league averages and trend lines when switched on.
 function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendline) {
   const games = filterByHorizon(allGames, horizon);
   if (!games || !games.length) {
@@ -353,6 +354,7 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
     </svg>`;
 }
 
+// The tooltip that follows the mouse along the chart.
 function initHover() {
   const svg = document.querySelector(".trend-svg");
   if (!svg) return;
@@ -479,6 +481,7 @@ function removeDisplay(key) {
 // ── main render ───────────────────────────────────────────────────────────
 
 let renderRequestId = 0; // a late answer for an earlier choice is dropped
+// Loads the player's games, then draws the chart. renderChart() alone is enough when only a display option changed.
 async function render() {
   const requestId = ++renderRequestId;
   if (!state.playerId) return;

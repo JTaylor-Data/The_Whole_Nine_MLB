@@ -11,9 +11,8 @@ player page are guaranteed to agree.
 /api/tunneling/pitcher/{id} (no /v3/) is a SEPARATE, older, no-longer-
 promoted hand-built composite (analytics/tunneling_model.py, decision/plate
 geometric-mean scoring) read from static per-season JSON files - kept only
-because it still powers the 3D tunneling viewer (frontend/tunnel3d.html via
-api/routers/tunneling_3d.py's docstring reference). Left untouched here;
-not the model this page or the About page describe.
+because it still powers the 3D tunneling viewer (frontend/tunnel3d.html, a
+prototype no menu links to). Not the model this page or the About page describe.
 
 The /v3/ path prefix on the endpoints below is legacy naming (this used to
 serve a trained lag-feature regressor, since retired) - kept so the
@@ -48,7 +47,7 @@ def get_pitcher_detail(pitcher_id: int, season: int):
     docstring. Not the model /v3/* below serves."""
     path = _pitchers_path(season)
     if not path.exists():
-        raise HTTPException(404, f"No tunneling report for season {season} - run build_tunneling_report.py first")
+        raise HTTPException(404, f"No tunneling report for season {season}")
     all_pitchers = json.loads(path.read_text())
     detail = all_pitchers.get(str(pitcher_id))
     if not detail:

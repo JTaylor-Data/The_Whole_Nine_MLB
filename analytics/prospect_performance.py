@@ -81,6 +81,7 @@ def _innings_to_outs(ip_str):
 
 
 def batting_points(stat):
+    """(points, singles) for one minor-league batting line; the weights are BATTING_POINTS above."""
     hits = stat.get("hits", 0) or 0
     doubles = stat.get("doubles", 0) or 0
     triples = stat.get("triples", 0) or 0
@@ -117,6 +118,7 @@ def _team_label(game, is_home):
 
 
 def top_prospect_performers(conn, date_str, n=10):
+    """The day's best minor-league lines by Top 100 prospects, from live box scores."""
     # Restricted to the overall Top 100 only, per direct request - the full
     # prospects table also includes every org's Top 30 (900+ names), most
     # of them unfamiliar; this leaderboard should only ever surface names
@@ -186,7 +188,8 @@ def top_prospect_performers(conn, date_str, n=10):
         for future in as_completed(futures):
             results.extend(future.result())
 
-    results.sort(key=lambda r: r["points"], reverse=True)
+    # The name breaks ties: games finish downloading in any order, and tied players must not swap places.
+    results.sort(key=lambda r: (-r["points"], r["name"]))
     return results[:n]
 
 

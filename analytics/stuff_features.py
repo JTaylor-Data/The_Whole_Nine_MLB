@@ -1,12 +1,16 @@
 """
-Stuff+ - shared feature engineering (v3 architecture, promoted to
-production; see `docs/methodology/STUFF_V3_REPORT.md` for the full methodology
-write-up and why it replaced v2). The prior v2 pipeline is preserved,
-unused, in `stuff_features_v2_legacy.py`.
+Stuff+ - shared feature engineering. The live model is v4: the v3 features described below plus
+`haa_residual` (horizontal approach angle). Full write-up: `docs/methodology/04_stuff_plus_v4_methodology.html`;
+the v3 reports are in `docs/methodology/archive/`.
+
+The training scripts are not in this repo (they are in the owner's local archive, `training_scripts/`) but
+they import this file. The functions that only training calls: `fit_vaa_expectation`,
+`fit_vaa_expectations_per_type`, `fit_v3_calibrations`, and the feature lists `NUMERIC_FEATURES` and
+`ALL_FEATURES`. Nothing on the site calls them; keep them for the next retrain.
 
 ## Why this file exists on its own
 
-`training/train_stuff_v3_lgbm.py` (fits the model, offline, run by hand)
+The training script (fits the model, offline, run by hand)
 and `stuff_model.py` (scores pitches at request time, inside the API) must
 compute features in EXACTLY the same way. If they drifted, the model
 would silently make garbage predictions in production while looking fine
@@ -17,8 +21,7 @@ one code path.
 ## What changed from v2
 
 Removed (moved to being Deception+-exclusive - delivery/mechanics
-properties, not pitch-shape properties; already live in
-deception_features.py, untouched by this file): `release_extension`,
+properties, not pitch-shape properties): `release_extension`,
 `release_pos_x_as`, `release_pos_z`, `arm_angle`.
 
 Added: fastball velo/movement SEPARATION features (this pitch vs. this
@@ -29,7 +32,7 @@ pitcher-season's own PRIMARY reference fastball - see Part A/B below) and
 
 An earlier build supported up to 3 reference fastball slots
 (primary/secondary/tertiary) with a 60%-dominant / 10%-qualify threshold
-rule. A direct empirical ablation (`training/ablate_stuff_v3_slots.py`)
+rule. A direct empirical ablation
 compared 1-slot vs. 2-slot vs. 3-slot on identical CV + year-over-year
 harnesses: per-pitch CV accuracy was flat across all three (differences
 were noise), but year-over-year score STABILITY was highest for 1-slot
@@ -269,7 +272,7 @@ def fit_vaa_expectations_per_type(df, min_samples=_VAA_PER_TYPE_MIN_SAMPLES):
     an implicit part of the cross-type signal.  Switching to a per-type
     baseline at inference time without retraining changes what the feature
     *means* to the model, which can shift Stuff+ scores in unexpected
-    directions (see diagnostic notes in DIAGNOSTIC_REPORT_STUFFPLUS_DECEPTIONPLUS.md).
+    directions.
     The correct long-term fix is to retrain the model with per-type residuals
     so the model can re-learn the within-type VAA effect correctly.
     """
@@ -299,7 +302,7 @@ def add_vaa_residual(df, vaa_coefs):
       baseline used for unknown/unseen types.
 
     The dict form is produced by `fit_v3_calibrations` when `fit_per_type=True`
-    and is what gets stored in calibrations.json / meta.json for live scoring.
+    and is what gets stored in the model's meta file for live scoring.
     """
     df = df.copy()
     df["vaa"] = compute_vaa(df["vy0"], df["vz0"], df["ay"], df["az"])
@@ -410,7 +413,7 @@ def engineer_features(df, calibrations, fb_ref_df):
     categoricals, drop rows missing a CORE feature only (never the
     optional/reference-dependent ones - those keep real NaN through to the
     returned frame). This is the ONE function both training
-    (build_stuff_v3_dataset.py, baked into the saved feature table) and
+    (baked into the saved feature table) and
     live scoring (stuff_model.py) call, so the exclusion applies to both
     automatically - no separate SQL filter to keep in sync in either
     caller.

@@ -115,8 +115,7 @@ def league_average_batter_row(conn, season, throws_filter=None):
     # barrel%) is a count or sum over simple per-row conditions, so this
     # computes them as a single SQL aggregate instead - nothing beyond one
     # result row ever leaves SQLite. Verified to return byte-identical
-    # output to the previous pandas implementation (see
-    # tests/test_league_average_batter_row.py).
+    # output to the previous pandas implementation.
     swing_list = ",".join("?" * len(SWING_DESCRIPTIONS))
     whiff_list = ",".join("?" * len(WHIFF_DESCRIPTIONS))
     walk_list = ",".join("?" * len(WALK_EVENTS))
@@ -301,7 +300,7 @@ def pitcher_league_avg_row(conn, season, stand_filter=None):
     # cost, not anything pandas-specific. Every value below is a count/mean
     # over simple per-row conditions, computed in one aggregate query so no
     # row data leaves SQLite. Verified against the previous pandas
-    # implementation - see tests/test_league_average_batter_row.py.
+    # implementation.
     swing_list = ",".join("?" * len(SWING_DESCRIPTIONS))
     whiff_list = ",".join("?" * len(WHIFF_DESCRIPTIONS))
     strikeout_list = ",".join("?" * len(STRIKEOUT_EVENTS))

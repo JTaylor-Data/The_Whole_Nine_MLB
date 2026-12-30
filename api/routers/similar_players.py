@@ -106,6 +106,7 @@ def get_similar_players(
     top_n: int = Query(3, ge=1, le=10),
     conn=Depends(get_conn),
 ):
+    """The most similar player-seasons, compared only on metrics that were measured in the season asked about."""
     if role == "pitcher":
         pool = _similarity_pool_pitchers(conn)
         metrics = PITCHER_SIMILARITY_METRICS

@@ -204,6 +204,7 @@ def filter_game_types(df, label, keep=KEEP_GAME_TYPES):
 
 
 def insert_chunk(conn, df, label):
+    """Adds new pitches and applies MLB's corrections to stored ones. Returns (pitches added, rows per date)."""
     validate_columns(df, label)
     df = filter_game_types(df, label)
     if df.empty:
@@ -245,6 +246,8 @@ def insert_chunk(conn, df, label):
 
 
 def run(start_date: str, end_date: str, recent_days: int = RECENT_WINDOW_DAYS):
+    """Pulls the dates not read yet and re-reads the last recent_days, because MLB keeps revising recent games.
+    A chunk that fails is reported and the rest still run."""
     start = date.fromisoformat(start_date)
     end = date.fromisoformat(end_date)
     conn = sqlite3.connect(DB_PATH)

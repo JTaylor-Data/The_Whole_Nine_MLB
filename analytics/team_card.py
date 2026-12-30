@@ -1,6 +1,6 @@
 """
 Team card popup - click any team logo anywhere on the site (wired via
-frontend/js/team-card.js, event-delegated so it works without every page
+frontend/js/nav.js, event-delegated so it works without every page
 needing its own click handler) to see the org's general approach plus its
 season rank (of 30) and trailing-30-day snapshot in OPS/ERA/bullpen ERA/FIP.
 

@@ -7,7 +7,6 @@ Verify:
 3. Handedness is NOT supposed to vary the movement/similar-pitcher computation
 4. Cache-stats endpoint returns data
 """
-import pytest
 import requests
 
 BASE = "http://localhost:8010"

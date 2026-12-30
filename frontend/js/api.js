@@ -115,6 +115,7 @@ async function getJSONStreamed(url, onProgress, opts) {
   }
 }
 
+// Reads a streamed answer line by line, so the page can show real progress while the server works.
 async function _readStream(url, onProgress, signal) {
   const resp = await fetch(url, signal ? { signal } : undefined);
   if (!resp.ok) {

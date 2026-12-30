@@ -200,6 +200,8 @@ def _restart_for_rebuild(new_pitches):
 
 
 def _rebuild_after_restart(pending):
+    """Second half of the nightly refresh, in the fresh process: rescore if one is due, then warm every cache.
+    Always reopens the site and releases the lock, whatever fails."""
     season = CURRENT_SEASON
     try:
         if pending.get("precompute_tunneling"):
@@ -496,6 +498,8 @@ def _pull_steps(full_warmup, season):
 
 
 def _run(full_warmup, restart_after=False):
+    """The whole refresh: pull new data, then either restart the app and rebuild there (the 4 AM run) or clear
+    what changed and warm up in place (the Refresh button)."""
     season = CURRENT_SEASON
     try:
         pull_succeeded, new_pitches, summary = _pull_steps(full_warmup, season)

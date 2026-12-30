@@ -52,6 +52,7 @@ function wpChampion(team) {
     : wlEl("div", "wp-champion-slot tbd", "Champion")));
 }
 
+// Dominican league: a round robin, then a final between its top two. The other leagues use a normal bracket.
 function wpLidom(data) {
   const roundRobin = data.stage === "Round robin";
   const finalists = [0, 1].map((i) => data.finalists[i] || { label: roundRobin ? `Round robin ${i ? "2nd" : "1st"} place` : "Round robin top two" });

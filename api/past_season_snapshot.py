@@ -28,6 +28,8 @@ def pitch_rows(season):
 
 
 def get(kind, season):
+    """A finished season's saved table, or None when it has to be computed live (the current season, a missing
+    file, or a season not in it)."""
     global _snapshot
     if season >= CURRENT_SEASON:
         return None

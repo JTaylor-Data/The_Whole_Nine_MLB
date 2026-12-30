@@ -1,40 +1,15 @@
 """
-Distance features for the live Tunneling+ (analytics/tunneling_pair_composite.py).
-A genuine methodology revision of v1
-(analytics/tunneling_model.py, UNTOUCHED by this file - v1's live artifacts
-and scoring stay exactly as they are until a separate promotion decision).
+Distance features for Tunneling+ (the score itself is in analytics/tunneling_pair_composite.py).
 
-## What changed from v1, and why
+1. **Each pitcher has his own commit point.** build_commit_point_table() finds the pitcher's fastest fastball
+   type that season (FF/SI/FC, by mean effective_speed) and where that pitch was 150 ms before it reached the
+   plate. Every pitch he throws is judged at that distance: it is when the hitter has to decide.
+2. **Pitch types that are not real pitches are left out** (PO/UN/EP, MODEL_EXCLUDED in config/qualifiers.py,
+   the same list Stuff+ uses). A knuckleball stays in.
+3. **Distances are averaged over every pair of individual pitches**, not between two average positions; see
+   analytics/tunneling_model.py, which also holds the flight-path math.
 
-1. **Pitcher-specific commit point, not a fixed 23.5 ft.** v1 used one
-   constant decision-point distance for every pitch thrown by every
-   pitcher - a real, documented limitation (see tunneling_model.py's own
-   docstring). v2 instead finds, per pitcher-season, that pitcher's own
-   fastest fastball-family pitch (FF/SI/FC, whichever has the highest mean
-   effective_speed) and computes where THAT pitch actually was 150ms
-   before it arrived at the plate, using each qualifying pitch's own real
-   trajectory - not a velocity-adjusted formula, the pitch's own physics.
-   Every pitch that pitcher throws (any type) is then evaluated at THAT
-   pitcher's own commit_point_distance. See build_commit_point_table().
-2. **Junk pitch types excluded** (PO/UN/EP) from eligible pairs - same
-   MODEL_EXCLUDED set Stuff+ uses (imported, not duplicated, so the
-   two models can't silently drift on what counts as "not a real pitch").
-   KN stays eligible - a real competitive pitch type, not junk data, same
-   reasoning as Stuff+.
-3. **New distance-based feature, shape_break_plus** - captures a pair that
-   "pops apart early, tracks back late" (or the reverse) relative to a
-   straight-line interpolation between release and the commit point - see
-   add_pair_features() below.
-
-## Reused from v1 unchanged
-
-position_at_y() and _pairwise_mean_dist() (imported from
-analytics.tunneling_model) - the underlying trajectory physics and the
-full-pairwise-mean-distance methodology are NOT part of what this revision
-changes (see tunneling_model.py's own docstring for why pairwise, not
-centroid-to-centroid, is already the validated right call). Re-deriving
-them here would risk a silent drift between v1 and v2 on math that isn't
-actually in scope for this revision.
+"v1" in the comments below is the first Tunneling+, which used one fixed commit distance (23.5 ft) for everyone.
 """
 import numpy as np
 import pandas as pd
@@ -59,8 +34,6 @@ DISTANCE_FLOOR = 1.8  # inches - identical to v1's DISTANCE_FLOOR, same
     # reasoning (a divisor floor so near-zero separation doesn't produce
     # an explosive similarity score).
 
-ANCHOR_TYPES = {"FF", "SI"}  # unchanged from v1.
-
 RAW_QUERY_COLUMNS = [
     "pitcher_id", "pitch_type", "season", "release_pos_x", "release_pos_z", "vx0", "vy0", "vz0",
     "ax", "ay", "az", "plate_x", "plate_z", "effective_speed",
@@ -68,8 +41,8 @@ RAW_QUERY_COLUMNS = [
 
 
 def load_pitches(conn, season, pitcher_id=None):
-    """Same shape as v1's load_pitcher_pitches, plus effective_speed (for
-    fastest-fastball classification) - and the PO/UN/EP exclusion applied here,
+    """Every pitch with a full flight path, plus effective_speed (for the
+    fastest-fastball classification). The PO/UN/EP exclusion is applied here,
     at load time, so every downstream function only ever sees eligible
     pitch types."""
     where = "WHERE season = ?"
@@ -131,8 +104,7 @@ def commit_point_distance_per_pitch(vy0, ay, time_offset_s=COMMIT_TIME_OFFSET_S)
     that fixed time and is proportionally farther out. Intuitive once
     stated (more ground covered per unit time), but confirmed against
     real data (r=0.964 between fastest_fb_velo and commit_point_distance)
-    rather than assumed from the formula alone - see build_tunneling_v2_
-    dataset.py's Part B.3 output."""
+    rather than assumed from the formula alone."""
     t_plate = _time_to_y(vy0, ay, PLATE_Y)
     t_commit = t_plate - time_offset_s
     y_commit = _y_at_time(vy0, ay, t_commit)
@@ -188,9 +160,7 @@ def build_commit_point_table(df, time_offset_s=COMMIT_TIME_OFFSET_S):
 def pitch_type_centroids(df):
     """Per (pitcher_id, season, pitch_type) pitch count - grouped by
     season too, not just pitcher_id, since this dataset spans multiple
-    seasons (unlike v1's own pitch_type_centroids, which only ever saw one
-    season's df at a time and could get away with a pitcher_id-only
-    group). Pooling across seasons here would silently corrupt every
+    seasons. Pooling across seasons here would silently corrupt every
     downstream qualification decision - confirmed as a real bug during
     initial testing (a KeyError surfaced it, but the qualification-set
     version would have failed silently instead)."""

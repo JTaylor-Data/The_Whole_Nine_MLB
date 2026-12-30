@@ -1,8 +1,5 @@
 """Leaderboard logic of the winter league views (api/routers/winter_leagues.py); no network."""
 import sqlite3
-from datetime import date
-
-import pytest
 
 from api.routers import winter_leagues as wl
 

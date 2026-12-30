@@ -250,36 +250,6 @@ def schedule(start_date: str, end_date: str, sport_id: int = 1,
 
 
 # ---------------------------------------------------------------------------
-# team_info
-# ---------------------------------------------------------------------------
-
-def team_info(team_id: int, season: int = 2026) -> dict:
-    """
-    Fetch team metadata from the MLB Stats API.
-    Returns the raw team dict (not persisted — use pull_teams.py for that;
-    this is for on-demand enrichment).
-    """
-    url = f"{BASE_URL}/teams/{team_id}"
-    resp = requests.get(url, params={"season": season}, timeout=TIMEOUT)
-    resp.raise_for_status()
-    teams = resp.json().get("teams", [])
-    if not teams:
-        raise ValueError(f"No team found for team_id={team_id}")
-    t = teams[0]
-    return {
-        "team_id": t["id"],
-        "name": t.get("name"),
-        "abbreviation": t.get("abbreviation"),
-        "league": t.get("league", {}).get("name"),
-        "division": t.get("division", {}).get("name"),
-        "venue_id": t.get("venue", {}).get("id"),
-        "venue_name": t.get("venue", {}).get("name"),
-        "city": t.get("locationName"),
-        "first_year": t.get("firstYearOfPlay"),
-    }
-
-
-# ---------------------------------------------------------------------------
 # Convenience: bulk-pull all teams' rosters for a given roster_type
 # ---------------------------------------------------------------------------
 

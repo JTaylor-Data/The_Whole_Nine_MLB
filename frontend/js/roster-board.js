@@ -291,6 +291,7 @@ function rbEdgeScroll(e) {
   }
 }
 
+// Connects every control on the page once; everything after that is redrawn from `rb`.
 function rbInit() {
   if (navigator.maxTouchPoints && matchMedia("(hover: none)").matches) $("rb-hint").textContent = "Tap a player for their page";
   $("rb-teams").onclick = (e) => { const id = Number(e.target.dataset.id); if (id) rbLoadTeam(id); };

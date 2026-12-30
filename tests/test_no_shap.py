@@ -4,7 +4,6 @@ process's boot baseline (lightgbm's TreeExplainer + shap's own sklearn/
 scipy dependency chain) for a feature that is no longer served. These
 tests make sure it doesn't come back in silently.
 """
-import json
 import os
 import subprocess
 import sys

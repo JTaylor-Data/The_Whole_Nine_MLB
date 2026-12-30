@@ -1,3 +1,4 @@
+// Prospects page: Top 100, team lists, farm rankings, yesterday's best minor-league lines and the scouting card.
 const state = { view: "league", teamId: null, position: "", prospects: [], allProspects: [], selectedMlbId: null };
 
 const viewToggle = document.getElementById("view-toggle");

@@ -205,6 +205,7 @@ def get_or_build_pool(conn: sqlite3.Connection, season: int, player_type: str,
 
 
 def _build_pool(conn, season, player_type, split, min_override):
+    """Computes one season's pool from the database (slow). Returns None instead of raising, so callers can go on."""
     from analytics.percentiles import pitcher_percentile_metrics, batter_percentile_metrics
     t0 = time.monotonic()
     try:

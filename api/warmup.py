@@ -10,7 +10,7 @@ demand like before.
 Score-cache parquets
 --------------------
 Stuff+/Location+ raw-prediction parquets (written by
-scripts/rescore_models.py, refreshed weekly by the scheduler) are injected
+tools/maintenance/rescore_models.py; in season the Sunday 4 AM refresh rescores the current year) are injected
 into each model's module-level raw-predictions cache at warmup time.  This
 means the @ttl_cache wrappers (_stuff_plus_table, _location_raw_predictions_table)
 run their normal aggregation logic but find the expensive LightGBM step already done — cutting cold-start model scoring

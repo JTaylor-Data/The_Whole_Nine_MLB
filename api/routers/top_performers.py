@@ -1,6 +1,5 @@
 """
-/api/top-performers - wraps wpa.py + boxscore.py exactly as
-pages/3_Top_Performers.py did. Cached per-date: a completed day's box
+/api/top-performers - the day's best hitters and pitchers, from wpa.py and boxscore.py. Cached per-date: a completed day's box
 scores don't change, and even "today" changing mid-game is low-stakes for a
 personal tool (the Refresh button / TTL expiry covers it).
 
@@ -106,6 +105,7 @@ def _build_opponent_map(conn, entries):
 
 @ttl_cache()
 def _leaderboard(conn, day_str):
+    """A day's ten best hitters and pitchers by box-score points, plus every walk-off. Reads that day's box scores."""
     participants = all_daily_participants(conn, day_str)
     if participants.empty:
         return {"entries": [], "walkoffs": []}

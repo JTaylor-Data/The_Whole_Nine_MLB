@@ -185,6 +185,7 @@ async function selectPitcher(pitcherId, season) {
   await renderCareerTable(pitcherId, data.season, data.available_seasons || [data.season]);
 }
 
+// Release-point averages of one pitcher. The API may leave them out, and then a note says so.
 function renderMechBars(data) {
   const el = document.getElementById("dc-mech-bars");
   el.innerHTML = "";

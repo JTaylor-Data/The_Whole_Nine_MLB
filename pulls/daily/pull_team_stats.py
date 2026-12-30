@@ -128,6 +128,7 @@ def fetch_one_team(team_id, season, start_date, end_date):
 
 
 def run(season: int):
+    """Rebuilds every team's card numbers: season and last-30-day stats, FIP, baserunning, WAR and park factor."""
     conn = sqlite3.connect(DB_PATH)
     team_ids = [r[0] for r in conn.execute("SELECT team_id FROM teams").fetchall()]
     if not team_ids:

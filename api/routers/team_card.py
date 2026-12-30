@@ -1,6 +1,6 @@
 """
 /api/team/{team_id}/card - powers the click-any-logo team card popup
-(frontend/js/team-card.js), event-delegated so EVERY team logo on EVERY
+(frontend/js/nav.js), event-delegated so EVERY team logo on EVERY
 page opens through this same endpoint - hit constantly across a session,
 including repeat clicks on the same team. See analytics/team_card.py for
 the actual data assembly and pulls/daily/pull_team_stats.py for where the

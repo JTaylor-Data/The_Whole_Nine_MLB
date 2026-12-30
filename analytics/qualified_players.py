@@ -13,6 +13,8 @@ import sqlite3
 
 
 def rebuild_qualified_players(conn: sqlite3.Connection) -> None:
+    """Rebuilds the list of players the search box offers: pitchers with 3+ games, and everyone else who has batted.
+    Reads the whole pitches table, so it is a tool to run by hand or on an empty database, not per request."""
     conn.execute("DELETE FROM qualified_players")
     conn.execute("""
         INSERT INTO qualified_players (player_id, role, latest_season)
