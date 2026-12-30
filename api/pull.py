@@ -39,6 +39,8 @@ import traceback
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import requests
+
 log = logging.getLogger("refresh")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -128,9 +130,10 @@ def rebuild_pending():
         return None
 
 
-def _write_rebuild_pending(precompute_tunneling, rescore=False):
+def _write_rebuild_pending(precompute_tunneling, rescore=False, pulled=False):
     _REBUILD_PENDING_FILE.write_text(json.dumps({
         "written_at": time.time(), "precompute_tunneling": bool(precompute_tunneling), "rescore": bool(rescore),
+        "pulled": bool(pulled),
     }))
 
 
@@ -183,11 +186,22 @@ def _rescore(season):
         email_problem([f"Weekly model rescore: {problem}"])
 
 
-def _restart_for_rebuild(new_pitches):
+def _ping_heartbeat():
+    """Tells the outside monitor at HEARTBEAT_URL, if there is one, that the night's update finished."""
+    url = os.environ.get("HEARTBEAT_URL")
+    if not url:
+        return
+    try:
+        requests.get(url, timeout=10).raise_for_status()
+    except Exception as e:
+        log.warning("heartbeat ping failed: %s", type(e).__name__)  # the address itself stays out of the logs
+
+
+def _restart_for_rebuild(new_pitches, pulled):
     """Leaves the rebuild to a fresh process: notes it on disk, then exits so Fly restarts the app.
     Returns only if the note could not be written, in which case the caller rebuilds in place."""
     try:
-        _write_rebuild_pending(precompute_tunneling=new_pitches > 0, rescore=rescore_due())
+        _write_rebuild_pending(precompute_tunneling=new_pitches > 0, rescore=rescore_due(), pulled=pulled)
     except Exception as e:
         log.error("could not write rebuild_pending.json, rebuilding in this process instead: %s", e)
         return
@@ -207,7 +221,7 @@ def _rebuild_after_restart(pending):
         if pending.get("precompute_tunneling"):
             _precompute_tunneling_pairs(season)
         # Both marked done here, so a crash during the rescore or the warm-up does not repeat them.
-        _write_rebuild_pending(precompute_tunneling=False)
+        _write_rebuild_pending(precompute_tunneling=False, pulled=pending.get("pulled"))
         if pending.get("rescore"):
             _status["detail"] = "Rescoring the models..."
             _rescore(season)
@@ -217,6 +231,8 @@ def _rebuild_after_restart(pending):
         _status["state"] = "done"
         _status["detail"] = "Rebuilt after the scheduled pull."
         log.info("rebuild after restart done")
+        if pending.get("pulled"):
+            _ping_heartbeat()
     except Exception as e:
         _status["state"] = "error"
         _status["detail"] = f"Warm-up failed: {e}"
@@ -523,7 +539,7 @@ def _run(full_warmup, restart_after=False):
     # _REBUILD_PENDING_FILE). Every night in every phase, also when the pull failed: cached entries last a
     # day, so a night without a rebuild would leave the player pages cold until the next restart.
     if restart_after:
-        _restart_for_rebuild(new_pitches)
+        _restart_for_rebuild(new_pitches, pull_succeeded)
 
     # Warm-up runs in its OWN try/except, regardless of whether the pull
     # above succeeded - a network blip from Savant/the MLB Stats API used
@@ -570,6 +586,8 @@ def _run(full_warmup, restart_after=False):
         _status["state"] = "done" if pull_succeeded else "error"
         _status["detail"] = summary if pull_succeeded else summary + " (warmed from existing data)"
         log.info("warm-up done")
+        if full_warmup and pull_succeeded:  # a boot that made up a missed night
+            _ping_heartbeat()
     except Exception as e:
         _status["state"] = "error"
         _status["detail"] = f"Warm-up failed: {e}"

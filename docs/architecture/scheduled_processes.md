@@ -70,6 +70,8 @@ leaves the "Refreshed" time unchanged.
 The night after Opening Day, step 1 stores the first pitches of the new season and the later steps switch to it,
 so the season opens with its team stats, season stats and prospects already there.
 
+**Outside monitor:** set `HEARTBEAT_URL` (`fly secrets set HEARTBEAT_URL=...`) and each finished nightly rebuild (or boot make-up) after a good pull sends it one GET, so a monitor expecting one a day can raise the alarm when none arrives.
+
 ## 4. Warm-up (`api/warmup.py`) - current season only
 
 Builds, for `CURRENT_SEASON`, the things the first visitor would otherwise wait

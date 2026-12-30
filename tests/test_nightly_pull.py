@@ -124,3 +124,22 @@ def test_one_bad_night_does_not_end_the_nightly_updates(monkeypatch):
     with pytest.raises(Stop):
         scheduler._daily_loop()
     assert len(emails) == 2 and "boom" in emails[0][0]
+
+
+@pytest.mark.parametrize("pulled, url, pings", [(True, "https://monitor.test/x", 1), (False, "https://monitor.test/x", 0),
+                                                (True, "", 0)])
+def test_a_finished_rebuild_pings_the_monitor(tmp_path, monkeypatch, pulled, url, pings):
+    sent = []
+
+    def get(address, timeout):
+        sent.append(address)
+        raise OSError("monitor down")  # never breaks the night
+    monkeypatch.setattr(pull.requests, "get", get)
+    monkeypatch.setenv("HEARTBEAT_URL", url)
+    monkeypatch.setattr(pull, "_REBUILD_PENDING_FILE", tmp_path / "rebuild_pending.json")
+    monkeypatch.setattr(pull, "warm_cache_sync", lambda full=True: None)
+    monkeypatch.setattr(pull.refresh_window, "end", lambda: None)
+    pull._write_rebuild_pending(precompute_tunneling=False, pulled=pulled)
+    pull._lock.acquire()
+    pull._rebuild_after_restart(pull.rebuild_pending())
+    assert len(sent) == pings and pull.get_status()["state"] == "done"
