@@ -15,15 +15,6 @@ const PT_LABELS = {
 };
 function ptLabel(pt) { return PT_LABELS[pt] || pt; }
 
-// ──────────────────────────────────────────────────────────── URL query state
-const params = new URLSearchParams(location.search);
-function setParam(k, v) {
-  if (v == null || v === "") params.delete(k); else params.set(k, String(v));
-  const newUrl = location.pathname + (params.toString() ? "?" + params.toString() : "");
-  history.replaceState(null, "", newUrl);
-}
-function getParam(k) { return params.get(k); }
-
 // ──────────────────────────────────────────────────────────── small helpers
 function kv(label, valStr, note) {
   return `<div><span class="kv-label">${label}: </span><span class="kv-val">${valStr}</span>${note ? ` <span class="kv-label" style="font-style:italic;">(${note})</span>` : ""}</div>`;

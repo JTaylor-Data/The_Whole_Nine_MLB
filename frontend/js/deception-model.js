@@ -28,15 +28,6 @@ function fmtScore(v) {
   return Math.round(v).toString();
 }
 
-// ──────────────────────────────────────────────────────── URL state
-const params = new URLSearchParams(location.search);
-function setParam(k, v) {
-  if (v == null || v === "") params.delete(k); else params.set(k, String(v));
-  const url = location.pathname + (params.toString() ? "?" + params.toString() : "");
-  history.replaceState(null, "", url);
-}
-function getParam(k) { return params.get(k); }
-
 // ──────────────────────────────────────────────────────── state
 let _leaderboard = null;   // { season, available_seasons, pitchers }
 let _currentSeason = null;

@@ -49,7 +49,7 @@ def test_compare_tells_not_playing_from_not_qualifying(monkeypatch):
 def test_failed_lookup_drops_the_previous_pitchers_season_menu():
     run_js("""
       const fail = { getJSON: () => Promise.reject(new Error("no data")) };
-      const stuff = load(["js/stuff-model.js"], fail);
+      const stuff = load(["js/url-state.js", "js/stuff-model.js"], fail);
       const menu = stuff.document.getElementById("sp-lookup-season");
       const wrap = stuff.document.getElementById("sp-lookup-season-wrap");
       Object.assign(menu, { innerHTML: "<option>2025</option>", onchange: () => {} });
@@ -57,7 +57,7 @@ def test_failed_lookup_drops_the_previous_pitchers_season_menu():
       await stuff.loadPitcherLookup(2, 2025, "Next Pitcher", {});
       assert.deepStrictEqual([menu.innerHTML, menu.onchange, wrap.style.display], ["", null, "none"]);
 
-      const dc = load(["js/deception-model.js"], { ...fail, getLatestSeason: () => new Promise(() => {}) });
+      const dc = load(["js/url-state.js", "js/deception-model.js"], { ...fail, getLatestSeason: () => new Promise(() => {}) });
       const sel = dc.document.getElementById("dc-pitcher-season-sel");
       sel.parentElement = element();
       Object.assign(sel, { innerHTML: "<option>2025</option>", onchange: () => {} });
@@ -105,7 +105,7 @@ def test_failed_leaderboard_does_not_stop_the_model_pages():
       await tn.loadReport(2026);
       assert.match(tn.document.getElementById("tn-top-table").innerHTML, /failed/);
 
-      const dc = load(["js/deception-model.js"], { ...fail, getLatestSeason: () => new Promise(() => {}) });
+      const dc = load(["js/url-state.js", "js/deception-model.js"], { ...fail, getLatestSeason: () => new Promise(() => {}) });
       assert.equal(await dc.showLeaderboard(2026), null);
       assert.match(dc.document.getElementById("dc-lb-top").innerHTML, /failed/);
     """)
