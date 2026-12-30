@@ -54,10 +54,7 @@ def get_playoff_teams(league: str = Query("AL", pattern="^(AL|NL)$"), season: in
 
 @ttl_cache(ttl_seconds=600)  # 10-min TTL: postseason rosters change between rounds
 def _roster(conn, season, team_id):
-    standings = _standings(conn, season)
-    row = standings[standings["team_id"].astype(int) == int(team_id)]
-    games_played = int(row.iloc[0]["games_played"]) if not row.empty else None
-    return projected_roster(conn, season, team_id, games_played_this_team=games_played)
+    return projected_roster(conn, season, team_id)
 
 
 @router.get("/roster")
