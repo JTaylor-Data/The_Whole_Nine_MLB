@@ -211,7 +211,7 @@ def get_probable_pitchers(
         recent = _recent_starts(tuple(sorted({pid for r in rows for pid in r[4:6] if pid})), season)
     except requests.RequestException as e:
         log.warning("game logs unavailable: %s", e)
-        recent = {}
+        recent = None
     games = []
     for r in rows:
         # rows may have 11 cols (old DB) or 13 cols (with team names)
@@ -235,7 +235,7 @@ def get_probable_pitchers(
                 "player_id": pid,
                 "name": name,
                 "scores": scores,
-                "recent_starts": recent.get(pid),
+                "recent_starts": False if recent is None else recent.get(pid),  # False: MLB couldn't be read
             }
 
         games.append({
