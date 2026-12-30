@@ -478,9 +478,9 @@ def _pull_steps(full_warmup, season, failed=None):
         audit_problems = _step("auditing for stale numbers", lambda: _audit_stale_numbers(season if in_season else None),
                                failed, due=True) or []
 
-    transitions.run_due(pull_succeeded)
     if full_warmup:  # the nightly and boot runs, not a manual refresh click
         _email_problems(pull_succeeded, failed, audit_problems)
+    transitions.run_due(pull_succeeded)
     if pull_succeeded:
         _record_pull_finished()
     # These pages read tables the steps above refresh (schedule, rosters, team stats) and do not depend
@@ -507,13 +507,17 @@ def _run(full_warmup, restart_after=False):
     """The whole refresh: pull new data, then either restart the app and rebuild there (the 4 AM run) or clear
     what changed and warm up in place (the Refresh button)."""
     season = CURRENT_SEASON
+    failed = []
     try:
-        pull_succeeded, new_pitches, summary = _pull_steps(full_warmup, season)
+        pull_succeeded, new_pitches, summary = _pull_steps(full_warmup, season, failed)
     except Exception as e:
         # The steps guard themselves; this covers the bookkeeping around them, so the warm-up below
         # and the lock release always happen.
         log.exception("pull failed outside its steps")
         pull_succeeded, new_pitches, summary = False, 0, f"Refresh failed: {e}"
+        if full_warmup:
+            email_problem([f"The refresh stopped outside its steps: {type(e).__name__}: {e}"]
+                          + [f"Step failed and kept its previous data: {label}" for label in failed])
 
     # The scheduled run: everything is saved, so hand the rebuild to a fresh process (see
     # _REBUILD_PENDING_FILE). Every night in every phase, also when the pull failed: cached entries last a

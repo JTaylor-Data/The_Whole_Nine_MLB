@@ -35,7 +35,7 @@ def state(tmp_path, monkeypatch):
 
 
 def _fake_pull(monkeypatch, succeeded, new_pitches):
-    def steps(full_warmup, season):
+    def steps(full_warmup, season, failed):
         if succeeded:
             pull._record_pull_finished()
         return succeeded, new_pitches, "summary"

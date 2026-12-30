@@ -4,7 +4,8 @@ import sqlite3
 import pandas as pd
 import pytest
 
-from api import pull
+from analytics import stuff_model
+from api import pull, scheduler
 from config import season_calendar
 from pulls.daily import pull_statcast
 
@@ -82,3 +83,44 @@ def test_the_season_is_read_again_after_the_pitch_step(monkeypatch):
     pull._pull_steps(full_warmup=False, season=2026)
     assert season_calendar.data_season() == 2027
     season_calendar._cache.clear()
+
+
+def test_problems_are_emailed_before_the_transitions_and_when_they_raise(monkeypatch):
+    emails = []
+    _steps(monkeypatch, {"rows_inserted": 5, "failures": 0, "missing_columns": ["arm_angle"]})
+    monkeypatch.setattr(pull, "email_problem", emails.append)
+
+    def broken(ok):
+        assert len(emails) == 1  # the night's list is already out
+        raise OSError("disk full")
+    monkeypatch.setattr(pull.transitions, "run_due", broken)
+    monkeypatch.setattr(pull.cache, "clear_current_season", lambda season: None)
+    monkeypatch.setattr(pull.boxscore, "clear_cache", lambda: None)
+    monkeypatch.setattr(stuff_model, "clear_cache", lambda season: None)
+    monkeypatch.setattr(pull, "_precompute_tunneling_pairs", lambda season: None)
+    monkeypatch.setattr(pull, "warm_cache_sync", lambda full=True: None)
+    monkeypatch.setattr(pull.refresh_window, "end", lambda: None)
+    pull._lock.acquire()
+    pull._run(full_warmup=True)
+    assert "disk full" in emails[1][0] and "arm_angle" in emails[1][1]
+
+
+def test_one_bad_night_does_not_end_the_nightly_updates(monkeypatch):
+    class Stop(BaseException):
+        pass
+
+    nights, emails = [], []
+
+    def sleep(seconds):
+        nights.append(seconds)
+        if len(nights) == 3:
+            raise Stop
+
+    def rescore_due():
+        raise ValueError("boom")
+    monkeypatch.setattr(scheduler.time, "sleep", sleep)
+    monkeypatch.setattr(pull, "rescore_due", rescore_due)
+    monkeypatch.setattr(pull, "email_problem", emails.append)
+    with pytest.raises(Stop):
+        scheduler._daily_loop()
+    assert len(emails) == 2 and "boom" in emails[0][0]
