@@ -25,7 +25,7 @@ from analytics.player_page import (
 from analytics.splits import STRIKEOUT_EVENTS, WALK_EVENTS, IN_ZONE_CODES, OUT_ZONE_CODES
 from api.cache import ttl_cache
 from api.db import get_conn
-from config.model_policy import CURRENT_SEASON
+from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON
 from analytics.stuff_model import pitcher_overall
 from analytics.location_v3_model import qualified_scores
 from api.routers.deception_report import _bracket as _deception_bracket
@@ -68,28 +68,47 @@ def _cf(v, decimals=2):
         return None
 
 
-def _per_season_teams_bulk(conn, player_id, is_pitcher):
-    """One query returning {season: [team_id, ...]} for all of a player's seasons: every team he
-    played for that season, in the order he joined them (a traded player has more than one)."""
-    player_col = "pitcher_id" if is_pitcher else "batter_id"
-    if is_pitcher:
-        team_expr = "CASE WHEN p.inning_topbot = 'Top' THEN CAST(g.home_team AS INTEGER) ELSE CAST(g.away_team AS INTEGER) END"
-    else:
-        team_expr = "CASE WHEN p.inning_topbot = 'Top' THEN CAST(g.away_team AS INTEGER) ELSE CAST(g.home_team AS INTEGER) END"
-
-    rows = conn.execute(f"""
-        SELECT p.season, {team_expr} AS team_id
+def _query_season_teams(conn, is_pitcher, where, params):
+    """(player_id, season, team_id) for every team a player played for, in the order he joined them."""
+    player_col, top, bottom = ("pitcher_id", "home", "away") if is_pitcher else ("batter_id", "away", "home")
+    return conn.execute(f"""
+        SELECT p.{player_col}, p.season,
+               CAST(CASE WHEN p.inning_topbot = 'Top' THEN g.{top}_team ELSE g.{bottom}_team END AS INTEGER) AS team_id
         FROM pitches p JOIN games g ON p.game_id = g.game_id
-        WHERE p.{player_col} = ?
-        GROUP BY p.season, team_id
+        WHERE {where}
+        GROUP BY 1, 2, 3
         ORDER BY p.season, MIN(g.game_date)
-    """, (player_id,)).fetchall()
+    """, params).fetchall()
 
-    by_season = {}
-    for season, team_id in rows:
+
+def compute_season_teams(conn, season, is_pitcher):
+    """{player_id: [team_id, ...]} for one whole season, for the saved file."""
+    teams = {}
+    for player_id, _, team_id in _query_season_teams(conn, is_pitcher, "p.season = ?", (season,)):
+        if team_id:
+            teams.setdefault(int(player_id), []).append(int(team_id))
+    return teams
+
+
+def _per_season_teams_bulk(conn, player_id, is_pitcher):
+    """{season: [team_id, ...]} for all of a player's seasons: every team he played for that season, in the order he
+    joined them (a traded player has more than one). Finished seasons come from the saved file: reading a whole
+    career from the pitches table was the slowest part of opening a player page."""
+    kind = "pitcher_teams" if is_pitcher else "batter_teams"
+    by_season, unsaved = {}, []
+    for season in range(EARLIEST_SEASON, CURRENT_SEASON + 1):
+        saved = _past_season_snapshot(kind, season)
+        if saved is None:
+            unsaved.append(season)
+        elif str(player_id) in saved:
+            by_season[season] = list(saved[str(player_id)])
+    column = "p.pitcher_id" if is_pitcher else "p.batter_id"
+    # The seasons are named one by one because that makes SQLite use the (season, player) index.
+    where = f"{column} = ? AND p.season IN ({','.join('?' * len(unsaved))})"
+    for _, season, team_id in _query_season_teams(conn, is_pitcher, where, (player_id, *unsaved)):
         if team_id:
             by_season.setdefault(int(season), []).append(int(team_id))
-    return by_season
+    return dict(sorted(by_season.items()))
 
 
 def _teams_info(conn, team_ids):

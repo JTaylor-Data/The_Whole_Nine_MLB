@@ -4,7 +4,7 @@ The Career page needs, for every season a player played, the league HR/FB rate,
 the sorted per-pitcher strikeout and per-batter home-run counts, and each
 pitcher's Stuff+/Location+. It also stores each pitcher's arsenal
 (pitch types thrown at least ARSENAL_MIN_USAGE of the time) per season, which
-the similar-players endpoint otherwise builds with a scan of every pitch. The first three are full-season scans of
+the similar-players endpoint otherwise builds with a scan of every pitch, and the teams every player played for. The first three are full-season scans of
 the pitches table and the scores need full-season score parquets read and
 normalized league-wide; this computes them once for every season before
 CURRENT_SEASON. Rerun it if past-season pitch data is ever
@@ -32,6 +32,7 @@ sys.path.insert(0, str(REPO))
 from analytics.similarity import build_pitcher_arsenal_pool  # noqa: E402
 from api.routers.career import (  # noqa: E402
     _compute_season_batter_hr_counts, _compute_season_pitcher_k_counts, _compute_season_pitcher_scores,
+    compute_season_teams,
 )
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
 
@@ -41,7 +42,8 @@ OUT = REPO / "parquets" / "career_season_aggregates.json"
 def main(seasons):
     db_path = os.environ.get("DB_PATH", str(REPO / "mlb_data.db"))
     conn = sqlite3.connect(db_path)
-    snap = {"pitcher_k": {}, "batter_hr": {}, "pitcher_scores": {}, "pitcher_arsenal": {}}
+    snap = {"pitcher_k": {}, "batter_hr": {}, "pitcher_scores": {}, "pitcher_arsenal": {},
+            "pitcher_teams": {}, "batter_teams": {}}
     if seasons:
         snap.update(json.loads(OUT.read_text()))
     for season in seasons or range(EARLIEST_SEASON, CURRENT_SEASON):
@@ -55,6 +57,8 @@ def main(seasons):
         snap["pitcher_arsenal"][str(season)] = {
             str(int(pid)): sorted(types) for (pid, _), types in arsenal.items()
         }
+        for kind, is_pitcher in (("pitcher_teams", True), ("batter_teams", False)):
+            snap[kind][str(season)] = {str(p): t for p, t in compute_season_teams(conn, season, is_pitcher).items()}
         print(f"{season}: {len(snap['pitcher_k'][str(season)])} pitchers, "
               f"{len(snap['batter_hr'][str(season)])} batters, "
               f"{len(snap['pitcher_scores'][str(season)])} scored pitchers, {time.time() - t0:.1f}s", flush=True)
