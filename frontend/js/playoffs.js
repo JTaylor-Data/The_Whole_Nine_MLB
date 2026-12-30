@@ -59,10 +59,11 @@ async function loadDivisionLeaders() {
 function wildcardHtml(race) {
   if (!race.length) return `<div class="empty-state">No wild card race data for this selection.</div>`;
   const rows = race
-    .map((t) => {
+    .map((t, i) => {
+      const cutline = t.in_wc_spot && !race[i + 1]?.in_wc_spot; // under the last wild card spot, however many there were
       const rdColor = t.run_diff > 0 ? "#1a7f37" : t.run_diff < 0 ? "#c9302c" : "var(--text-muted)";
       return `
-        <tr class="${t.rank === 3 ? "wc-cutline" : ""}${t.in_wc_spot ? " wc-in-spot" : ""}">
+        <tr class="${cutline ? "wc-cutline" : ""}${t.in_wc_spot ? " wc-in-spot" : ""}">
           <td class="wc-rank">${t.rank}</td>
           <td>${teamLogoHtml(t.team_id, 26)}</td>
           <td class="team-cell">${teamNameHtml(t)}</td>

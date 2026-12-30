@@ -1,13 +1,11 @@
 // Probable Pitchers — full-width one-game-per-row layout
 
-// Convert an ET time string ("7:05 PM") + game date ("2026-09-03") to the
-// viewer's local time with timezone abbreviation, e.g. "7:05 PM EDT" when
-// already in Eastern, or "6:05 PM CDT" when in Central.
-// Falls back to "7:05 PM ET" on any parse failure (malformed string, old
-// Safari that can't parse the ISO offset form).
-function formatGameTime(gameDate, timeStr) {
-  if (!timeStr) return null;
-  return timeStr; // already includes "ET" suffix from mlb_stats_api
+// Under the logos: the start time, or the status once that time no longer holds.
+function gameTimeLabel(game) {
+  const status = game.status || "";
+  const off = /^(Final|Game Over|Completed|Postponed|Cancelled|Suspended)/.test(status);
+  if (!off && game.game_time_et) return game.game_time_et;
+  return status === "Game Over" ? "Final" : status;
 }
 
 function logoUrl(teamId) {
@@ -43,6 +41,7 @@ function statBlock(label, value) {
 
 // The "recent starts" line. The API sends either a ready summary or the list of games.
 function recentSummaryHtml(r) {
+  if (r === false) return `<div class="recent-empty">Recent starts unavailable</div>`; // MLB's game logs failed
   if (!r || (Array.isArray(r) && !r.length)) {
     return `<div class="recent-empty">No starts this season</div>`;
   }
@@ -144,9 +143,8 @@ function matchupOfDayHtml(game, dateStr) {
 function gameCardInnerHtml(game, gameDate) {
   const home = game.home_team || {}, away = game.away_team || {};
   const homeId = home.team_id, awayId = away.team_id;
-  const timeRow = game.game_time_et
-    ? `<div class="game-time">${formatGameTime(gameDate, game.game_time_et)}</div>`
-    : (game.status ? `<div class="game-time">${game.status}</div>` : "");
+  const time = gameTimeLabel(game);
+  const timeRow = time ? `<div class="game-time">${time}</div>` : "";
 
   return `
     <div class="matchup-col">

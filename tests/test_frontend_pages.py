@@ -33,3 +33,27 @@ def test_postseason_banner_only_in_the_postseason(page):
 def test_final_standings_banner_names_the_picked_season():
     assert 'getElementById("rs-freeze-year").textContent = state.season' in read("js/standings.js")
     assert "current_season" not in read("standings.html")
+
+
+@pytest.mark.parametrize("spots", [2, 3, 5])
+def test_wild_card_line_is_under_the_last_spot(spots):
+    race = (f"Array.from({{length: 7}}, (_, i) => ({{rank: i + 1, in_wc_spot: i < {spots}, run_diff: 0, "
+            "win_pct: 0.5, games_back: null}))")
+    html = run_js("playoffs.js", ["wildcardHtml", "teamLogoHtml", "teamNameHtml"], f"wildcardHtml({race})")
+    rows = re.findall(r'<tr class="([^"]*)"', html)
+    assert [i for i, classes in enumerate(rows) if "wc-cutline" in classes] == [spots - 1]
+
+
+@pytest.mark.parametrize("status,shown", [
+    ("Scheduled", "7:05 PM ET"), ("Pre-Game", "7:05 PM ET"), ("Postponed", "Postponed"),
+    ("Final", "Final"), ("Game Over", "Final"),
+])
+def test_games_page_says_when_a_game_is_off_or_over(status, shown):
+    game = f'{{status: "{status}", game_time_et: "7:05 PM ET"}}'
+    assert run_js("probable-pitchers.js", ["gameTimeLabel"], f"gameTimeLabel({game})") == shown
+
+
+def test_failed_game_logs_are_not_called_no_starts():
+    functions = ["recentSummaryHtml", "statBlock"]
+    assert "unavailable" in run_js("probable-pitchers.js", functions, "recentSummaryHtml(false)")
+    assert "No starts this season" in run_js("probable-pitchers.js", functions, "recentSummaryHtml(null)")
