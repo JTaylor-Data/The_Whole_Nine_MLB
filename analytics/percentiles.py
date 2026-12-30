@@ -636,6 +636,15 @@ BATTER_POLARITY = {
 }
 
 
+def _peers(pool_df, metric, fb_type):
+    """The values a metric is ranked against. Sinkers come in steeper than four-seamers, so FB VAA ranks a
+    pitcher only among those whose main fastball is the same kind (sinker or not)."""
+    series = pool_df[metric]
+    if metric == "fb_vaa":
+        series = series[(pool_df["fb_vaa_primary_type"] == "SI") == (fb_type == "SI")]
+    return series.dropna()
+
+
 def player_percentiles(pool_df, player_id, polarity_map):
     """
     Given a league-wide metrics table (pool_df, indexed by player id) and one
@@ -644,11 +653,12 @@ def player_percentiles(pool_df, player_id, polarity_map):
     """
     if player_id not in pool_df.index:
         return {}
+    fb_type = pool_df["fb_vaa_primary_type"][player_id] if "fb_vaa_primary_type" in pool_df else None
     out = {}
     for metric, higher_is_better in polarity_map.items():
         if metric not in pool_df.columns:
             continue
-        series = pool_df[metric].dropna()
+        series = _peers(pool_df, metric, fb_type)
         if player_id not in series.index:
             continue
         raw_value = series.loc[player_id]
@@ -677,7 +687,7 @@ def player_percentiles_allow_unqualified(qualified_pool, player_id, polarity_map
     unqualified player's own row onto qualified_pool before ranking would
     make them count toward their own percentile's denominator - a small
     but real, and easy to introduce, self-reference. This function never
-    constructs that concatenation; `series = qualified_pool[metric]` below
+    constructs that concatenation; `series` below
     is read directly off the untouched qualified-only pool, and the
     unqualified player's raw value is only ever the thing being LOCATED
     within it, never added to it.
@@ -691,6 +701,7 @@ def player_percentiles_allow_unqualified(qualified_pool, player_id, polarity_map
         return player_percentiles(qualified_pool, player_id, polarity_map), True
     if unqualified_pool is None or player_id not in unqualified_pool.index:
         return {}, False
+    fb_type = unqualified_pool["fb_vaa_primary_type"][player_id] if "fb_vaa_primary_type" in unqualified_pool else None
     out = {}
     for metric, higher_is_better in polarity_map.items():
         if metric not in qualified_pool.columns or metric not in unqualified_pool.columns:
@@ -698,7 +709,7 @@ def player_percentiles_allow_unqualified(qualified_pool, player_id, polarity_map
         raw_value = unqualified_pool[metric].get(player_id)
         if pd.isna(raw_value):
             continue
-        series = qualified_pool[metric].dropna()  # the QUALIFIED population only - never touched by the unqualified player's own row
+        series = _peers(qualified_pool, metric, fb_type)  # the QUALIFIED population only, never the player's own row
         pct = (series < raw_value).mean() * 100
         if higher_is_better is False:
             pct = 100 - pct

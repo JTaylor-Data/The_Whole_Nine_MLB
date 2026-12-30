@@ -10,7 +10,7 @@ import pandas as pd
 
 from analytics.boxscore import batter_daily_stats, fetch_boxscore, pitcher_daily_stats
 from analytics.metrics import GAME_NUMBER_SQL, classify_pitcher_roles
-from analytics.percentiles import competitive_swings
+from analytics.percentiles import PULL_ZONE_DEG, _SPRAY_SCALE, _SPRAY_X0, _SPRAY_Y0, competitive_swings, compute_spray_angle
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
     STRIKEOUT_EVENTS, WALK_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, NOT_WOBA_EVENTS, UNFINISHED_PA_EVENTS,
@@ -434,14 +434,9 @@ def pitcher_approach_angle_percentile(conn, season, pitcher_id, throws, min_pitc
     release-to-plate centerline, plus a percentile rank against OTHER
     pitchers who throw the same hand (same-season, same `throws`).
 
-    Ranking against the same-hand pool (not literally all LHP, regardless of
-    this pitcher's own hand) is a deliberate deviation from a literal reading
-    of the original ask: LHP release_pos_x runs positive (~0 to 4ft) and RHP
-    runs negative (~-4 to 0ft) - field-relative sign flips with the pitcher's
-    throwing side - so ranking a RHP against the LHP pool would place nearly
-    every RHP near the 0th percentile regardless of how extreme their own
-    angle actually is. Same-hand ranking is the only version of this stat
-    that's meaningful for both LHP and RHP pages.
+    The rank is on distance from the centerline, so a high percentile means a
+    more extreme angle for either hand (release_pos_x itself is negative for
+    most RHP and positive for most LHP).
     """
     import math
 
@@ -459,7 +454,7 @@ def pitcher_approach_angle_percentile(conn, season, pitcher_id, throws, min_pitc
         return None
 
     angle_deg = math.degrees(math.atan2(this_rpx, APPROACH_ANGLE_DISTANCE_FT))
-    percentile = float((pool <= this_rpx).mean() * 100)
+    percentile = float((pool.abs() <= abs(this_rpx)).mean() * 100)
     return {"angle_deg": angle_deg, "percentile": percentile, "n_pool": int(len(pool))}
 
 
@@ -674,8 +669,6 @@ def field_zone_pcts(conn, season, batter_id, throws_filter=None):
     `locations[i]` is `{x, y, is_hr}`: x/y are hc_x/hc_y converted to
     field-relative feet with home plate at the origin (same transform
     compute_spray_angle already uses)."""
-    from analytics.percentiles import _SPRAY_X0, _SPRAY_Y0, compute_spray_angle
-
     where, params = "WHERE season = ? AND batter_id = ? AND hc_x IS NOT NULL AND hc_y IS NOT NULL", (season, batter_id)
     if throws_filter and throws_filter != "ALL":
         where += " AND p_throws = ?"
@@ -687,10 +680,10 @@ def field_zone_pcts(conn, season, batter_id, throws_filter=None):
         return dict(lf=33.3, cf=33.3, rf=33.3, locations=[], pull_angle=None,
                     highlight_side=None, highlight_opacity=0.0)
 
-    angle = compute_spray_angle(df["hc_x"], df["hc_y"])
+    angle = compute_spray_angle(df["hc_x"], df["hc_y"]) / _SPRAY_SCALE  # true degrees, as the wedges are drawn
     n = len(angle)
-    lf = (angle < -15).sum() / n * 100
-    rf = (angle > 15).sum() / n * 100
+    lf = (angle < -PULL_ZONE_DEG).sum() / n * 100
+    rf = (angle > PULL_ZONE_DEG).sum() / n * 100
 
     hand_adj = np.where(df["stand"] == "R", angle, -angle)
     pull_angle = float(np.mean(hand_adj))
