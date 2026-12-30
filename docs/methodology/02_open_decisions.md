@@ -18,12 +18,14 @@ is added. Add it once MLB's numbers settle.
 **Hitter archetypes use the wrong denominator.** Their xBA and xSLG (`analytics/percentiles.py`) are divided by plate
 appearances instead of at-bats, which gives 44 of 1,006 hitters the wrong label.
 
-**Stuff+ v4 missed one of its own targets** (ND-09, ND-11). It was meant to track next season's xFIP at -0.30 or
-better and reached -0.225. It was accepted as provisional. Never run for v4: year-to-year stability on pitchers left
-out of training, retraining with other random seeds, and the test of whether it recognizes individual pitchers.
+**Stuff+ v4's validation is mostly in-sample** (ND-09, ND-10, ND-11). Its target of tracking next season's xFIP at
+-0.30 or better was met on the corrected test (-0.350, pitchers it trained on); held-out pitchers gave -0.173, measured
+before `haa_residual` was added. The page still says "validation in progress". Never run for v4: year-to-year
+stability on pitchers left out of training, retraining with other random seeds, and the test of whether it recognizes
+individual pitchers.
 
-**Deception+ v2b's added value over last season's xFIP** (DEC-V2-03) is positive in every pair of years, but no
-confidence interval was worked out, and one pair is close to zero.
+**Deception+ v2b's added value over last season's xFIP** (DEC-V2-03) is above zero in every pair of years, but only
+barely: the lower ends of the intervals are almost zero.
 
 ## Features
 
