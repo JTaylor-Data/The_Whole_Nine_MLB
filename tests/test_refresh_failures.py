@@ -15,7 +15,7 @@ def test_failed_pitch_dates_fail_the_step(monkeypatch):
     recorded = []
     monkeypatch.setattr(pull, "_record_pull_finished", lambda: recorded.append(1))
     succeeded, new_pitches, summary = pull._pull_steps(full_warmup=False, season=2026)
-    assert (succeeded, new_pitches, recorded) == (False, 0, [])
+    assert (succeeded, new_pitches, recorded) == (False, 5, [])
     assert "Pitch data check failed" in summary
 
 

@@ -131,6 +131,9 @@ COLUMN_MAP = {
     "post_away_score": "post_away_score",
 }
 TARGET_COLUMNS = list(COLUMN_MAP.values())
+# A chunk without these is not saved at all. Any other column gone is saved without, and its dates are read again.
+ID_COLUMNS = ("game_pk", "game_date", "game_year", "game_type", "at_bat_number", "pitch_number", "pitcher", "batter")
+MEASURED_COLUMNS = ("pitch_type", "release_speed", "plate_x", "plate_z", "description")
 
 
 def daterange_chunks(start, end, days=CHUNK_DAYS):
@@ -169,7 +172,15 @@ def mark_dates_ingested(conn, dates, rows_by_date):
     conn.commit()
 
 
+def require_values(df, columns):
+    """Raises if a column is absent or has no value on any pitch."""
+    gone = [c for c in columns if c not in df.columns or df[c].isna().all()]
+    if gone:
+        raise ValueError(f"Statcast sent nothing for {', '.join(gone)}; not saved")
+
+
 def validate_columns(df, label):
+    """Reports how the answer differs from our schema. Returns the columns of ours that it lacks."""
     df_cols = set(df.columns)
     expected = set(COLUMN_MAP.keys())
     missing = expected - df_cols
@@ -181,6 +192,7 @@ def validate_columns(df, label):
         sample = sorted(extra)[:5]
         print(f"  NOTE [{label}]: Statcast returned {len(extra)} column(s) not in our "
               f"schema (e.g. {sample}) - ignored")
+    return sorted(missing)
 
 
 def filter_game_types(df, label, keep=KEEP_GAME_TYPES):
@@ -191,10 +203,6 @@ def filter_game_types(df, label, keep=KEEP_GAME_TYPES):
     postseason is a different (much stronger) population than the regular
     season it would be averaged into. Filtering here rather than at query
     time means the wrong rows never enter the table at all."""
-    if "game_type" not in df.columns:
-        print(f"  WARNING [{label}]: no game_type column in Statcast response - "
-              f"cannot filter, keeping all rows")
-        return df
     before = len(df)
     df = df[df["game_type"].isin(keep)]
     dropped = before - len(df)
@@ -204,11 +212,14 @@ def filter_game_types(df, label, keep=KEEP_GAME_TYPES):
 
 
 def insert_chunk(conn, df, label):
-    """Adds new pitches and applies MLB's corrections to stored ones. Returns (pitches added, rows per date)."""
-    validate_columns(df, label)
+    """Adds new pitches and applies MLB's corrections to stored ones. Returns (pitches added, rows per date,
+    columns Savant did not send)."""
+    missing = validate_columns(df, label)
+    require_values(df, ID_COLUMNS)
     df = filter_game_types(df, label)
     if df.empty:
-        return 0, {}
+        return 0, {}, []
+    require_values(df, MEASURED_COLUMNS)
 
     for raw_col in COLUMN_MAP:
         if raw_col not in df.columns:
@@ -242,12 +253,13 @@ def insert_chunk(conn, df, label):
     conn.commit()
 
     rows_by_date = df.groupby("game_date").size().to_dict()
-    return inserted, rows_by_date
+    return inserted, rows_by_date, missing
 
 
 def run(start_date: str, end_date: str, recent_days: int = RECENT_WINDOW_DAYS):
     """Pulls the dates not read yet and re-reads the last recent_days, because MLB keeps revising recent games.
-    A chunk that fails is reported and the rest still run."""
+    A chunk that fails is reported and the rest still run. A chunk lacking some columns is saved, but its dates
+    are not marked as read, so they are filled in once the column is back."""
     start = date.fromisoformat(start_date)
     end = date.fromisoformat(end_date)
     conn = sqlite3.connect(DB_PATH)
@@ -256,6 +268,7 @@ def run(start_date: str, end_date: str, recent_days: int = RECENT_WINDOW_DAYS):
 
     total_inserted = 0
     failures = []
+    missing_columns = set()
     already = {row[0] for row in conn.execute("SELECT game_date FROM ingested_dates").fetchall()}
 
     for chunk_start, chunk_end in daterange_chunks(start, end):
@@ -283,14 +296,17 @@ def run(start_date: str, end_date: str, recent_days: int = RECENT_WINDOW_DAYS):
             continue
 
         try:
-            inserted, rows_by_date = insert_chunk(conn, df, label)
+            inserted, rows_by_date, gone = insert_chunk(conn, df, label)
         except Exception as e:
             print("FAILED")
             print(f"  ERROR: insert failed for {pull_start} to {pull_end}: {e}")
             failures.append((str(pull_start), str(pull_end), str(e)))
             continue
 
-        mark_dates_ingested(conn, missing, rows_by_date)
+        if gone:
+            missing_columns.update(gone)
+        else:
+            mark_dates_ingested(conn, missing, rows_by_date)
         total_inserted += inserted
         print(f"done, {inserted:,} rows inserted")
 
@@ -305,7 +321,7 @@ def run(start_date: str, end_date: str, recent_days: int = RECENT_WINDOW_DAYS):
     else:
         print("All chunks succeeded.")
 
-    return dict(rows_inserted=total_inserted, failures=len(failures))
+    return dict(rows_inserted=total_inserted, failures=len(failures), missing_columns=sorted(missing_columns))
 
 
 if __name__ == "__main__":

@@ -99,6 +99,11 @@ def data_season():
     return _cached("data_season", latest_season_on_record)
 
 
+def forget_data_season():
+    """Makes the next data_season() read the database again (the nightly pull calls it after adding pitches)."""
+    _cache.pop("data_season", None)
+
+
 def latest_season_on_record():
     """data_season() read from the database now, not remembered."""
     try:

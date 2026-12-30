@@ -391,10 +391,12 @@ def _step(label, fn, failed, due=False):
         return None
 
 
-def _pull_steps(full_warmup, season):
-    """Runs every refresh step and returns (pull_succeeded, new_pitches, summary)."""
+def _pull_steps(full_warmup, season, failed=None):
+    """Runs every refresh step and returns (pull_succeeded, new_pitches, summary). The labels of the steps that
+    failed go into `failed`, so the caller still has them if something outside a step raises."""
     end = date.today()
-    failed = []
+    failed = [] if failed is None else failed
+    arrived = {"pitches": 0}  # kept even when the step fails: what did arrive is saved
 
     def pitches():
         # Checks the full history every time (see module docstring); the ingested_dates skip-list
@@ -403,8 +405,11 @@ def _pull_steps(full_warmup, season):
         window = transitions.reread_days() or (pull_statcast.WEEKLY_WINDOW_DAYS if weekly or pull_schedule.in_season()
                                                else pull_statcast.RECENT_WINDOW_DAYS)
         result = pull_statcast.run(EARLIEST_SEASON_START.isoformat(), end.isoformat(), window)
+        arrived["pitches"] = result["rows_inserted"]
         if result["failures"]:  # what did arrive is saved; the dates that did not are tried again next time
             raise RuntimeError(f"{result['failures']} date range(s) of pitch data could not be read")
+        if result["missing_columns"]:  # the rest is saved, so the night carries on, but it is reported
+            failed.append(f"checking for new pitch data (Savant did not send {', '.join(result['missing_columns'])})")
         return result
 
     def players_games():
@@ -445,7 +450,8 @@ def _pull_steps(full_warmup, season):
     # The pitch check is what makes this a successful pull: it decides whether the caches are rebuilt
     # and whether the next boot may skip pulling. The other steps only refresh their own tables.
     pull_succeeded = pitches_result is not None
-    new_pitches = pitches_result["rows_inserted"] if pull_succeeded else 0
+    new_pitches = arrived["pitches"]
+    season_calendar.forget_data_season()  # tonight's pitches may be the first of a new season
     # The night after Opening Day: the first pitches make this the new season, so the steps below fill it now
     # and not a day later, when the restarted app would show it empty.
     latest = season_calendar.latest_season_on_record()
@@ -554,7 +560,7 @@ def _run(full_warmup, restart_after=False):
         # Only when this pull injected new pitches: the precompute loads a
         # full season of pitches, which is memory-heavy, and the readers use
         # the committed parquet whenever it exists.
-        if pull_succeeded and new_pitches > 0:
+        if new_pitches > 0:
             _precompute_tunneling_pairs(season)
         warm_cache_sync(full=full_warmup)
         _status["state"] = "done" if pull_succeeded else "error"
