@@ -42,3 +42,9 @@ def test_last_10_reads_a_doubleheader_in_playing_order():
     conn.execute("INSERT INTO games VALUES (2026, '2026-05-01', '1', '99', '1-5', 1)")
     conn.executemany("INSERT INTO games VALUES (2026, ?, '1', '99', '5-1', 1)", [(f"2026-05-{d:02d}",) for d in range(2, 11)])
     assert compute_standings(conn, 2026).set_index("team_id").loc[1, "last_10"] == "10-0"
+
+
+def test_a_team_that_has_not_played_yet_is_listed():
+    conn = _conn({1: ("Central", 1, 0), 2: ("East", 0, 0)})  # Opening Night: only team 1 has played
+    table = compute_standings(conn, 2026).set_index("team_id")
+    assert table.loc[2, ["wins", "losses", "last_10"]].tolist() == [0, 0, "0-0"]
