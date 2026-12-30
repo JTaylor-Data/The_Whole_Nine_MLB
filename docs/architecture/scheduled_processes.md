@@ -61,7 +61,7 @@ Percentile pools built at runtime still land on the container disk and are rebui
 | 7 | Stale-number audit (weekly, last step) | Same sources as above | `/data/audit_report.txt` | Read-only, in its own process. Logs a warning if anything is out of date. |
 | 8 | Record completion | - | `/data/pull_state.json` | Written whenever the pull succeeds, even with zero new pitches. This is what the nav's "Refreshed ..." label shows. |
 | 9 | Clear caches (every full run, also after a failed pull) | - | memory | Clears only entries involving the current season (or no season); finished seasons' entries are kept. |
-| 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `/data/parquets/tunneling_pairs_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). A failure is emailed. |
+| 10 | If new pitches arrived: tunneling-pairs precompute | local DB | `/data/parquets/tunneling_pairs_v2_<season>.parquet`, `tunneling_totals_<season>.parquet` | Runs in a subprocess (memory is released). A failure is emailed. |
 | 11 | Warm-up | - | memory | See section 4. |
 
 A failed step (including a source that could not be read) logs, is emailed, and the pull continues where it can; a failure before step 8
@@ -94,8 +94,8 @@ and cached.
 | `parquets/career_season_aggregates.json` | `tools/precompute_career_aggregates.py` | per-season HR/FB, sorted K and HR counts, per-pitcher Stuff+/Location+, pitcher arsenals | Career page, similar-players arsenal pool |
 | `parquets/past_season_pitcher_page.json` | `tools/precompute_past_season_pitcher_page.py` | arm angles, peer movement, approach-angle pools, league batter/pitcher rows, swing profile, wOBA/xwOBA, Trends league averages, per past season | pitcher page, player page, Trends |
 | `parquets/percentile_pools/<season>/*.parquet` | built lazily on first request, or `tools/build_percentile_pools.py` / `tools/build_unqualified_pools.py` | qualified percentile pools and unqualified pitcher pools (version hash includes the season's row count, so a changed season rebuilds itself) | every percentile on the player page |
-| `parquets/tunneling_pairs_*.parquet`, `tunneling_totals_*.parquet` | `tools/precompute_tunneling_pairs.py` (also run by the daily pull when new pitches arrive) | per-pitcher tunneling pair tables | Tunneling+ on every page |
-| `parquets/stuff_plus_v4_<season>.parquet`, `location_plus_v3_<season>.parquet`, their `_scores_<season>.parquet` tables, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions, one small table per model and season made from them, normalization params | the pages read the small tables; no live LightGBM scoring |
+| `parquets/tunneling_pairs_v2_*.parquet`, `tunneling_totals_*.parquet` | `tools/precompute_tunneling_pairs.py` (also run by the daily pull when new pitches arrive) | per-pitcher tunneling pair tables | Tunneling+ on every page |
+| `parquets/stuff_plus_v5_<season>.parquet`, `location_plus_v3_<season>.parquet`, their `_scores_<season>.parquet` tables, `score_meta.json` | `tools/maintenance/rescore_models.py` (weekly in-season; past seasons are skipped once a file exists) | per-pitch model predictions, one small table per model and season made from them, normalization params | the pages read the small tables; no live LightGBM scoring |
 | `diagnostics/deception_v2/*.parquet`, `diagnostics/location_v3/*.json` | Deception+: `rescore_models.py --model deception`; its weekly rescore writes `deception_plus_v2b_<season>.parquet`, which replaces that season. Location+: model work, hand-copied | Deception+ scores, Location+ scoring tables | Deception+/Location+ pages |
 
 Every current-season number in the database is refreshed by the daily pull (4 AM).
@@ -135,7 +135,7 @@ By hand, on the laptop with a current copy of the database, then deploy:
 | Winter | Decide how Stuff+ and Location+ treat the new year ([open decisions](../methodology/02_open_decisions.md)) |
 | Before Opening Day | `tools/precompute_career_aggregates.py` and `tools/precompute_past_season_pitcher_page.py`. The site reads only finished seasons from them, and which season is finished changes on Opening Day. Both must include the season that just ended (`... .py 2026` adds it alone; a run with no season leaves it out until then), or its pages fall back to slow live scans. 2026 is in; run it again if 2026 is rescored or a formula changes |
 | Before Opening Day | `tools/build_percentile_pools.py` and `tools/build_unqualified_pools.py` for the season that just ended |
-| Before Opening Day | Check that `tunneling_pairs_<season>.parquet` and `tunneling_totals_<season>.parquet` of the season that just ended are in `parquets/` |
+| Before Opening Day | Check that `tunneling_pairs_v2_<season>.parquet` and `tunneling_totals_<season>.parquet` of the season that just ended are in `parquets/` |
 | During the season | Add the year to `WOBA_WEIGHTS` (`analytics/splits.py`); the year before is used until then |
 | Each winter | Add the next year to `ALL_STAR_DATES` (`analytics/splits.py`; 2027 is there) and to the fallback dates in `config/season_calendar.py` |
 

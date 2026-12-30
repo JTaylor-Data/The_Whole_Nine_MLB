@@ -8,7 +8,7 @@ once K-BB% and this season's xFIP are taken out of both: 0 means those two alrea
 range is a 95% interval from drawing pitchers at random 1,000 times.
 
 The scores are the ones the site shows. Stuff+ and Location+ were trained on these seasons, so their figures
-flatter them. Trained only on earlier seasons and tested on 2023 to 2025, Stuff+ adds -0.09 (-0.15 to -0.05).
+flatter them. Trained only on earlier seasons and tested on 2023 to 2025, Stuff+ adds -0.10 (-0.15 to -0.06).
 """
 import sqlite3
 import sys

@@ -3,9 +3,7 @@
     "description": "Text and settings of the Stuff+ page."
   },
   "title": "Stuff+",
-  "stuff_status": "provisional",
-  "version_badge": "v4, validation in progress",
-  "version_badge_validated": "v4, validated",
+  "version_badge": "v5",
   "opening_blurb": "How good the pitch itself is: velocity, movement, spin, and how much it differs from the pitcher's own fastball. Location and count don't matter.",
   "feature_bubbles": [
     "Velocity",
@@ -40,7 +38,12 @@
       {
         "version": "v4",
         "label": "Horizontal approach angle",
-        "change": "Added horizontal approach angle, which measures how sharply a pitch cuts sideways across the plate compared with similar pitches. Trained on 7 million pitches from 2016 to 2026, leaving out the short 2020 season. Its scores stay close to v3's (r = 0.97).",
+        "change": "Added horizontal approach angle, which measures how sharply a pitch cuts sideways across the plate compared with similar pitches. Trained on 7 million pitches from 2016 to 2026, leaving out the short 2020 season. Its scores stay close to v3's (r = 0.97)."
+      },
+      {
+        "version": "v5",
+        "label": "Approach angle corrected",
+        "change": "The horizontal approach angle in v4 was worked out from the wrong distance. It was corrected and the model trained again on the same seasons and inputs. Scores move by half a point on average and by at most four (r = 0.99 with v4's).",
         "is_current": true
       }
     ]

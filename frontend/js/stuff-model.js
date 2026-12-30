@@ -1,5 +1,5 @@
 /**
- * Stuff+ page (v4, rebuilt 2026-10-02).
+ * Stuff+ page.
  * The text comes from content/stuff_page.json, the scores from /api/stuff-model.
  *
  * URL query string reflects state: ?season=&pitch=&pitcher=
@@ -37,10 +37,7 @@ async function renderHeader(cfg, meta) {
   blurbEl.textContent = cfg.opening_blurb || "";
   renderFeatureBubbles(cfg);
 
-  const status = cfg.stuff_status || "provisional";
-  const badge  = status === "validated" ? cfg.version_badge_validated : cfg.version_badge;
-  badgeEl.textContent = badge || "v4";
-  if (status === "validated") badgeEl.classList.add("validated");
+  badgeEl.textContent = cfg.version_badge;
 
   if (meta) {
     footerEl.textContent = meta.trained_at ? `Trained ${meta.trained_at.slice(0, 10)}` : "";

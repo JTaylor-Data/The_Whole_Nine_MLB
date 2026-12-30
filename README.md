@@ -39,15 +39,14 @@ never saw him.
 
 | Model | Measured | Same-season xFIP r | Next-season xFIP r | Year-to-year r of the score |
 |---|---|---|---|---|
-| Stuff+ | in-sample | -0.44 | -0.35 | 0.82 |
-| Stuff+ | held-out | -0.22 | -0.17 | 0.56 (earlier version) |
+| Stuff+ | in-sample | -0.45 | -0.35 | 0.82 |
+| Stuff+ | held-out | -0.27 | -0.13 | 0.81 |
 | Location+ | in-sample | -0.33 | | 0.66 |
 | Location+ | held-out | | | 0.59 |
 | Deception+ | held-out | -0.09 | -0.08 | 0.70 |
 | Tunneling+ | hand-built, parts chosen on the same seasons | | -0.15 | |
 
-A blank was not measured. Stuff+'s held-out xFIP figures come from a smaller test run (30% of pitchers, 50+ pitches
-against 300+ in-sample, before the last input was added). Location+ is a command model: its same-season correlation
+A blank was not measured. Stuff+'s held-out figures count pitchers with 100+ pitches, against 300+ in-sample. Location+ is a command model: its same-season correlation
 with walk rate is -0.69. Details: [docs/methodology/05_models_reference.md](docs/methodology/05_models_reference.md).
 
 1. **Stuff+:** a LightGBM model trained on pitch-level data from 2016 - 2026 (excluding 2020). Inputs are velocity, spin, movement, approach angles and how a pitch differs from the pitcher's own fastball, with pitch type, handedness and season.

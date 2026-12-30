@@ -16,11 +16,10 @@ is added. Add it once MLB's numbers settle.
 
 ## Models
 
-**Stuff+ v4's validation is mostly in-sample** (ND-09, ND-10, ND-11). Its target of tracking next season's xFIP at
--0.30 or better was met on the corrected test (-0.350, pitchers it trained on); held-out pitchers gave -0.173, measured
-before `haa_residual` was added. The page still says "validation in progress". Never run for v4: year-to-year
-stability on pitchers left out of training, retraining with other random seeds, and the test of whether it recognizes
-individual pitchers.
+**Stuff+ v5 on pitchers and seasons it never saw** (ND-09, ND-10, ND-11). It tracks next season's xFIP at -0.35 on
+pitchers it trained on (the target was -0.30 or better), but at -0.13 to -0.23 on ones it did not. K-BB% does better in
+every one of those tests, though Stuff+ still adds to it. Not run: retraining with other random seeds, and the test of
+whether it recognizes individual pitchers.
 
 **Deception+ v2b's added value over last season's xFIP** (DEC-V2-03) is above zero in every pair of years, but only
 barely: the lower ends of the intervals are almost zero.

@@ -25,7 +25,7 @@
     "status": "draft",
     "items": [
       "The scores say little about any single pitch. They mean more over a full season.",
-      "Stuff+ holds up less well on pitchers it never trained on (r = 0.56 year to year) than on those it did (0.91). Tested on v3, not yet on v4.",
+      "Stuff+ says less about pitchers it never trained on (r = −0.13 with next season's xFIP) than about those it did (−0.35).",
       "Location+ sees where a pitch ended up, not where it was meant to go. A lucky miss still scores well.",
       "Tunneling+ is only weakly tied to a pitcher's results the next season (r = −0.15 with xFIP).",
       "Deception+ partly recognizes the pitcher, because arm slot and extension barely change from year to year.",
