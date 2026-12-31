@@ -1,6 +1,6 @@
 """
 Offline rescore script — writes per-season raw-prediction parquets for Stuff+
-v4, Location+ v3 and Deception+ v2b.  The site reads these instead of running
+v5, Location+ v3 and Deception+ v2b.  The site reads these instead of running
 LightGBM live.
 
 Usage
@@ -75,7 +75,7 @@ def _record_meta(meta: dict, model_key: str, season: int, model_version: str,
 
 
 # ---------------------------------------------------------------------------
-# Stuff+ v4
+# Stuff+
 # ---------------------------------------------------------------------------
 
 def _stuff_parquet_path(season: int) -> Path:

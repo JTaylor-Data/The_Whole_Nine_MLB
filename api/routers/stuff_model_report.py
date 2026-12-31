@@ -1,7 +1,7 @@
 """
 /api/stuff-model/* - the model's version details, the top/bottom Stuff+ leaderboards, and per-pitcher
-breakdowns by pitch type, for the Stuff+ page (`stuff-model.html`). v4 is live since 2026-10-02; how it was
-built and checked is in `docs/methodology/04_stuff_plus_v4_methodology.html`.
+breakdowns by pitch type, for the Stuff+ page (`stuff-model.html`). How it was built and
+checked is in `docs/methodology/05_models_reference.md`.
 Rollback: set analytics.stuff_model.STUFF_ACTIVE_VERSION = "v3".
 """
 import json
@@ -35,7 +35,7 @@ LEADERBOARD_MIN_PITCHES_PER_TYPE = 100  # spec_lock_addendum: leaderboard_min_pi
 @router.get("/meta")
 def get_model_meta():
     """Model version, hash, training seasons, scored seasons, features, status.
-    Shows 'Stuff+ v4 (hash <first 8>)' for the current live model."""
+    Shows 'Stuff+ v5 (hash <first 8>)' for the current live model."""
     _, meta_file = _MODEL_FILES[STUFF_ACTIVE_VERSION]
     meta = json.loads((_MODELS_DIR / meta_file).read_text())
     model_hash = meta.get("model_hash_sha256", "unknown")
@@ -51,7 +51,7 @@ def get_model_meta():
         "n_training_rows": meta.get("n_training_rows"),
         "candidate_changes_applied": meta.get("candidate_changes_applied"),
         "status": "provisional",
-        "status_label": "v4 — validation in progress",
+        "status_label": STUFF_ACTIVE_VERSION,
         "rollback_instruction": "Set analytics.stuff_model.STUFF_ACTIVE_VERSION = 'v3' and restart.",
     }
 

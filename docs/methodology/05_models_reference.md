@@ -8,7 +8,7 @@ What each live model is, how it was trained and how it was checked.
 
 | Model | Version | Status | Min Pitches |
 |---|---|---|---|
-| Stuff+ | v4 | ACTIVE | None (EB shrinkage) |
+| Stuff+ | v5 | ACTIVE | None (EB shrinkage) |
 | Location+ | v3 | ACTIVE | 300 |
 | Deception+ | v2b | ACTIVE | 300 |
 | Tunneling+ | pair composite | live | 100 per pitch type |
@@ -31,9 +31,9 @@ From `training/compare_with_stats.py`, December 2026.
 |---|---|---|---|
 | K-BB% | −0.43 | | |
 | Stuff+ (seasons it trained on) | −0.38 | −0.20 | −0.25 to −0.15 |
-| Stuff+ (2023 to 2025, trained only on earlier seasons) | −0.16 | −0.09 | −0.15 to −0.05 |
+| Stuff+ (2023 to 2025, trained only on earlier seasons) | −0.17 | −0.10 | −0.15 to −0.06 |
 | Location+ | −0.05 | +0.08 | +0.03 to +0.14 |
-| Tunneling+ | −0.14 | −0.03 | −0.08 to +0.03 |
+| Tunneling+ | −0.16 | −0.03 | −0.09 to +0.02 |
 | Deception+ | −0.10 | −0.05 | −0.11 to 0.00 |
 
 K-BB% alone beats every score. Stuff+ is the only one that clearly adds to it. The unseen-seasons row counts pitchers
@@ -41,11 +41,15 @@ with 100+ pitches, so its K-BB% figure is lower too (−0.25).
 
 ---
 
-## Stuff+ v4
+## Stuff+ v5
+
+v4 with its horizontal approach angle corrected (it was solved from the wrong distance) and trained again on the same
+seasons, inputs and settings with `training/stuff_plus.py`. Pitcher scores correlate 0.99 with v4's; the average move is
+half a point and the largest is 3.6 (pitchers with 200+ pitches).
 
 **Algorithm:** LightGBM ensemble  
-**Trained:** 2026-10-27  
-**Training data:** 2016–2026, 7,023,077 pitches  
+**Trained:** 2026-12-30  
+**Training data:** 2016–2026 without 2020, 7,027,427 pitches  
 **Features (16):** release_speed, effective_speed, release_spin_rate, spin_axis, hb, ivb, vaa_residual, velo_sep_vs_primary_fb, hb_sep_vs_primary_fb, ivb_sep_vs_primary_fb, axis_differential, haa_residual + pitch_type, p_throws, stand, season (categorical)  
 **Unit:** pitcher-pitch-type. 100 is the season's average pitch and 10 points is one SD of the per-pitch predictions, all pitch types pooled  
 **Small samples:** Empirical Bayes shrinkage toward that pitch type's league mean (no hard minimum)  
@@ -57,21 +61,22 @@ In-sample (2016-2026, pitchers with 300+ pitches):
 
 | Metric | Value | Threshold | Pass? |
 |---|---|---|---|
-| Split-half SB @100p (2025) | 0.994 | ≥0.98 | ✓ |
-| YoY pooled r | 0.817 | ≥0.75 | ✓ |
-| Same-season xFIP r | −0.444 | ≤−0.35 | ✓ |
-| Next-season xFIP r (1,953 pairs) | −0.350 | ≤−0.30 | ✓ |
+| Split-half SB @100p (2025) | 0.983 | ≥0.98 | ✓ |
+| YoY pooled r | 0.815 | ≥0.75 | ✓ |
+| Same-season xFIP r | −0.448 | ≤−0.35 | ✓ |
+| Next-season xFIP r (1,953 pairs from 2021) | −0.354 | ≤−0.30 | ✓ |
 
-Held-out (5-fold by pitcher on a 30% sample of pitchers, 50+ pitches, run before `haa_residual` was added):
+Held-out (`training/stuff_plus.py validate`, 100+ pitches, with fewer and larger training steps than the live model):
 
-| Metric | Value |
-|---|---|
-| Same-season xFIP r | −0.216 |
-| Next-season xFIP r | −0.173 |
+| Left out of training | Same-season xFIP r | Next-season xFIP r | K-BB%, next season |
+|---|---|---|---|
+| A fifth of all pitchers | −0.265 | −0.132 | −0.251 |
+| 2023 and later, tested on 2023 | −0.308 | −0.191 | −0.271 |
+| 2024 and later, tested on 2024 | −0.334 | −0.226 | −0.280 |
+| 2025 and later, tested on 2025 | −0.313 | −0.132 | −0.214 |
 
-The two sets use different minimum pitch counts, so they are not a like-for-like comparison. Year-to-year stability on
-held-out pitchers was 0.56 for v3 and has not been run for v4. An earlier −0.225 for next season came from a wrongly
-built test (the pairs were not consecutive seasons); see `archive/33_of_42_closeout_and_blend_report.md`.
+The score of a pitcher the model never saw correlates 0.81 from one year to the next (851 pairs), the same as in-sample.
+A new season is an unknown category to the model until it is trained again; these tests score 2023 to 2025 that way.
 
 ---
 
@@ -147,7 +152,7 @@ Scores are saved as files, not in the database:
 |---|---|
 | Stuff+, Location+ | per-pitch predictions, `parquets/<model>_<season>.parquet`, and the pitcher scores made from them, `<model>_scores_<season>.parquet` |
 | Deception+ | `diagnostics/deception_v2/deception_v2b_scores.parquet`, plus one file per rescored season in `parquets/` |
-| Tunneling+ | `parquets/tunneling_pairs_<season>.parquet` and `tunneling_totals_<season>.parquet` |
+| Tunneling+ | `parquets/tunneling_pairs_v2_<season>.parquet` and `tunneling_totals_<season>.parquet` |
 
 `tools/maintenance/rescore_models.py` writes the first three: in the Sunday 4 AM refresh and once when the regular season ends
 (`api/pull.py`), or by hand after a retrain (`--force` for finished seasons). `tools/precompute_tunneling_pairs.py`
@@ -172,7 +177,7 @@ Minimum pitch counts are in `config/qualifiers.py`.
 
 ## Known Outstanding Issues
 
-1. **Stuff+ out of sample** — next-season xFIP r is −0.173 on held-out pitchers against −0.350 in-sample.
+1. **Stuff+ out of sample** — next-season xFIP r is −0.132 on held-out pitchers against −0.354 in-sample.
 2. **Deception+** — missed its next-season xFIP bar.
 
 ---

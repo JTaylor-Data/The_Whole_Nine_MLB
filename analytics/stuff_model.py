@@ -1,6 +1,6 @@
 """
-Stuff+ - runtime scoring. Loads the model trained offline (v4 is live, write-up in
-`docs/methodology/04_stuff_plus_v4_methodology.html`) and scores pitch data through it. This file has NO
+Stuff+ - runtime scoring. Loads the model trained offline (v5 is live: v4, written up in
+`docs/methodology/04_stuff_plus_v4_methodology.html`, with the horizontal angle corrected) and scores pitch data through it. This file has NO
 fitting logic of its own. `stuff_features.py` is the feature pipeline training and scoring share, which
 guarantees scoring computes features identically to how they were computed at training time.
 
@@ -23,8 +23,8 @@ v3 removes 4 features that overlapped with Deception+ (`release_extension`,
 `release_pos_x_as`, `release_pos_z`, `arm_angle`) and adds fastball
 velo/movement SEPARATION features (a pitch vs. that pitcher-season's own
 primary reference fastball) plus `axis_differential` (an empirically-
-calibrated seam-shifted-wake proxy). v4 keeps all of that and adds
-`haa_residual`.
+calibrated seam-shifted-wake proxy). v4 kept all of that and added
+`haa_residual`; v5 is v4 trained again after the horizontal angle was corrected.
 
 Standardization is still done WITHIN each requested season (mean/std of
 that season's own predictions), matching the original "100 = average
@@ -51,11 +51,11 @@ MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 # Version switch — change this one constant to roll back to v3.
 # Rollback: set STUFF_ACTIVE_VERSION = "v3"
 # ---------------------------------------------------------------------------
-STUFF_ACTIVE_VERSION = "v4"  # promoted 2026-10-02; rollback: set to "v3"
+STUFF_ACTIVE_VERSION = "v5"  # rollback: set to "v3" (v4 needs the old angle, so go back to it with git)
 
 _MODEL_FILES = {
     "v3": ("stuff_plus_v3_lgbm.txt", "stuff_plus_v3_lgbm_meta.json"),
-    "v4": ("stuff_plus_v4_lgbm.txt", "stuff_plus_v4_lgbm_meta.json"),
+    "v5": ("stuff_plus_v5_lgbm.txt", "stuff_plus_v5_lgbm_meta.json"),
 }
 
 _model = None
@@ -109,7 +109,7 @@ def _prepare_features(raw_df):
     calibrations = {
         "vaa_coefs": vaa_coefs,
         "spin_calibration": meta["spin_calibration"],
-        # haa_coefs present in v4 meta; absent in v3 meta (engineer_features
+        # haa_coefs present in v5 meta; absent in v3 meta (engineer_features
         # skips HAA computation when the key is missing or None).
         "haa_coefs": meta.get("haa_coefs"),
     }

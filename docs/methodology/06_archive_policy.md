@@ -17,6 +17,6 @@ there say in a comment that only training uses them.
 
 1. `python tools/maintenance/check_archive_hygiene.py` lists tracked files that nothing mentions. They are only
    candidates: guides and tools run by hand can be on the list too.
-2. Search for the name yourself, including names built in code (`f"stuff_plus_v4_{season}.parquet"`).
+2. Search for the name yourself, including names built in code (`f"stuff_plus_v5_{season}.parquet"`).
 3. `diagnostics/deception_v2/` and `diagnostics/location_v3/` are read by the live app. Leave them where they are.
 4. Run the tests. `tests/test_no_archive_refs.py` fails if live code points into the archive.

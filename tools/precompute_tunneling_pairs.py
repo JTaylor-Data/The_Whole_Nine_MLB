@@ -24,7 +24,7 @@ def main(seasons):
     LIVE_DIR.mkdir(exist_ok=True)
     for season in seasons:
         pairs = season_all_pairs(conn, season)
-        pairs.to_parquet(LIVE_DIR / f"tunneling_pairs_{season}.parquet", index=False)
+        pairs.to_parquet(LIVE_DIR / f"tunneling_pairs_v2_{season}.parquet", index=False)
         totals = _qualifying_total_pitches(conn, season).reset_index()
         totals.to_parquet(LIVE_DIR / f"tunneling_totals_{season}.parquet", index=False)
         print(f"{season}: {len(pairs)} pairs, {len(totals)} pitchers", flush=True)

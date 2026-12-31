@@ -11,7 +11,7 @@ Callers should import from here rather than define their own thresholds.
 # Minimum pitch counts by model / leaderboard
 # ---------------------------------------------------------------------------
 
-# Stuff+ v4 — leaderboard only (no scoring minimum; shrinkage handles small N)
+# Stuff+ — leaderboard only (no scoring minimum; shrinkage handles small N)
 STUFF_MIN_PITCHES_LEADERBOARD: int = 200
 
 # Location+ v3 — both scoring and leaderboard
@@ -82,7 +82,7 @@ def regular_season_filter(alias: str = "") -> str:
 # Pitch-type exclusions (not tracked / not scored / not displayed)
 # ---------------------------------------------------------------------------
 
-# MODEL_EXCLUDED: pitch types the LightGBM models (Stuff+ v4, Location+ v3)
+# MODEL_EXCLUDED: pitch types the LightGBM models (Stuff+ v5, Location+ v3)
 # do NOT score; analytics/stuff_features.py::exclude_junk_pitch_types()
 # drops exactly this set.
 #

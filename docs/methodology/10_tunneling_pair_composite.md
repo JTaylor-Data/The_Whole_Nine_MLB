@@ -123,16 +123,21 @@ For each pitch that follows its pair-partner in the same at-bat, assign that pit
 
 Signal is indistinguishable from zero — the composite does not predict next-pitch whiff rate at pair level. This is consistent with what the sign check was measuring (run value over full seasons, not per-pitch whiff inflation).
 
-### YoY Predictive Validity (composite_t → ERA/xFIP at t+1)
+### Validity of the live score (measured December 2026)
 
-n = 2,244 pitcher-seasons (2021→2026, all with matched t+1 outcomes).
+Pitcher score (usage-weighted over his pairs), 2021-2026 pooled, from `training/validate_tunneling.py`. The flight path now starts where the velocity is measured (50 ft), so it crosses the plate where the pitch was measured to; before, it started at the release point and missed by about 3 inches.
 
-| Outcome | r | 95% CI | CI crosses zero |
-|---|---|---|---|
-| ERA (t+1) | −0.056 | [−0.097, −0.015] | **No** ✓ |
-| xFIP (t+1) | −0.108 | [−0.149, −0.067] | **No** ✓ |
+| Measure | r | 95% CI | n | Before the fix |
+|---|---|---|---|---|
+| Score, year to year | 0.640 | [0.613, 0.667] | 1,850 | 0.641 |
+| Same-season xFIP | −0.299 | [−0.330, −0.267] | 3,257 | −0.280 |
+| Same-season whiff rate | 0.129 | [0.095, 0.163] | 3,257 | 0.111 |
+| Next-season xFIP | −0.184 | [−0.228, −0.140] | 1,850 | −0.166 |
+| Next-season whiff rate | 0.088 | [0.043, 0.133] | 1,850 | 0.058 |
+| Next-season ERA | −0.094 | [−0.139, −0.049] | 1,850 | −0.085 |
+| Pair score vs whiff rate on the follow-up pitch | 0.089 | [0.073, 0.105] | 14,724 pairs | 0.077 |
 
-Both CIs exclude zero. Higher composite (better geometric tunneling) predicts lower ERA and xFIP the following year. xFIP signal is stronger (r=−0.108 vs r=−0.056 for ERA), consistent with xFIP being a cleaner estimator of true skill. Effect sizes are modest but the directional signal is real and statistically reliable.
+The effects on results are small. The figures elsewhere in this document are from the version before the fix.
 
 ---
 
@@ -141,7 +146,7 @@ Both CIs exclude zero. Higher composite (better geometric tunneling) predicts lo
 ### Backend
 
 The pairs come from their own endpoint, `/api/player/{id}/tunneling-pairs`, so the rest of the player page does not
-wait for them. They are read from `parquets/tunneling_pairs_<season>.parquet`, and computed only when a season has no
+wait for them. They are read from `parquets/tunneling_pairs_v2_<season>.parquet`, and computed only when a season has no
 file (`_tunneling_pair_season` in `api/player_data.py`).
 
 A pitch type needs 100 pitches in the season (`MIN_PITCHES_PER_TYPE`).

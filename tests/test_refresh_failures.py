@@ -38,7 +38,7 @@ def test_failed_rescore_is_emailed(monkeypatch):
 
 def test_scores_written_by_the_app_win_over_the_deployed_ones(monkeypatch, tmp_path):
     monkeypatch.setattr(score_parquet_cache, "LIVE_DIR", tmp_path)
-    name = "stuff_plus_v4_2026.parquet"
+    name = "stuff_plus_v5_2026.parquet"
     assert score_parquet_cache.score_path(name) == score_parquet_cache.SCORES_DIR / name
     (tmp_path / name).touch()
     assert score_parquet_cache.score_path(name) == tmp_path / name

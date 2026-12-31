@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from config.qualifiers import MODEL_EXCLUDED
-from analytics.tunneling_model import Y0, PLATE_Y, position_at_y, _pairwise_mean_dist
+from analytics.tunneling_model import Y0, PLATE_Y, position_at_y, position_at_y0, _pairwise_mean_dist
 
 FB_TYPES = ["FF", "SI", "FC"]  # fastball-family shapes eligible as the
     # pitcher's "fastest fastball" reference - same candidate set Stuff+
@@ -169,9 +169,10 @@ def pitch_type_centroids(df):
 
 def pairwise_distance_features(df, centroids, commit_table, min_pitches_per_type=MIN_PITCHES_PER_TYPE):
     """One row per (pitcher_id, type_a, type_b), both clearing
-    min_pitches_per_type - release_distance (at Y0, i.e. the release
-    plane), mid_distance (actual, at the geometric midpoint-by-feet
-    between release and this pitcher's own commit point),
+    min_pitches_per_type - release_distance (at the real release point),
+    start_distance (at Y0, where the flight path starts), mid_distance
+    (actual, at the midpoint-by-feet between Y0 and this pitcher's own
+    commit point),
     commit_distance (at this pitcher's own commit_point_distance - the
     input to tunnel_spread_plus), and plate_distance (at PLATE_Y). A
     pitcher-season with no commit_point_distance (no qualifying FF/SI/FC)
@@ -182,6 +183,10 @@ def pairwise_distance_features(df, centroids, commit_table, min_pitches_per_type
         tuple, centroids[centroids["n_pitches"] >= min_pitches_per_type][["pitcher_id", "season", "pitch_type"]].to_numpy()
     ))
     rows = []
+    start_x, start_z = position_at_y0(
+        df["plate_x"], df["plate_z"], df["vx0"], df["vy0"], df["vz0"], df["ax"], df["ay"], df["az"],
+    )
+    df = df.assign(start_x=start_x, start_z=start_z)
     for (pitcher_id, season), group in df.groupby(["pitcher_id", "season"]):
         commit_dist = commit_lookup.get((pitcher_id, season))
         if commit_dist is None:
@@ -195,11 +200,11 @@ def pairwise_distance_features(df, centroids, commit_table, min_pitches_per_type
         subs = {t: group[group["pitch_type"] == t].copy() for t in types}
         for t, sub in subs.items():
             sub["mid_x"], sub["mid_z"] = position_at_y(
-                sub["release_pos_x"], sub["release_pos_z"], sub["vx0"], sub["vy0"], sub["vz0"],
+                sub["start_x"], sub["start_z"], sub["vx0"], sub["vy0"], sub["vz0"],
                 sub["ax"], sub["ay"], sub["az"], mid_y,
             )
             sub["commit_x"], sub["commit_z"] = position_at_y(
-                sub["release_pos_x"], sub["release_pos_z"], sub["vx0"], sub["vy0"], sub["vz0"],
+                sub["start_x"], sub["start_z"], sub["vx0"], sub["vy0"], sub["vz0"],
                 sub["ax"], sub["ay"], sub["az"], commit_y,
             )
             subs[t] = sub
@@ -209,6 +214,7 @@ def pairwise_distance_features(df, centroids, commit_table, min_pitches_per_type
             for j in range(i + 1, len(types)):
                 a, b = subs[types[i]], subs[types[j]]
                 release_d = _pairwise_mean_dist(a, b, "release_pos_x", "release_pos_z")
+                start_d = _pairwise_mean_dist(a, b, "start_x", "start_z")
                 mid_d = _pairwise_mean_dist(a, b, "mid_x", "mid_z")
                 commit_d = _pairwise_mean_dist(a, b, "commit_x", "commit_z")
                 plate_d = _pairwise_mean_dist(a, b, "plate_x", "plate_z")
@@ -216,7 +222,7 @@ def pairwise_distance_features(df, centroids, commit_table, min_pitches_per_type
                 rows.append(dict(
                     pitcher_id=pitcher_id, season=season, type_a=types[i], type_b=types[j],
                     n_a=len(a), n_b=len(b),
-                    release_distance=release_d, mid_distance=mid_d,
+                    release_distance=release_d, start_distance=start_d, mid_distance=mid_d,
                     commit_distance=commit_d, plate_distance=plate_d,
                     usage_a=usage_a, usage_b=usage_b,
                     pair_weight=float(np.sqrt(usage_a * usage_b)),
@@ -237,7 +243,11 @@ def add_pair_features(pairs, avg_release=None, avg_commit=None, avg_plate=None):
     commit point), late_divergence_plus (was plate_separation_plus,
     unchanged), and shape_break_plus (new - see module docstring). Does
     NOT add a combined score - that's Part D's job, several candidate
-    ways of combining these, tested side by side."""
+    ways of combining these, tested side by side.
+
+    shape_break_plus compares the actual midpoint separation with the average
+    of its two ends. Its start end is start_distance (at Y0), not
+    release_distance: the midpoint is halfway between Y0 and the commit point."""
     if avg_release is None or avg_commit is None or avg_plate is None:
         avg_release, avg_commit, avg_plate = league_pair_baselines(pairs)
     pairs = pairs.copy()
@@ -245,13 +255,9 @@ def add_pair_features(pairs, avg_release=None, avg_commit=None, avg_plate=None):
     pairs["tunnel_spread_plus"] = 100 * avg_commit / pairs["commit_distance"].clip(lower=DISTANCE_FLOOR)
     pairs["late_divergence_plus"] = 100 * pairs["plate_distance"] / avg_plate
 
-    # shape_break_plus: actual midpoint separation vs. what a straight-line
-    # interpolation between release and the commit point would predict.
-    # mid_y is EXACTLY halfway between Y0 (release plane) and commit_y by
-    # construction (see pairwise_distance_features), so the linear
-    # interpolation is just the arithmetic mean of the two endpoint
-    # distances - not 100-scaled yet, a raw signed inch value (Part C.3).
-    pairs["expected_mid_distance"] = (pairs["release_distance"] + pairs["commit_distance"]) / 2
+    # mid_y is exactly halfway between Y0 and commit_y, so a straight line predicts the mean of the two
+    # end distances. shape_break_plus stays a raw signed inch value.
+    pairs["expected_mid_distance"] = (pairs["start_distance"] + pairs["commit_distance"]) / 2
     pairs["actual_mid_distance"] = pairs["mid_distance"]
     pairs["shape_break_plus"] = pairs["actual_mid_distance"] - pairs["expected_mid_distance"]
     return pairs

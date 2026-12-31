@@ -451,7 +451,7 @@ def _tunneling_pair_season(conn, season):
     for one season. Read from parquets/ when the precomputed file exists;
     otherwise computed live (expensive, cached at the season grain). Raises when that fails, so the failure
     isn't cached."""
-    pre = _read_precomputed("tunneling_pairs", season)
+    pre = _read_precomputed("tunneling_pairs_v2", season)
     if pre is not None:
         return pre
     from api.warmup import _trim_memory

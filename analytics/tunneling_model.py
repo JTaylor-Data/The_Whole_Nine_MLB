@@ -3,8 +3,10 @@ Where a pitch is at any point of its flight. Used by Tunneling+ (analytics/tunne
 tunneling_pair_composite.py) and by the 3D viewer (api/routers/tunneling_3d.py).
 
 Statcast fits every pitch to a constant-acceleration path: a velocity (vx0, vy0, vz0) and an acceleration
-(ax, ay, az), measured 50 feet from home plate. That is enough to solve for the ball's sideways and vertical
-position at any distance from the plate.
+(ax, ay, az), with the velocity measured 50 feet from home plate. The release position is measured closer to
+54.5 feet, so the path is not started there: its position at 50 feet is solved back from where the pitch
+crossed the plate (position_at_y0). From there the ball's sideways and vertical position follows at any
+distance from the plate.
 
 Distances between pitches are averaged over every pair of individual pitches, not measured between the two
 pitch types' average positions: averages hide how much each pitch type varies from throw to throw.
@@ -14,12 +16,7 @@ still feed the 3D viewer's pair table; the code that made them is in the git his
 """
 import numpy as np
 
-# Same measurement-plane constant metrics.py's compute_vaa uses (y=50ft is
-# where Statcast's vx0/vy0/vz0 are actually measured) - treating
-# release_pos_x/release_pos_z as the position AT that plane is the same
-# simplification compute_vaa already makes (release truly happens a few
-# feet closer, around y=54-55, but this keeps the model consistent with
-# the rest of the codebase rather than introducing a second convention).
+# Where Statcast's vx0/vy0/vz0 are measured (feet from home plate), and the front of the plate.
 Y0 = 50.0
 PLATE_Y = 17 / 12
 
@@ -36,25 +33,32 @@ PLATE_Y = 17 / 12
 DECISION_POINT_Y = 23.5
 
 
-def position_at_y(release_x, release_z, vx0, vy0, vz0, ax, ay, az, target_y):
+def position_at_y(start_x, start_z, vx0, vy0, vz0, ax, ay, az, target_y):
     """
     Where a pitch actually was (x, z) when it crossed a given y-plane
     (distance from home plate), computed from Statcast's constant-
     acceleration trajectory fit - the same quadratic solve metrics.py's
     compute_vaa uses for z only, generalized to x too and to an arbitrary
-    target_y instead of only the plate. Returns feet (Statcast's native
+    target_y instead of only the plate. start_x/start_z are the position at Y0, not at release
+    (see position_at_y0). Returns feet (Statcast's native
     unit) - conversion to inches happens in _pairwise_mean_dist(), not
     here. NaN in, NaN out.
     """
-    release_x, release_z, vx0, vy0, vz0, ax, ay, az = (
-        np.asarray(v, dtype=float) for v in (release_x, release_z, vx0, vy0, vz0, ax, ay, az)
+    start_x, start_z, vx0, vy0, vz0, ax, ay, az = (
+        np.asarray(v, dtype=float) for v in (start_x, start_z, vx0, vy0, vz0, ax, ay, az)
     )
     with np.errstate(invalid="ignore"):
         vy_f = -np.sqrt(vy0**2 - 2 * ay * (Y0 - target_y))
         t = (vy_f - vy0) / ay
-        x = release_x + vx0 * t + 0.5 * ax * t**2
-        z = release_z + vz0 * t + 0.5 * az * t**2
+        x = start_x + vx0 * t + 0.5 * ax * t**2
+        z = start_z + vz0 * t + 0.5 * az * t**2
     return x, z
+
+
+def position_at_y0(plate_x, plate_z, vx0, vy0, vz0, ax, ay, az):
+    """Where a pitch was (x, z) at Y0, solved back from where it crossed the plate."""
+    dx, dz = position_at_y(0.0, 0.0, vx0, vy0, vz0, ax, ay, az, PLATE_Y)
+    return np.asarray(plate_x, dtype=float) - dx, np.asarray(plate_z, dtype=float) - dz
 
 
 def _pairwise_mean_dist(a_df, b_df, colx, colz):

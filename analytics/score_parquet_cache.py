@@ -57,7 +57,7 @@ _tables = {}  # (model, season) -> small table, kept: all seasons of a model are
 
 
 def season_table(model, season, summarise, score=None):
-    """The small table of one model and season, where `model` is the file stem with its version ("stuff_plus_v4")
+    """The small table of one model and season, where `model` is the file stem with its version ("stuff_plus_v5")
     and `summarise` makes the table from per-pitch predictions. With no per-pitch file, `score()` makes the
     predictions (the next rescore saves them); without `score`, the answer is None."""
     table = _tables.get((model, season))
