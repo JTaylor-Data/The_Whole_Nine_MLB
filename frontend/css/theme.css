@@ -25,15 +25,10 @@
   --diff-down: color-mix(in srgb, #c9302c 85%, var(--text));
   --radius: 10px;
   --shadow: 0 1px 3px rgba(27, 67, 50, 0.08);
-  /* Distinct font, used ONLY inside data-dense grids (pitch table,
-     percentile panel) - deliberately not the global font, which stays on
-     the default sans-serif everywhere else (headings, gauges/SVG graphics,
-     Last 5 card) per direction. Was monospace (rejected per direction) -
-     now a condensed/bold sporty scoreboard face (Bahnschrift ships with
-     Windows, no webfont load needed) instead, still visually distinct from
-     the body font without going full-monospace. */
-  --font-body: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-data: "Bahnschrift", "Arial Narrow", "Helvetica Neue Condensed", "Segoe UI", sans-serif;
+  /* The one font of the whole site, loaded by each page's <link>: black (900) titles, lighter text */
+  --font: "Archivo", Arial, sans-serif;
+  --font-body: var(--font);
+  --font-data: var(--font);
 }
 
 * { box-sizing: border-box; }
@@ -64,11 +59,10 @@ h1 { font-size: 26px; margin-top: 20px; }
 h2 { font-size: 18px; }
 h3 { font-size: 15px; }
 
-/* Pages with <body class="slab-titles"> and the font's <link>: Home and Player. The font has one weight, which is
-   already heavy, so nothing may thicken it further. */
-.slab-titles :is(h1, h2, h3, .hm-article caption, .rt-section-title, .gauge-title, .pitch-usage-title, .sp-title, .heatmap-subtitle) { font-family: "Alfa Slab One", var(--font-body); font-weight: 400 !important; }
-.slab-titles :is(.rt-section-title, .gauge-title, .pitch-usage-title, .sp-title, .heatmap-subtitle) { font-size: 12px; }
-.slab-titles :is(h1, h2, h3, .sp-title) :is(small, span) { font-family: var(--font-body); }
+:is(h1, h2, h3, .hm-article caption, .player-card-name, .rt-section-title, .gauge-title, .pitch-usage-title, .sp-title, .heatmap-subtitle) { font-weight: 900 !important; word-spacing: 0.07em; }
+:is(h1, h2, h3, .sp-title) :is(small, span) { font-weight: 500; }
+body { font-variant-numeric: tabular-nums; }
+button, input, select { font-family: inherit; }
 
 .section {
   margin-top: 28px;
@@ -95,7 +89,7 @@ h3 { font-size: 15px; }
   align-items: center;
   flex-shrink: 0;
 }
-.nav-brand img { height: 28px; width: auto; display: block; }
+.nav-brand img { height: 28px; width: auto; display: block; transform: translateY(calc(4px - 25%)); /* the logo's words end on the tab titles' line */ }
 .nav-links {
   display: flex;
   align-items: center;
@@ -403,7 +397,7 @@ table.data-table tr.league-avg-row {
   font-weight: 700;
   border-top: 2px solid var(--border);
 }
-table.data-table tr.league-avg-row td { color: var(--text); }
+table.data-table tr.league-avg-row td:not(.pitch-type-cell) { color: var(--text); }
 /* Faint group divider between the sample-size, outcome/physical, and
    percent-stat column clusters (see TABLE_GROUP_START_KEYS in player-card.js) -
    a left border on the group's first column, not a separate element, so
@@ -1121,3 +1115,21 @@ tr.roster-highlight { background: var(--bark-tint); }
 /* Data credit at the bottom of every page (initCredits in nav.js) */
 .site-credits { padding: 12px 24px 18px; text-align: center; font-size: 12px; color: var(--text-muted); }
 .site-credits a { color: var(--forest); font-weight: 600; }
+
+/* Player page (body.player-page): borderless boxes with their titles in a green bar */
+.player-page .controls-row { align-items: flex-end; gap: 22px; margin: 16px 0 18px; }
+.player-page .control-label { font-size: 12.5px; margin-bottom: 6px; }
+.player-page .player-search-input { height: 64px; padding-left: 56px; border: 0; border-radius: var(--radius); font-size: 20px; font-weight: 600; box-shadow: 0 2px 6px rgba(27, 67, 50, 0.14);
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231B4332' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E") no-repeat 19px 50% / 23px; }
+.player-page #split-toggle button { font-size: 15.5px; padding: 11px 21px; }
+.player-page .years .yr { font-size: 15.5px; padding: 11px 18px; }
+.player-page .years .yr-caret { padding: 11px 12px; }
+.player-page .card { border: 0; box-shadow: 0 2px 6px rgba(27, 67, 50, 0.14); }
+.player-page .box-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 10px 16px; border-radius: var(--radius) var(--radius) 0 0; background: var(--forest); color: var(--bg); font-size: 15px; line-height: 20px; }
+.player-page .box-bar :is(span, small) { margin: 0; color: #b9cdbf; }
+.player-page .box-bar + * > .card, .player-page .box-bar + .card { border-radius: 0 0 var(--radius) var(--radius); }
+.player-page .box-body { padding: 10px 16px 12px; background: var(--surface); border-radius: 0 0 var(--radius) var(--radius); box-shadow: 0 2px 6px rgba(27, 67, 50, 0.14); }
+.player-page .box-bar .xwoba-win-btn { border-color: transparent; background: rgba(255, 255, 255, 0.1); color: #cfdcd3; }
+.player-page .box-bar .xwoba-win-btn[aria-pressed="true"] { background: var(--bg); color: var(--forest); }
+.player-page :is(.gauge-card, .sp-comp) { border-color: transparent; }
+.player-page .heatmap-wrap svg text { letter-spacing: -0.03em; }

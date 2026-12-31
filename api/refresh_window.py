@@ -46,7 +46,7 @@ DEFAULT_SECONDS = {NIGHTLY: 30 * 60, WEEKLY: 75 * 60, RESTART: 4 * 60, RESTART_P
 # Past this, assume something went wrong and show the site
 MAX_WINDOW_SECONDS = {NIGHTLY: 3 * 3600, WEEKLY: 3 * 3600, RESTART: 30 * 60, RESTART_PULL: 30 * 60}
 HISTORY_KEEP = 7
-LOGO_PATH = "/img/w9_linear.png"  # stays reachable for the maintenance screen
+LOGO_PATH = "/img/w9_linear.svg"  # stays reachable for the maintenance screen
 TZ = ZoneInfo("America/Toronto")
 
 
@@ -130,9 +130,10 @@ def _restart_html(back):
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Maintenance - The Whole Nine</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..900&display=swap">
 <style>
 body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f7f1e6;
-font-family:"Segoe UI",system-ui,sans-serif;color:#1a1f1c}}
+font-family:"Archivo",Arial,sans-serif;color:#1a1f1c}}
 .box{{text-align:center;background:#fff;border:1px solid #ddceac;border-radius:16px;max-width:420px;margin:16px;overflow:hidden}}
 .logo{{background:#1b4332;padding:24px 32px}}
 .logo img{{display:block;width:300px;max-width:100%;margin:0 auto}}
@@ -150,11 +151,12 @@ def _nightly_html(back):
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="120"><title>Refreshing - The Whole Nine</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..900&display=swap">
 <style>
 body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f7f1e6;
-font-family:"Segoe UI",system-ui,sans-serif;color:#1a1f1c}}
+font-family:"Archivo",Arial,sans-serif;color:#1a1f1c}}
 .box{{text-align:center;padding:40px 48px;background:#fff;border:1px solid #ddceac;border-top:5px solid #1b4332;border-radius:16px;max-width:420px}}
-h1{{margin:0 0 8px;font-size:24px;color:#123023}}
+h1{{margin:0 0 8px;font-size:24px;font-weight:900;color:#123023}}
 p{{margin:6px 0;color:#6b6153;line-height:1.5}}
 b{{color:#3f2712}}
 </style></head><body><div class="box">
