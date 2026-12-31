@@ -88,6 +88,7 @@ def test_problems_are_emailed_before_the_transitions_and_when_they_raise(monkeyp
     emails = []
     _steps(monkeypatch, {"rows_inserted": 5, "failures": 0, "missing_columns": ["arm_angle"]})
     monkeypatch.setattr(pull, "email_problem", emails.append)
+    monkeypatch.setattr(pull, "_prospects_due", lambda season: False)  # reads the database
 
     def broken(ok):
         assert len(emails) == 1  # the night's list is already out
