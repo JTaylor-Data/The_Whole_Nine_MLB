@@ -26,7 +26,7 @@ function renderRightPanel(data) {
         </div>
         <div id="similar-players-mount"></div>
       </div>
-      <div class="movement-plot-caption">Dashed line: arm angle. Shaded circles: league average for pitchers within 3&#176; of it. Shows the middle 50% of pitches, against all batters. Positive HB is arm side.</div>
+      <div class="movement-plot-caption">Dashed line: arm angle. Shaded circles: league average for pitchers within 3&#176; of it. Shows the middle 50% of pitches, against all batters. Positive HB is ${rp.throws === "L" ? "glove" : "arm"} side.</div>
     `;
   } else {
     const sf = data.swing_field;

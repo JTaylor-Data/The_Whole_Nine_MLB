@@ -52,6 +52,15 @@ function wpChampion(team) {
     : wlEl("div", "wp-champion-slot tbd", "Champion")));
 }
 
+// Small score cards under the bracket; label(game, i) is the line above the two teams.
+function wpGames(title, games, label) {
+  return wlEl("div", "", [wlEl("h2", "", title), wlEl("div", "wp-games", games.map((game, i) => (
+    wlEl("div", "wp-game", [
+      wlEl("div", "wp-game-date", `${label(game, i)}${game.state === "live" ? " · Live" : ""}`),
+      ...[game.away, game.home].map((side) => wlEl("div", side.won ? "won" : "", [wlEl("span", "", side.name), wlEl("span", "", side.score ?? "")])),
+    ]))))]);
+}
+
 // Dominican league: a round robin, then a final between its top two. The other leagues use a normal bracket.
 function wpLidom(data) {
   const roundRobin = data.stage === "Round robin";
@@ -70,13 +79,11 @@ function wpLidom(data) {
     ]),
   ];
   const games = data.final_games.filter((game) => game.away.team_id && game.home.team_id);
-  if (games.length) {
-    nodes.push(wlEl("div", "wp-extra", wlEl("div", "", [wlEl("h2", "", "Final, game by game"), wlEl("div", "wp-games", games.map((game, i) => (
-      wlEl("div", "wp-game", [
-        wlEl("div", "wp-game-date", `Game ${i + 1} · ${wpDate(game.date)}${game.state === "live" ? " · Live" : ""}`),
-        ...[game.away, game.home].map((side) => wlEl("div", side.won ? "won" : "", [wlEl("span", "", side.name), wlEl("span", "", side.score ?? "")])),
-      ]))))])));
-  }
+  if (games.length) nodes.push(wlEl("div", "wp-extra", wpGames("Final, game by game", games, (game, i) => `Game ${i + 1} · ${wpDate(game.date)}`)));
+  const played = data.round_robin_games.filter((game) => game.state !== "scheduled").slice(-4).reverse();
+  const next = data.round_robin_games.filter((game) => game.state === "scheduled").slice(0, 4);
+  const lists = [["Latest round robin results", played], ["Next round robin games", next]].filter(([, list]) => list.length);
+  if (lists.length) nodes.push(wlEl("div", "wp-extra", lists.map(([title, list]) => wpGames(title, list, (game) => wpDate(game.date)))));
   return nodes;
 }
 

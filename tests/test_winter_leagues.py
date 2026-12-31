@@ -95,3 +95,13 @@ def test_lidom_final_needs_four_wins(monkeypatch):
     assert [(t["wins"], t["won"]) for t in wl._lidom_playoffs(2026)["finalists"]] == [(3, False), (0, False)]
     games.append(games[0])
     assert wl._lidom_playoffs(2026)["finalists"][0]["won"]
+
+
+def test_lidom_round_robin_lists_its_games(monkeypatch):
+    postponed = _knockout_game(None, 2, 1)
+    postponed["status"]["detailedState"] = "Postponed"
+    games = [_knockout_game(None, 1, 2, (3, 1)), postponed, _knockout_game(None, 1, 2)]
+    monkeypatch.setattr(wl, "_playoff_games", lambda *a, **k: [{**g, "gameType": "L"} for g in games])
+    lidom = wl._lidom_playoffs(2026)
+    assert lidom["stage"] == "Round robin" and lidom["final_games"] == []
+    assert [g["state"] for g in lidom["round_robin_games"]] == ["final", "scheduled"]

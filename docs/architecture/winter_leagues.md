@@ -31,7 +31,7 @@ The window comes from the season clock (`config/season_calendar.py`).
     January round robins of LIDOM and LVBP are added up from game results, because
     MLB's own table for that stage is unreliable.
   - `GET /api/winter-leagues/playoffs`: LIDOM (regular season race until the round robin is
-    scheduled, then its table, plus the best-of-seven final) and the Caribbean Series (table,
+    scheduled, then its table and games, plus the best-of-seven final) and the Caribbean Series (table,
     semifinals, finals). Kept 10 minutes. `current` says which one to open first. Unknown
     teams have `team_id` null.
 - Scores and box scores are cached for 60 seconds, at most 40 of each. Requests

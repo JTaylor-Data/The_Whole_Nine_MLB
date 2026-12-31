@@ -26,7 +26,7 @@
 }
 .rs-card-tables table { flex: 1; border-collapse: collapse; text-align: center; font-family: var(--font-data); }
 .rs-card-tables caption {
-  text-align: left; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  text-align: left; font-family: var(--font);
   font-size: 24px; font-weight: 800; color: var(--bg); padding-bottom: 8px;
 }
 .rs-card-tables th { padding: 4px 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #b9cdbf; }

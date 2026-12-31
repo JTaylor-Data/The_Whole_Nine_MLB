@@ -62,7 +62,7 @@ function initNav() {
 
   mount.innerHTML = `
     <div class="nav-inner">
-      <a class="nav-brand" href="/"><img src="img/w9_linear.png" alt="The Whole Nine" height="28"></a>
+      <a class="nav-brand" href="/"><img src="img/w9_linear.svg" alt="The Whole Nine" height="28"></a>
       <div class="nav-links">${links}</div>
       <div class="nav-meta">
         <span id="nav-data-as-of">Data as of &mdash;</span>
