@@ -398,7 +398,7 @@ def _status_state(game):
 
 
 def _lidom_playoffs(year):
-    """Round robin table (or, before it, the regular season race for it) and the final series."""
+    """Round robin table and games (or, before it, the regular season race for it) and the final series."""
     games = _playoff_games(LIDOM, year, gameType="L,W")
     table = _results_table(g for g in games if g["gameType"] == "L")
     stage = "Round robin"
@@ -406,7 +406,8 @@ def _lidom_playoffs(year):
         stage = "Regular season"
         league = next((lg for lg in _winter_standings(year) if lg["abbr"] == LEAGUES[LIDOM]["abbr"]), None)
         table = league["tables"][-1]["teams"] if league else []
-    final = [r for r in (_game_result(g) for g in games if g["gameType"] == "W") if r["state"] != "off"]
+    round_robin, final = ([r for r in (_game_result(g) for g in games if g["gameType"] == kind) if r["state"] != "off"]
+                          for kind in "LW")
     finalists = {}
     for side in (side for game in final for side in (game["away"], game["home"]) if side["team_id"]):
         team = finalists.setdefault(side["team_id"], {"team_id": side["team_id"], "name": side["name"], "wins": 0})
@@ -415,7 +416,8 @@ def _lidom_playoffs(year):
         team["won"] = team["wins"] >= LIDOM_FINAL_WINS
     rank = {row["team_id"]: i for i, row in enumerate(table)}
     return {"stage": stage, "qualifiers": 2 if stage == "Round robin" else LIDOM_QUALIFIERS, "table": table,
-            "finalists": sorted(finalists.values(), key=lambda t: rank.get(t["team_id"], 9)), "final_games": final}
+            "finalists": sorted(finalists.values(), key=lambda t: rank.get(t["team_id"], 9)),
+            "round_robin_games": round_robin, "final_games": final}
 
 
 def _caribbean_series(year):
