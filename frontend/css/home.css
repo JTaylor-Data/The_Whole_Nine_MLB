@@ -50,7 +50,7 @@
 .hm-card { display: flex; flex-direction: column; }
 .hm-card, .hm-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: 0 2px 6px rgba(27, 67, 50, 0.1); }
 .hm-card .hm-head { background: var(--forest); }
-.hm-card .hm-head h2 { color: var(--bg); }
+.hm-card .hm-head h2 { color: #fff; }
 .hm-card .hm-head small, .hm-card .hm-head a { color: #b9cdbf; }
 .hm-card ul { flex: 1; display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
 .hm-card li { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 12px; border-top: 1px solid #f0e6d2; }
