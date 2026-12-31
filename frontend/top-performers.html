@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Top Performers - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=72" />
+  <meta name="description" content="The best hitters and pitchers of any day since 2015." />
+  <link rel="stylesheet" href="css/theme.css?v=73" />
   <link rel="stylesheet" href="css/winter-leagues.css?v=3" />
   <style>
     /* .controls-row's shared align-items:center vertically centers each
@@ -30,6 +31,7 @@
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Top Performers - The Whole Nine" />
+  <meta property="og:description" content="The best hitters and pitchers of any day since 2015." />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -42,7 +44,7 @@
     <div class="controls-row" id="top-performers-controls">
       <div>
         <span class="control-label">Date</span>
-        <input type="date" id="date-input" />
+        <input type="date" id="date-input" aria-label="Date" />
       </div>
       <div id="walkoff-mount"></div>
     </div>
@@ -51,7 +53,7 @@
       <span class="rs-freeze-banner-icon">&#128197;</span>
       Data includes postseason results.
     </div>
-    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&(m.season_phase!=='REGULAR_SEASON'||m.season_started===false)){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
+    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase==='POSTSEASON'){document.getElementById('rs-freeze-banner').style.display='flex';}}).catch(function(){});</script>
     <div class="muted" id="performers-note" style="font-size:12px; margin-bottom:14px;">
       Ranked by points. Hitters: 4 per HR, 3 per H, 2 per RBI, 1 per SB. Pitchers: 3 per inning, 2 per K, -4 per ER, -1 per H.
       WPA is how much the player moved the team's chance of winning.
@@ -66,7 +68,7 @@
   <script src="js/player-context.js?v=2"></script>
   <script src="js/winter-leagues.js?v=4"></script>
   <script src="js/winter-top-performers.js?v=2"></script>
-  <script src="js/top-performers.js?v=17"></script>
+  <script src="js/top-performers.js?v=18"></script>
 </body>
 </html>
 

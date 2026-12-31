@@ -137,6 +137,9 @@ def run():
                 latest["grades"].get("Overall"), latest["video_url"], now,
             ))
 
+    if not rows and conn.execute("SELECT 1 FROM prospect_scouting LIMIT 1").fetchone():
+        conn.close()
+        raise RuntimeError("no scouting grades found on any page (page layout changed?); kept the stored grades")
     conn.executemany(
         "INSERT INTO prospect_scouting (mlb_id, report_label, grades_json, overall_grade, "
         "video_url, updated_at) VALUES (?,?,?,?,?,?) "

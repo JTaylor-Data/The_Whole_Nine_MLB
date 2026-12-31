@@ -15,7 +15,7 @@ def test_failed_pitch_dates_fail_the_step(monkeypatch):
     recorded = []
     monkeypatch.setattr(pull, "_record_pull_finished", lambda: recorded.append(1))
     succeeded, new_pitches, summary = pull._pull_steps(full_warmup=False, season=2026)
-    assert (succeeded, new_pitches, recorded) == (False, 0, [])
+    assert (succeeded, new_pitches, recorded) == (False, 5, [])
     assert "Pitch data check failed" in summary
 
 
@@ -45,7 +45,8 @@ def test_scores_written_by_the_app_win_over_the_deployed_ones(monkeypatch, tmp_p
 
 
 def test_box_score_cache_is_capped(monkeypatch):
-    response = types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"teams": {}})
+    response = types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {
+        "gameData": {"status": {"abstractGameState": "Final"}}, "liveData": {"boxscore": {"teams": {}}}})
     monkeypatch.setattr(boxscore.requests, "get", lambda *a, **k: response)
     monkeypatch.setattr(boxscore, "_boxscore_cache", {})
     for game_id in range(boxscore.MAX_CACHED + 5):

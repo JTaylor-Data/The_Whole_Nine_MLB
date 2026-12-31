@@ -10,10 +10,34 @@ What each live model is, how it was trained and how it was checked.
 |---|---|---|---|
 | Stuff+ | v4 | ACTIVE | None (EB shrinkage) |
 | Location+ | v3 | ACTIVE | 300 |
-| Deception+ | v2b | ACTIVE | None (EB shrinkage, K=300) |
+| Deception+ | v2b | ACTIVE | 300 |
 | Tunneling+ | pair composite | live | 100 per pitch type |
 
-Active version controlled by `config/model_policy.py`.
+Live versions: `STUFF_ACTIVE_VERSION` (`analytics/stuff_model.py`), `LOCATION_ACTIVE_VERSION`
+(`analytics/location_v3_model.py`), `DECEPTION_ACTIVE_VERSION` (`config/model_policy.py`).
+
+**Reading the figures.** "In-sample" means measured on pitches or pitchers the model also trained on, which flatters it.
+"Held-out" means the model that scored a pitcher never saw him.
+
+---
+
+## Next to plain K-BB%
+
+Correlation with next season's xFIP, 2021 to 2025, pitchers with 30+ innings in both seasons (about 1,590 pairs).
+"Adds" is what is left of the correlation once K-BB% and this season's xFIP are accounted for; below zero is useful.
+From `training/compare_with_stats.py`, December 2026.
+
+| | Next-season xFIP r | Adds | 95% range |
+|---|---|---|---|
+| K-BB% | −0.43 | | |
+| Stuff+ (seasons it trained on) | −0.38 | −0.20 | −0.25 to −0.15 |
+| Stuff+ (2023 to 2025, trained only on earlier seasons) | −0.16 | −0.09 | −0.15 to −0.05 |
+| Location+ | −0.05 | +0.08 | +0.03 to +0.14 |
+| Tunneling+ | −0.14 | −0.03 | −0.08 to +0.03 |
+| Deception+ | −0.10 | −0.05 | −0.11 to 0.00 |
+
+K-BB% alone beats every score. Stuff+ is the only one that clearly adds to it. The unseen-seasons row counts pitchers
+with 100+ pitches, so its K-BB% figure is lower too (−0.25).
 
 ---
 
@@ -23,19 +47,31 @@ Active version controlled by `config/model_policy.py`.
 **Trained:** 2026-10-27  
 **Training data:** 2016–2026, 7,023,077 pitches  
 **Features (16):** release_speed, effective_speed, release_spin_rate, spin_axis, hb, ivb, vaa_residual, velo_sep_vs_primary_fb, hb_sep_vs_primary_fb, ivb_sep_vs_primary_fb, axis_differential, haa_residual + pitch_type, p_throws, stand, season (categorical)  
-**Unit:** pitcher-pitch-type (scaled to mean=100, sd=15 within each pitch type)  
-**Missing data:** Empirical Bayes shrinkage toward league mean (no hard minimum)  
+**Unit:** pitcher-pitch-type. 100 is the season's average pitch and 10 points is one SD of the per-pitch predictions, all pitch types pooled  
+**Small samples:** Empirical Bayes shrinkage toward that pitch type's league mean (no hard minimum)  
 **Inference:** `analytics/stuff_model.py` → `compute_stuff_plus()`
 
 ### Validation
+
+In-sample (2016-2026, pitchers with 300+ pitches):
+
 | Metric | Value | Threshold | Pass? |
 |---|---|---|---|
-| Split-half SB @100p | 0.9938 | ≥0.98 | ✓ |
+| Split-half SB @100p (2025) | 0.994 | ≥0.98 | ✓ |
 | YoY pooled r | 0.817 | ≥0.75 | ✓ |
-| Concurrent xFIP r | −0.444 | ≤−0.35 | ✓ |
-| Next-season xFIP r | −0.225 | ≤−0.30 | ✗ (missed) |
+| Same-season xFIP r | −0.444 | ≤−0.35 | ✓ |
+| Next-season xFIP r (1,953 pairs) | −0.350 | ≤−0.30 | ✓ |
 
-**Known issue:** Next-season xFIP missed threshold (−0.225 vs −0.30). Accepted provisionally — the metric is noisy at short sample sizes, and concurrent validity is strong.
+Held-out (5-fold by pitcher on a 30% sample of pitchers, 50+ pitches, run before `haa_residual` was added):
+
+| Metric | Value |
+|---|---|
+| Same-season xFIP r | −0.216 |
+| Next-season xFIP r | −0.173 |
+
+The two sets use different minimum pitch counts, so they are not a like-for-like comparison. Year-to-year stability on
+held-out pitchers was 0.56 for v3 and has not been run for v4. An earlier −0.225 for next season came from a wrongly
+built test (the pairs were not consecutive seasons); see `archive/33_of_42_closeout_and_blend_report.md`.
 
 ---
 
@@ -45,18 +81,22 @@ Active version controlled by `config/model_policy.py`.
 **Trained:** 2026-10-02  
 **Training data:** 2015–2026 (excluding 2020)  
 **Features:** plate_x, plate_z, balls, strikes, pitch_type, stand, season  
-**Unit:** pitcher-season (scaled to mean=100, sd=15)  
+**Unit:** pitcher-season (mean=100, sd=10 across the season's qualified pitchers)  
 **Min pitches:** 300 (hard cutoff for qualification)  
-**Inference:** `analytics/location_v3_model.py` → `_raw_predictions()`
+**Inference:** `analytics/location_v3_model.py` → `_score_season()`
 
 ### Validation
+
+In-sample unless marked:
+
 | Metric | Value | Threshold | Pass? |
 |---|---|---|---|
-| YoY S1 pooled r | 0.659 | ≥0.55 | ✓ |
-| Split-half SB @300p | 0.8145 | ≥0.75 | ✓ |
-| v2→v3 correlation | 0.8856 | ≥0.80 | ✓ |
-| Concurrent BB% r | −0.685 | ≤−0.50 | ✓ |
-| Concurrent xFIP r | −0.332 | ≤−0.25 | ✓ |
+| YoY pooled r | 0.659 | ≥0.55 | ✓ |
+| YoY r, held-out pitchers (987 pairs, ablation run) | 0.586 | none set | |
+| Split-half SB @300p | 0.81 | ≥0.75 | ✓ |
+| v2→v3 correlation | 0.886 | ≥0.80 | ✓ |
+| Same-season BB% r | −0.685 | ≤−0.50 | ✓ |
+| Same-season xFIP r | −0.332 | ≤−0.25 | ✓ |
 
 ---
 
@@ -72,6 +112,18 @@ Active version controlled by `config/model_policy.py`.
 **Scored seasons:** 2021–2026  
 **Scoring:** `rescore_deception` in `tools/maintenance/rescore_models.py`, weekly in season
 
+### Validation
+
+Held-out (2021-2026):
+
+| Metric | Value | Threshold | Pass? |
+|---|---|---|---|
+| YoY pooled r | 0.70 | ≥0.30 | ✓ |
+| Same-season xFIP r | −0.09 | below 0 | ✓ |
+| Next-season xFIP r | −0.08 | ≤−0.20 | ✗ |
+
+Status: limited evidence. It says little about results.
+
 **Note:** Deception+ measures arm-slot disguise (release position + extension + arm angle). It does NOT capture delivery timing — that is a separate research direction (video-based, not yet scaled).
 
 ---
@@ -80,22 +132,31 @@ Active version controlled by `config/model_policy.py`.
 
 **Status:** live. A hand-built score of each pair of a pitcher's pitch types (`analytics/tunneling_pair_composite.py`), averaged over his pairs. It needs two pitch types thrown 100+ times each. Every page shows this number (`_tunneling_plus_season` in `api/routers/players.py`). The older five-classifier model was deleted on 2026-12-28. See `10_tunneling_pair_composite.md`.
 
+Validation (2021-2026, 2,244 pitcher-seasons, measured 2026-10-28): next-season xFIP r = −0.15, next-season ERA r = −0.07.
+The formula has no fitted model, but its parts and signs were chosen on these seasons, so this is not a held-out test.
+
 The `tunneling_plus` column in `pitcher_model_scores` holds old scores or NULL; no page reads it.
 
 ---
 
 ## Scoring Pipeline
 
-Pre-computed scores are stored in `pitcher_model_scores` (SQLite):
+Scores are saved as files, not in the database:
 
-```
-pitcher_id | season | stuff_plus | tunneling_plus | location_plus | computed_at
-```
+| Model | Saved as |
+|---|---|
+| Stuff+, Location+ | per-pitch predictions, `parquets/<model>_<season>.parquet`, and the pitcher scores made from them, `<model>_scores_<season>.parquet` |
+| Deception+ | `diagnostics/deception_v2/deception_v2b_scores.parquet`, plus one file per rescored season in `parquets/` |
+| Tunneling+ | `parquets/tunneling_pairs_<season>.parquet` and `tunneling_totals_<season>.parquet` |
 
-Populated by: `python tools/maintenance/rescore_models.py`  
-Run automatically in the Sunday 4 AM refresh in season (`api/pull.py`); can also be re-run manually after a model retrain for the current season.
+`tools/maintenance/rescore_models.py` writes the first three: in the Sunday 4 AM refresh and once when the regular season ends
+(`api/pull.py`), or by hand after a retrain (`--force` for finished seasons). `tools/precompute_tunneling_pairs.py`
+writes Tunneling+ when new pitches arrive. On the server new files go next to the database and win over the deployed
+ones. Pages read only the small `_scores_` tables. A table that is missing, or was made from another per-pitch file, is
+made again on first use; after changing how scores are computed from predictions, delete the tables and run the
+rescore to make them again.
 
-The career page reads from this table. Individual pitch pages call the model directly.
+Nothing writes or reads the `pitcher_model_scores` table any more.
 
 ---
 
@@ -111,8 +172,8 @@ Minimum pitch counts are in `config/qualifiers.py`.
 
 ## Known Outstanding Issues
 
-1. **Stuff+ next-season xFIP** — missed threshold (−0.225 vs −0.30). Provisional acceptance. Track in future retrains.
-2. **Tunneling+ null** — `pitcher_model_scores.tunneling_plus` holds old scores or NULL; no page reads it.
+1. **Stuff+ out of sample** — next-season xFIP r is −0.173 on held-out pitchers against −0.350 in-sample.
+2. **Deception+** — missed its next-season xFIP bar.
 
 ---
 

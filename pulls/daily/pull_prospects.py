@@ -13,7 +13,7 @@ browser is needed, which is what lets this run on the hosted machine.
 
 Each prospect's MLBAM person id comes with the ranking entry. One request per
 prospect to statsapi.mlb.com returns every season and level they have played;
-the list's line is the row for their Pipeline-listed level (AAA/AA/A+/A/ROK).
+the list's line is the row for the highest level they played that season.
 These are official numbers, not scraped off the rankings page (which has none).
 
 Usage:
@@ -41,6 +41,7 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent.parent))
 from config.model_policy import CURRENT_SEASON as DEFAULT_SEASON  # noqa: E402  (bump CURRENT_SEASON, not this)
+from pulls.checks import require  # noqa: E402
 
 TEAM_SLUGS = {
     "Arizona Diamondbacks": "dbacks",
@@ -204,6 +205,11 @@ def season_line(stat, is_pitcher):
     return (stat.get("gamesPlayed"), k_pct, bb_pct, *((None, rate) if is_pitcher else (rate, None)))
 
 
+def played_line(seasons, season):
+    """The season's stats at the highest level played, so a prospect promoted since is not left blank."""
+    return next((seasons[season, level] for level in LEVELS if (season, level) in seasons), None)
+
+
 def run(season: int):
     """Refreshes the rankings, bios and minor-league stats, and drops players no longer on any list."""
     conn = sqlite3.connect(DB_PATH)
@@ -240,7 +246,7 @@ def run(season: int):
         fields = PITCHING if is_pitcher else BATTING
         history.extend((mlb_id, year, level, json.dumps({k: stat.get(f) for k, f in fields.items()}), now)
                        for (year, level), stat in seasons.items())
-        return mlb_id, r, is_pitcher, season_line(seasons.get((season, r["level"])), is_pitcher)
+        return mlb_id, r, is_pitcher, season_line(played_line(seasons, season), is_pitcher)
 
     results = {}
     with ThreadPoolExecutor(10) as pool:
@@ -269,6 +275,11 @@ def run(season: int):
             r["height_weight"], r["bats"], r["throws"], headshot,
             season, gp, k_pct, bb_pct, ops, era, now,
         ))
+
+    # A stat the season already has must not come back blank for every prospect.
+    stats = ("gp", "k_pct", "bb_pct", "ops", "era")
+    stored = [name for i, name in enumerate(stats) if any(line[i] is not None for line in stored_stats.values())]
+    require([dict(zip(stats, line)) for _, _, line in results.values()], stored, "prospect stats")
 
     conn.executemany(
         "INSERT INTO prospects (mlb_id, season, name, position, is_pitcher, team_id, "
@@ -304,7 +315,7 @@ def run(season: int):
     if unmatched_teams:
         print(f"  WARNING: {len(unmatched_teams)} team name(s) didn't match the teams table: {sorted(unmatched_teams)}")
     if unmapped_levels:
-        print(f"  WARNING: {len(unmapped_levels)} unknown level string(s) (stats skipped): {sorted(unmapped_levels)}")
+        print(f"  WARNING: {len(unmapped_levels)} unknown level string(s): {sorted(unmapped_levels)}")
 
 
 if __name__ == "__main__":

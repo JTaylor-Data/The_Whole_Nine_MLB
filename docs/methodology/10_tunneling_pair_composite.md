@@ -1,13 +1,12 @@
 # Tunneling+ Per-Pitch-Type-Pair Composite
 
-**Status:** Built, validated, wired to player page. Branch: `tunneling-pair-composite`.  
-**Not yet merged to master.** Awaiting review decision.
+**Status:** live on the player page, Career, Probable Pitchers and the Tunneling+ page. It is the only Tunneling+.
 
 ---
 
 ## Overview
 
-Replaces a single pitcher-level Tunneling+ score with a per-pitch-type-pair composite table on each pitcher's player page. Renders below the movement plot as a full-width table (placement decision below).
+Scores each pair of a pitcher's pitch types. The pitcher's Tunneling+ is the average of his pairs, weighted by how often the two pitches are thrown; the player page also lists his top pairs.
 
 ---
 
@@ -18,14 +17,13 @@ n = 14,727 qualifying pairs, pooled 2021–2026.
 | Component | r | 95% CI | Decision |
 |---|---|---|---|
 | commit_distance | +0.138 | [+0.122, +0.153] | Use **−commit_distance** (larger = worse tunnel) |
-| divergence | +0.006 | [−0.010, +0.023] | **DROPPED** — CI crosses zero |
+| divergence | +0.006 | [−0.010, +0.023] | CI crosses zero; kept, see below |
 | shape_break_plus | −0.021 | [−0.037, −0.004] | Use **+shape_break_plus** (larger = better tunnel) |
 
-### Divergence drop decision (reversible)
+### Divergence
 
-`divergence = plate_distance − commit_distance` was dropped because its 95% CI fully straddles zero (r = +0.006). The signal is empirically indistinguishable from noise at this sample size.
-
-**To re-add divergence:** In `analytics/tunneling_pair_composite.py`, add `divergence_mean`/`divergence_std` to pop_stats, then in `_compute_composite()` uncomment the `divergence_z` line and change the composite formula to `(-commit_distance_z + shape_break_plus_z - divergence_z) / 3`. Sign should be negative (larger divergence = better tunnel theoretically, but the empirical signal is near-zero).
+`divergence = plate_distance − commit_distance`. Its sign check above could not be told apart from noise. It is in the
+formula with a positive sign because it beat plate distance on the comparison in Part 3.
 
 ---
 
@@ -142,21 +140,16 @@ Both CIs exclude zero. Higher composite (better geometric tunneling) predicts lo
 
 ### Backend
 
-Added `tunneling_pairs` to the existing `/api/player/{id}` pitcher payload (same endpoint, not a new one). Rationale: avoids a second round trip from the frontend and keeps the player page's single-endpoint loading pattern intact. A separate endpoint would be cleaner if the pair data grows to require its own split/filter controls; for now, one endpoint is simpler.
+The pairs come from their own endpoint, `/api/player/{id}/tunneling-pairs`, so the rest of the player page does not
+wait for them. They are read from `parquets/tunneling_pairs_<season>.parquet`, and computed only when a season has no
+file (`_tunneling_pair_season` in `api/player_data.py`).
 
-Added `_tunneling_pair_season(conn, season)` cached function in `api/routers/players.py` — computes once per season, all subsequent pitcher views within that session are a fast filter.
-
-MIN_PITCHES_PER_TYPE gate: 100 pitches per type (same threshold as pairwise_distance_features default).
+A pitch type needs 100 pitches in the season (`MIN_PITCHES_PER_TYPE`).
 
 ### Frontend
 
-Pair table is placed **full-width below the movement-plot-row**, not inside the `.movement-plot-side-col`. The side column is narrow and already carries the movement summary table, rubber icon, and BABIP widget; a 5-column table with pair labels would overflow. Full-width placement reads more cleanly.
-
-Function: `buildTunnelingPairsTable(pairs)` in `frontend/js/player.js`.
-
-Columns: Pair (with pitch-type color dots via `pitchColor()`), Commit, Divg, Break, Score.
-
-Pitch color dots use the same `seq-legend-dot` inline-span pattern used in `outings.js`.
+`buildTunnelingPairsTable(pairs)` in `frontend/js/player-movement.js`: a "Tunnel+ pairs" box with the top 8 pairs and their
+composite score.
 
 ---
 
@@ -276,11 +269,10 @@ The evidence supports **real variance** as the dominant explanation for CU-pair 
 
 ---
 
-## Files Changed
+## Files
 
-- `analytics/tunneling_pair_composite.py` — new module
-- `api/routers/players.py` — import, cached helper, `tunneling_pairs` key in pitcher payload
-- `frontend/js/player.js` — `buildTunnelingPairsTable()` function + call in `renderRightPanel`
-- `Archive/training_scripts/training/validate_tunneling_pair_composite.py` — validation script
-- `diagnostics/tunneling_pair_composite/validation_results.json` — output
-- `docs/methodology/10_tunneling_pair_composite.md` — this document
+- `analytics/tunneling_pair_composite.py`: the score
+- `tools/precompute_tunneling_pairs.py`: saves a season
+- `api/routers/players.py`, `api/routers/tunneling_report.py`: serve it
+- `frontend/js/player-movement.js`: the pairs box
+- Validation script and its output: in the local `Archive/`

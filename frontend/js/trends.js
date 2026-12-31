@@ -1,8 +1,7 @@
 // Trend Viewer v5 — multi-series, display cards, compatible-unit gating
 
-const CHART_W = 720, CHART_H = 300;
+const CHART_W = 720, CHART_H = 300; // CHART_W is the widest the drawing gets
 const PAD = { top: 16, right: 28, bottom: 50, left: 60 };
-const INNER_W = CHART_W - PAD.left - PAD.right;
 const INNER_H = CHART_H - PAD.top - PAD.bottom;
 
 const LINE_COLORS = ["#2d6a4f","#1f77b4","#e6a020","#c9302c","#8c564b","#a040c0","#17becf","#e377c2"];
@@ -44,6 +43,7 @@ let state = {
   compatibleUnit: null,
   rolling: true,         // the "Rolling / Per game" toggle
   needsDefault: false,   // a player was just loaded: pick a metric for them once the data is in
+  wantedMetrics: null,   // metric keys named in the address, shown once the data is in
 };
 
 // The metric a player opens on, and how many games the rolling line covers.
@@ -67,6 +67,28 @@ function selectDefaultMetric(data) {
   setCategory(meta.category);
   state.activeDisplays = [displayOf(meta, LINE_COLORS[0])];
   state.compatibleUnit = meta.unit;
+}
+
+// The metrics named in the address. Ones this player or unit can't show are left out.
+function showMetrics(data, keys) {
+  const metas = keys.map(k => data.metrics.find(m => m.key === k)).filter(Boolean);
+  if (!metas.length) return;
+  setCategory(metas[0].category);
+  state.activeDisplays = metas.filter(m => m.unit === metas[0].unit).map((m, i) => displayOf(m, LINE_COLORS[i % LINE_COLORS.length]));
+  state.compatibleUnit = metas[0].unit;
+}
+
+// The view in the address. Without a player only the role is kept.
+function writeUrl(push) {
+  const shown = !!state.playerId;
+  setParams({
+    role: state.role,
+    player_id: state.playerId,
+    season: shown ? state.season : null,
+    metrics: shown ? state.activeDisplays.map(d => d.key).join(",") : null,
+    pitch: shown ? state.pitchType : null,
+    horizon: shown ? state.horizon : null,
+  }, push);
 }
 
 // ── rolling line ──────────────────────────────────────────────────────────
@@ -110,6 +132,8 @@ async function initTrendsSearch(role) {
     state.compatibleUnit = null;
     state.pitchType = null;
     state.needsDefault = true;
+    state.wantedMetrics = null;
+    writeUrl(true);
     render();
   }, { roleFilter: role });
   const season = state.season === "all" ? String(latestSeason) : state.season;
@@ -161,6 +185,14 @@ function filterByHorizon(games, horizon) {
 
 // ── chart rendering ───────────────────────────────────────────────────────
 
+let drawnWidth = CHART_W;
+
+// On a narrow screen the chart is drawn at its real width: a 720 wide drawing scaled into a phone makes
+// the labels too small to read.
+function chartWidth() {
+  return Math.min(CHART_W, document.getElementById("chart-mount").clientWidth || CHART_W);
+}
+
 // The chart as SVG text: axes, one line per metric, league averages and trend lines when switched on.
 function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendline) {
   const games = filterByHorizon(allGames, horizon);
@@ -187,7 +219,9 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
   const yPad = span * 0.15 || Math.abs(yMax) * 0.05 || 1;
   yMin -= yPad; yMax += yPad;
 
-  const xStep = games.length > 1 ? INNER_W / (games.length - 1) : INNER_W;
+  drawnWidth = chartWidth();
+  const innerW = drawnWidth - PAD.left - PAD.right;
+  const xStep = games.length > 1 ? innerW / (games.length - 1) : innerW;
   function xPos(i) { return PAD.left + i * xStep; }
   function yPos(v) { return PAD.top + INNER_H - ((v - yMin) / (yMax - yMin)) * INNER_H; }
 
@@ -265,13 +299,13 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
   const yTickEls = yTicks.map(t => {
     const label = fmtVal(t.v, decimals);
     return `<text x="${PAD.left - 6}" y="${t.y + 4}" text-anchor="end" font-size="10" fill="var(--text-muted)">${label}</text>
-      <line x1="${PAD.left}" y1="${t.y}" x2="${PAD.left + INNER_W}" y2="${t.y}" stroke="var(--border)" stroke-width="0.5"/>`;
+      <line x1="${PAD.left}" y1="${t.y}" x2="${PAD.left + innerW}" y2="${t.y}" stroke="var(--border)" stroke-width="0.5"/>`;
   }).join("");
 
   const xTickEls = filteredXTicks.map(t => {
     const x = xPos(t.i);
     const anchor = t.anchor || "middle";
-    return `<text x="${x}" y="${PAD.top + INNER_H + 15}" text-anchor="${anchor}" font-size="9.5" fill="var(--text-muted)">${t.label}</text>`;
+    return `<text x="${x}" y="${PAD.top + INNER_H + 15}" text-anchor="${anchor}" font-size="10" fill="var(--text-muted)">${t.label}</text>`;
   }).join("");
 
   // Build line path
@@ -300,7 +334,7 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
       const lgv = lgAvgs[disp.key];
       if (lgv == null) continue;
       const ly = yPos(lgv);
-      lgAvgEls += `<line x1="${PAD.left}" y1="${ly}" x2="${PAD.left + INNER_W}" y2="${ly}"
+      lgAvgEls += `<line x1="${PAD.left}" y1="${ly}" x2="${PAD.left + innerW}" y2="${ly}"
         stroke="#f09a00" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.85"/>`;
     }
   }
@@ -339,9 +373,9 @@ function buildChart(allGames, displays, horizon, lgAvgs, showLgAvg, showTrendlin
   }).join("");
 
   return `
-    <svg class="trend-svg" viewBox="0 0 ${CHART_W} ${CHART_H}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+    <svg class="trend-svg" role="img" aria-label="${escHtml(`Line chart of ${displays.map(d => d.label).join(", ")} by game, ${state.playerName || "player"}`)}" viewBox="0 0 ${drawnWidth} ${CHART_H}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
       ${yTickEls}
-      <line x1="${PAD.left}" y1="${PAD.top + INNER_H}" x2="${PAD.left + INNER_W}" y2="${PAD.top + INNER_H}" stroke="var(--border)" stroke-width="1"/>
+      <line x1="${PAD.left}" y1="${PAD.top + INNER_H}" x2="${PAD.left + innerW}" y2="${PAD.top + INNER_H}" stroke="var(--border)" stroke-width="1"/>
       ${xTickEls}
       ${lgAvgEls}
       ${seriesEls}
@@ -373,7 +407,7 @@ function initHover() {
       ttbg.setAttribute("width", tw);
       ttbg.setAttribute("height", 20);
       let tx = cx + 8, ty = cy - 28;
-      if (tx + tw > CHART_W - PAD.right) tx = cx - tw - 8;
+      if (tx + tw > drawnWidth - PAD.right) tx = Math.max(0, cx - tw - 8);
       if (ty < PAD.top) ty = cy + 8;
       ttbg.setAttribute("x", tx); ttbg.setAttribute("y", ty);
       tttxt.setAttribute("x", tx + 6); tttxt.setAttribute("y", ty + 14);
@@ -461,7 +495,9 @@ function toggleDisplay(key) {
   // Check compatibility
   if (state.compatibleUnit !== null && meta.unit !== state.compatibleUnit) return;
 
-  const color = LINE_COLORS[state.activeDisplays.length % LINE_COLORS.length];
+  // The first colour not on the chart: counting the lines would repeat one after a removal.
+  const color = LINE_COLORS.find(c => !state.activeDisplays.some(d => d.color === c))
+    || LINE_COLORS[state.activeDisplays.length % LINE_COLORS.length];
   state.activeDisplays.push(displayOf(meta, color));
   state.compatibleUnit = meta.unit;
 
@@ -505,6 +541,8 @@ async function render() {
     state.activeDisplays = state.activeDisplays.filter(d =>
       data.metrics.some(m => m.key === d.key));
     if (!state.activeDisplays.length) state.compatibleUnit = null;
+    if (state.wantedMetrics) showMetrics(data, state.wantedMetrics);
+    state.wantedMetrics = null;
     if (state.needsDefault && !state.activeDisplays.length) selectDefaultMetric(data);
     state.needsDefault = false;
 
@@ -550,6 +588,7 @@ function clearActiveChips() {
 
 function renderChart() {
   if (!state.data) return;
+  writeUrl();
   const chartMount = document.getElementById("chart-mount");
   const legendMount = document.getElementById("legend-mount");
   const chipsEl = document.getElementById("active-chips");
@@ -574,6 +613,16 @@ function renderChart() {
       state.pitchType = null;
       render();
     });
+  }
+
+  if (!state.data.games.length) {
+    const what = state.pitchType ? `${state.pitchType} data` : "data for this player";
+    const when = state.season === "all" ? "" : ` in ${state.season}`;
+    titleEl.textContent = state.playerName || "";
+    document.getElementById("rolling-toggle").style.display = "none";
+    chartMount.innerHTML = `<div class="trend-empty">No ${what}${when}.</div>`;
+    legendMount.innerHTML = "";
+    return;
   }
 
   // Rolling or per game. Maximums and counts can't be rolled, so the toggle hides for them.
@@ -627,6 +676,30 @@ function renderChart() {
   initHover();
 }
 
+// Back to the state before any player was picked.
+function clearView() {
+  state.activeCat = "Physical";
+  state.playerId = null; state.playerName = null; state.data = null;
+  renderRequestId++;
+  beginLoad();
+  state.activeDisplays = []; state.compatibleUnit = null; state.pitchType = null; state.wantedMetrics = null;
+  document.getElementById("player-input").value = "";
+  document.getElementById("chart-mount").innerHTML = `<div class="trend-empty">Select a player and metric to view trends.</div>`;
+  document.getElementById("metric-grid").innerHTML = "";
+  document.getElementById("pitch-type-selector").style.display = "none";
+  document.getElementById("rolling-toggle").style.display = "none";
+  document.getElementById("chart-title").textContent = "";
+  document.getElementById("legend-mount").innerHTML = "";
+  document.getElementById("active-chips").innerHTML = "";
+  document.querySelectorAll(".cat-tab").forEach(t =>
+    t.classList.toggle("active", t.dataset.cat === "Physical"));
+}
+
+function showRole(role) {
+  document.querySelectorAll(".pill-btn[data-role]").forEach(b =>
+    b.classList.toggle("active", b.dataset.role === role));
+}
+
 // ── controls wiring ───────────────────────────────────────────────────────
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -641,21 +714,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     btn.addEventListener("click", async () => {
       if (state.role === btn.dataset.role) return;
       state.role = btn.dataset.role;
-      state.activeCat = "Physical";
-      state.playerId = null; state.playerName = null; state.data = null;
-      renderRequestId++;
-      state.activeDisplays = []; state.compatibleUnit = null;
-      document.getElementById("player-input").value = "";
-      document.getElementById("chart-mount").innerHTML = `<div class="trend-empty">Select a player and metric to view trends.</div>`;
-      document.getElementById("metric-grid").innerHTML = "";
-      document.getElementById("chart-title").textContent = "";
-      document.getElementById("legend-mount").innerHTML = "";
-      document.getElementById("active-chips").innerHTML = "";
-      document.querySelectorAll(".pill-btn[data-role]").forEach(b =>
-        b.classList.toggle("active", b === btn));
-      document.querySelectorAll(".cat-tab").forEach(t =>
-        t.classList.toggle("active", t.dataset.cat === "Physical"));
+      clearView();
+      showRole(state.role);
       syncHorizonGroup();
+      writeUrl(true);
       await initTrendsSearch(state.role);
     });
   });
@@ -668,7 +730,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (wasAll !== (state.season === "all")) syncHorizonGroup();
     state.activeDisplays = []; state.compatibleUnit = null;
     state.needsDefault = true;
-    if (state.playerId) await render();
+    state.wantedMetrics = null;
+    if (!state.playerId) return;
+    writeUrl(true);
+    await render();
   });
 
   // Horizon toggle — shared handler for both pitcher and batter groups
@@ -688,14 +753,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   wireHorizonButtons();
 
   // Show the right horizon group for the current role and reset active button
-  function syncHorizonGroup() {
+  function syncHorizonGroup(wanted) {
     const isPitcher = state.role === "pitcher";
     const pitcherGroup = document.getElementById("horizon-pitcher");
     const batterGroup  = document.getElementById("horizon-batter");
     if (pitcherGroup) pitcherGroup.style.display = isPitcher ? "" : "none";
     if (batterGroup)  batterGroup.style.display  = isPitcher ? "none" : "";
     // default horizon per role
-    state.horizon = state.season === "all" ? "career" : isPitcher ? "days365" : "pa150";
+    state.horizon = wanted || (state.season === "all" ? "career" : isPitcher ? "days365" : "pa150");
     document.querySelectorAll(".pill-btn[data-horizon]").forEach(b => {
       const inActiveGroup = !b.closest(".horizon-group") || b.closest(".horizon-group").style.display !== "none";
       b.setAttribute("aria-pressed", String(inActiveGroup && b.dataset.horizon === state.horizon));
@@ -743,25 +808,43 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
-  // Seed from PlayerContext
-  const ctx = typeof PlayerContext !== "undefined" && PlayerContext.getCurrent();
-  if (ctx && ctx.player_id) {
-    state.playerId = ctx.player_id;
-    state.playerName = ctx.name;
-    state.role = ctx.role || "pitcher";
-    document.querySelectorAll(".pill-btn[data-role]").forEach(b =>
-      b.classList.toggle("active", b.dataset.role === state.role));
-  }
-  syncHorizonGroup(); // after the role is known, so a hitter gets the hitter horizons
+  window.addEventListener("resize", () => { if (chartWidth() !== drawnWidth) renderChart(); });
 
-  await initTrendsSearch(state.role);
+  // Rebuilds the page from the address: a shared link, or Back and Forward.
+  async function showFromUrl() {
+    const role = getParam("role") === "batter" ? "batter" : "pitcher";
+    const id = Number(getParam("player_id")) || null;
+    const newSearch = !_trendsSearch || role !== state.role;
+    state.role = role;
+    clearView();
+    showRole(role);
+    const yearSelect = document.getElementById("year-select");
+    yearSelect.value = getParam("season") || String(latestSeason);
+    if (!yearSelect.value) yearSelect.value = String(latestSeason); // a year the menu doesn't offer
+    state.season = yearSelect.value;
+    syncHorizonGroup(id ? getParam("horizon") : null); // after the role is known, so a hitter gets the hitter horizons
+    if (newSearch) await initTrendsSearch(role);
+    if (!id || state.role !== role) return;
 
-  if (ctx && ctx.player_id && _trendsSearch) {
-    if (!_trendsSearch.selectDefault(p => p.player_id === ctx.player_id)) {
-      // A two-way player can be listed under his other role only: show the one he was opened in.
-      _trendsSearch.setValue(ctx);
-      state.needsDefault = true;
-      render();
-    }
+    const found = _trendsSearch.find(p => p.player_id === id);
+    // A two-way player can be listed under his other role only: the remembered one still has his name.
+    const remembered = PlayerContext.getCurrent();
+    const player = found || (remembered && remembered.player_id === id ? remembered : null);
+    state.playerId = id;
+    state.playerName = player ? player.name : null;
+    if (player) _trendsSearch.setValue(player);
+    if (found) PlayerContext.setCurrent(found);
+    state.pitchType = getParam("pitch");
+    if (state.pitchType) setCategory("Pitch Type");
+    const keys = (getParam("metrics") || "").split(",").filter(Boolean);
+    state.wantedMetrics = keys.length ? keys : null;
+    state.needsDefault = !keys.length && !state.pitchType;
+    render();
   }
+
+  // A link names the player; otherwise the one open on the other tabs.
+  const ctx = PlayerContext.getCurrent();
+  if (!getParam("player_id") && ctx) setParams({ player_id: ctx.player_id, role: ctx.role || "pitcher" });
+  window.addEventListener("popstate", showFromUrl);
+  await showFromUrl();
 });

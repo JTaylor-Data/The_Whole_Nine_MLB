@@ -11,7 +11,10 @@ The app falls back to the live query when an entry is missing. Rerun it if
 past-season pitch data is ever re-pulled or corrected; "_meta" records when it
 was built and each season's pitch-row count at that time.
 
-    python tools/precompute_past_season_pitcher_page.py
+    python tools/precompute_past_season_pitcher_page.py           # every complete season
+    python tools/precompute_past_season_pitcher_page.py 2026      # add or replace only these, keeping the rest
+
+The site reads nothing saved for the current season, so a season can be added as soon as it is over.
 """
 import json
 import os
@@ -37,13 +40,15 @@ from api.routers.trends import compute_league_averages  # noqa: E402
 from config.model_policy import CURRENT_SEASON, EARLIEST_SEASON  # noqa: E402
 
 
-def main():
+def main(seasons):
     db_path = os.environ.get("DB_PATH", str(REPO / "mlb_data.db"))
     conn = sqlite3.connect(db_path)
     snap = {"arm_angles": {}, "peer_movement": {}, "approach_pool": {}, "league_avgs": {},
             "league_batter_row": {}, "league_pitcher_row": {}, "league_swing_profile": {},
             "league_xwoba": {}, "pitcher_roles": {}, "command_pool": {}, "tunneling_leaderboard": {}}
-    for season in range(EARLIEST_SEASON, CURRENT_SEASON):
+    if seasons:
+        snap.update(json.loads(OUT.read_text()))
+    for season in seasons or range(EARLIEST_SEASON, CURRENT_SEASON):
         t0 = time.time()
         key = str(season)
         arm = all_pitcher_arm_angles(conn, season)
@@ -78,8 +83,9 @@ def main():
         snap["tunneling_leaderboard"][key] = compute_v3_leaderboard(conn, season)
         snap["league_xwoba"][key] = float(league_avg_xwoba(conn, season))
         print(f"{season}: {len(arm)} arm angles, {len(peer)} peer rows, {time.time() - t0:.1f}s", flush=True)
-    counts = dict(conn.execute("SELECT season, COUNT(*) FROM pitches WHERE season < ? GROUP BY season",
-                               (CURRENT_SEASON,)).fetchall())
+    wanted = [int(s) for s in snap["arm_angles"]]
+    counts = dict(conn.execute(f"SELECT season, COUNT(*) FROM pitches WHERE season IN ({','.join('?' * len(wanted))}) "
+                               "GROUP BY season", wanted).fetchall())
     snap["_meta"] = {
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "pitch_rows_by_season": {str(k): int(v) for k, v in sorted(counts.items())},
@@ -90,4 +96,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main([int(a) for a in sys.argv[1:]])

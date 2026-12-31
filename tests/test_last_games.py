@@ -2,6 +2,7 @@
 import sqlite3
 
 import pandas as pd
+import pytest
 
 from analytics import player_page
 
@@ -72,3 +73,16 @@ def test_doubleheader_games_follow_the_game_number_not_the_id(monkeypatch):
 def test_reliever_gets_every_appearance(monkeypatch):
     games = player_page.player_last_n_games(_conn(monkeypatch), 2026, RELIEVER, "pitcher", roles=ROLES)
     assert [g["game_id"] for g in games] == [12, 11]
+
+
+def test_a_box_score_that_fails_to_load_fails_the_whole_list(monkeypatch):
+    conn = _conn(monkeypatch)
+
+    def fetch(game_id):
+        if game_id == 11:
+            raise OSError("MLB")
+        return {}
+
+    monkeypatch.setattr(player_page, "fetch_boxscore", fetch)
+    with pytest.raises(OSError):
+        player_page.player_last_n_games(conn, 2026, 50, "batter")

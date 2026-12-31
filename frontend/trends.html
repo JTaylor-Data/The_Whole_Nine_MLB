@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Trends - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=72" />
+  <meta name="description" content="Game-by-game trend lines for MLB players: velocity, whiffs, xwOBA and more." />
+  <link rel="stylesheet" href="css/theme.css?v=73" />
   <style>
     :root {
       --accent: var(--forest-light);
@@ -226,6 +227,7 @@
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Trends - The Whole Nine" />
+  <meta property="og:description" content="Game-by-game trend lines for MLB players: velocity, whiffs, xwOBA and more." />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -258,7 +260,7 @@
                        placeholder="Search A Player" autocomplete="off" />
                 <div class="player-search-dropdown" id="player-datalist-dropdown"></div>
               </div>
-              <select class="year-select" id="year-select">
+              <select class="year-select" id="year-select" aria-label="Season">
                 <option value="2026">2026</option>
                 <option value="2025">2025</option>
                 <option value="2024">2024</option>
@@ -327,10 +329,11 @@
   </div>
 
   <script src="js/api.js?v=23"></script>
+  <script src="js/url-state.js?v=1"></script>
   <script src="js/player-context.js?v=2"></script>
   <script src="js/nav.js?v=131"></script>
-  <script src="js/player-search.js?v=29"></script>
-  <script src="js/trends.js?v=15"></script>
+  <script src="js/player-search.js?v=30"></script>
+  <script src="js/trends.js?v=16"></script>
 </body>
 </html>
 

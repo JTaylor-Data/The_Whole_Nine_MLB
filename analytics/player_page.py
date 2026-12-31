@@ -10,7 +10,7 @@ import pandas as pd
 
 from analytics.boxscore import batter_daily_stats, fetch_boxscore, pitcher_daily_stats
 from analytics.metrics import GAME_NUMBER_SQL, classify_pitcher_roles
-from analytics.percentiles import competitive_swings
+from analytics.percentiles import PULL_ZONE_DEG, _SPRAY_SCALE, _SPRAY_X0, _SPRAY_Y0, competitive_swings, compute_spray_angle
 from analytics.splits import (
     SWING_DESCRIPTIONS, WHIFF_DESCRIPTIONS, IN_ZONE_CODES, OUT_ZONE_CODES,
     STRIKEOUT_EVENTS, WALK_EVENTS, SAC_FLY_EVENTS, NOT_AB_EVENTS, NOT_WOBA_EVENTS, UNFINISHED_PA_EVENTS,
@@ -77,17 +77,11 @@ def _add_flags(df):
     return df
 
 
-def _add_arm_side_hb(df):
-    """Horizontal break in inches, sign-flipped for RHP so positive = arm
-    side for every pitcher regardless of hand - matches Baseball Savant's
-    documented convention ('positive = toward the pitcher's arm side').
-    Statcast's raw pfx_x is a fixed field-relative coordinate, not
-    handedness-adjusted, so without this a RHP's arm-side run and a LHP's
-    arm-side run show with opposite signs even though they mean the same
-    thing."""
+def add_hb(df):
+    """Horizontal break in inches as the pitcher sees it: a righty's arm side is positive, a lefty's negative.
+    Statcast's pfx_x is the catcher's view, so the sign is turned for everyone."""
     df = df.copy()
-    sign = np.where(df["p_throws"] == "R", -1, 1)
-    df["hb"] = df["pfx_x"] * 12 * sign
+    df["hb"] = df["pfx_x"] * -12
     return df
 
 
@@ -237,7 +231,7 @@ def pitcher_pitch_table(conn, season, pitcher_id, stand_filter=None, stuff_plus_
     if df.empty:
         return pd.DataFrame()
     df = _add_flags(df)
-    df = _add_arm_side_hb(df)
+    df = add_hb(df)
     total = len(df)
 
     rows = []
@@ -336,14 +330,7 @@ def pitcher_league_avg_row(conn, season, stand_filter=None):
 
 
 def movement_plot_data(conn, season, pitcher_id, stand_filter=None):
-    """Arm-side-adjusted horizontal break (positive = arm side regardless of
-    pitcher hand) - matches Baseball Savant's convention and the main pitch
-    table. A prior version plotted raw, unadjusted field-relative break
-    instead (a direct request at the time, so a LHP's chart would mirror a
-    same-shaped RHP's) - reverted after that turned out to make a RHP's
-    chart look backwards compared to Savant's own real chart for the same
-    pitcher (raw pfx_x needs the sign flip for RHP specifically; LHP was
-    fine either way, which is why only righties looked wrong)."""
+    """Every pitch's horizontal (see add_hb) and induced vertical break, for the movement plot."""
     df = _load(conn, season, "pitcher_id", pitcher_id, "stand", stand_filter,
                columns=["pitch_type", "pfx_x", "pfx_z", "p_throws"])
     # Same non-competitive pitch types excluded from the pitch table
@@ -356,7 +343,7 @@ def movement_plot_data(conn, season, pitcher_id, stand_filter=None):
     total_n = len(df)
     keep = {pt for pt, g in df.groupby("pitch_type") if len(g) / total_n * 100 >= 1.0}
     df = df[df["pitch_type"].isin(keep)]
-    df = _add_arm_side_hb(df)
+    df = add_hb(df)
     df["HB"] = df["hb"]
     df["IVB"] = df["pfx_z"] * 12
     return df[["pitch_type", "HB", "IVB"]]
@@ -434,14 +421,9 @@ def pitcher_approach_angle_percentile(conn, season, pitcher_id, throws, min_pitc
     release-to-plate centerline, plus a percentile rank against OTHER
     pitchers who throw the same hand (same-season, same `throws`).
 
-    Ranking against the same-hand pool (not literally all LHP, regardless of
-    this pitcher's own hand) is a deliberate deviation from a literal reading
-    of the original ask: LHP release_pos_x runs positive (~0 to 4ft) and RHP
-    runs negative (~-4 to 0ft) - field-relative sign flips with the pitcher's
-    throwing side - so ranking a RHP against the LHP pool would place nearly
-    every RHP near the 0th percentile regardless of how extreme their own
-    angle actually is. Same-hand ranking is the only version of this stat
-    that's meaningful for both LHP and RHP pages.
+    The rank is on distance from the centerline, so a high percentile means a
+    more extreme angle for either hand (release_pos_x itself is negative for
+    most RHP and positive for most LHP).
     """
     import math
 
@@ -459,7 +441,7 @@ def pitcher_approach_angle_percentile(conn, season, pitcher_id, throws, min_pitc
         return None
 
     angle_deg = math.degrees(math.atan2(this_rpx, APPROACH_ANGLE_DISTANCE_FT))
-    percentile = float((pool <= this_rpx).mean() * 100)
+    percentile = float((pool.abs() <= abs(this_rpx)).mean() * 100)
     return {"angle_deg": angle_deg, "percentile": percentile, "n_pool": int(len(pool))}
 
 
@@ -520,9 +502,9 @@ def similar_arm_angle_movement(conn, season, pitcher_id, arm_angles=None, peer_t
     tautological (a pitcher's own points are, by definition, centered near
     their own mean); this instead answers "how does this pitch move
     compared to other pitchers who release it from a similar slot," a real
-    delivery-comparable peer group rather than a self-reference. Same
-    arm-side-adjusted HB convention as movement_plot_data (positive = arm
-    side for either hand).
+    delivery-comparable peer group rather than a self-reference. HB
+    here is positive toward the arm side for either hand, since the peers are
+    lefties and righties together; the caller turns it for a lefty.
 
     `arm_angles` (all_pitcher_arm_angles' output) can be passed in by a
     caller that already has it cached season-wide; computed fresh here
@@ -674,8 +656,6 @@ def field_zone_pcts(conn, season, batter_id, throws_filter=None):
     `locations[i]` is `{x, y, is_hr}`: x/y are hc_x/hc_y converted to
     field-relative feet with home plate at the origin (same transform
     compute_spray_angle already uses)."""
-    from analytics.percentiles import _SPRAY_X0, _SPRAY_Y0, compute_spray_angle
-
     where, params = "WHERE season = ? AND batter_id = ? AND hc_x IS NOT NULL AND hc_y IS NOT NULL", (season, batter_id)
     if throws_filter and throws_filter != "ALL":
         where += " AND p_throws = ?"
@@ -687,10 +667,10 @@ def field_zone_pcts(conn, season, batter_id, throws_filter=None):
         return dict(lf=33.3, cf=33.3, rf=33.3, locations=[], pull_angle=None,
                     highlight_side=None, highlight_opacity=0.0)
 
-    angle = compute_spray_angle(df["hc_x"], df["hc_y"])
+    angle = compute_spray_angle(df["hc_x"], df["hc_y"]) / _SPRAY_SCALE  # true degrees, as the wedges are drawn
     n = len(angle)
-    lf = (angle < -15).sum() / n * 100
-    rf = (angle > 15).sum() / n * 100
+    lf = (angle < -PULL_ZONE_DEG).sum() / n * 100
+    rf = (angle > PULL_ZONE_DEG).sum() / n * 100
 
     hand_adj = np.where(df["stand"] == "R", angle, -angle)
     pull_angle = float(np.mean(hand_adj))
@@ -806,23 +786,13 @@ def player_last_n_games(conn, season, player_id, role, n=5, roles=None):
     # stays sequential on the main thread afterward - sqlite3 connections
     # aren't safely shared across threads, and that part was never the
     # slow part anyway.
-    game_ids = [game_id for game_id, *_ in rows]
-    boxscores = {}
-    if game_ids:
-        with ThreadPoolExecutor(max_workers=min(len(game_ids), 5)) as pool:
-            futures = {pool.submit(fetch_boxscore, gid): gid for gid in game_ids}
-            for future in futures:
-                gid = futures[future]
-                try:
-                    boxscores[gid] = future.result()
-                except Exception:
-                    boxscores[gid] = None  # a network hiccup on one game shouldn't blank the whole card
+    # A box score that fails to load raises: a list with that game missing would be cached as complete. The ones
+    # already read stay cached in boxscore.py.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        boxscores = list(pool.map(fetch_boxscore, [game_id for game_id, *_ in rows]))
 
     out = []
-    for game_id, game_date, inning_topbot in rows:
-        bx = boxscores.get(game_id)
-        if bx is None:
-            continue
+    for (game_id, game_date, inning_topbot), bx in zip(rows, boxscores):
         stats = (pitcher_daily_stats(bx, player_id) if role == "pitcher" else batter_daily_stats(bx, player_id))
         if not stats:
             continue

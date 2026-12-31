@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Player Page - The Whole Nine</title>
+  <title>Player - The Whole Nine</title>
+  <meta name="description" content="Percentiles, pitch movement, spray charts and recent games for every MLB player since 2015." />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&display=swap" />
-  <link rel="stylesheet" href="css/theme.css?v=72" />
+  <link rel="stylesheet" href="css/theme.css?v=73" />
   <style>
     :root {
       /* Accent = forest-light for filled active buttons; must contrast #fff per WCAG AA */
@@ -61,10 +62,7 @@
     footer.caveats { margin-top: 40px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 12px; }
 
     .player-card-stuff { max-width: 460px; flex-shrink: 0; }
-    .stuff-plus-block { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    /* OPTIONAL/EXPLORATORY alt layout for the 4 model plaques - see
-       buildPlusPlaquesAlt/plusBadgeAlt in player.js, not wired in by
-       default. Kept here so it's ready to preview with a one-line swap. */
+    /* The model scores on the player card - see plusBadgeAlt in player-card.js. */
     .plus-scorecard-row { display: flex; gap: 0; border-radius: 8px; overflow: hidden; }
     .plus-scorecard-item { border-left: 4px solid; padding: 4px 16px 4px 10px; background: var(--surface-alt); }
     .plus-scorecard-value { font-size: 22px; font-weight: 800; line-height: 1.1; }
@@ -76,7 +74,7 @@
     /* Similar Players - compact strip at the bottom of the Swing & Field
        card (first pass, batters only), sized to fit the space the spray
        chart's crop freed up rather than growing the card - see
-       buildFieldSprayChart's dynamic viewBox crop in player.js. */
+       buildFieldSprayChart's dynamic viewBox crop in player-swing.js. */
     #similar-players-mount { margin-top: 12px; }
     .sp-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); margin-bottom: 6px; }
     .sp-subtitle { font-size: 10px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-muted); opacity: 0.75; }
@@ -168,7 +166,8 @@
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png" />
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Player Page - The Whole Nine" />
+  <meta property="og:title" content="Player - The Whole Nine" />
+  <meta property="og:description" content="Percentiles, pitch movement, spray charts and recent games for every MLB player since 2015." />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -260,9 +259,15 @@
   <script src="js/gradient.js?v=24"></script>
   <script src="js/nav.js?v=131"></script>
   <script src="js/player-context.js?v=2"></script>
-  <script src="js/player-search.js?v=29"></script>
+  <script src="js/player-search.js?v=30"></script>
   <script src="js/season-buttons.js?v=2"></script>
-  <script src="js/player.js?v=86"></script>
+  <script src="js/player-card.js?v=1"></script>
+  <script src="js/player-movement.js?v=1"></script>
+  <script src="js/player-swing.js?v=1"></script>
+  <script src="js/player-zones.js?v=1"></script>
+  <script src="js/player-right-panel.js?v=1"></script>
+  <script src="js/player-xwoba.js?v=1"></script>
+  <script src="js/player.js?v=87"></script>
 </body>
 </html>
 

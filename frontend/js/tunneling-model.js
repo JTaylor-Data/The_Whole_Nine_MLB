@@ -8,6 +8,7 @@
  * feeds the pair comparison table on each pitcher's own Overview page.
  */
 function leaderboardRows(rows) {
+  if (!rows.length) return `<tr><td colspan="3" class="muted">No qualified pitchers for this season.</td></tr>`;
   return rows
     .map((r) => `<tr><td>${r.name || "#" + r.pitcher_id}${r.team_abbrev ? ` <span class="muted">(${r.team_abbrev})</span>` : ""}</td><td>${r.score.toFixed(1)}</td><td>${r.total_pitches.toLocaleString()}</td></tr>`)
     .join("");
@@ -76,20 +77,29 @@ async function loadPitcherDetail(playerId, name, season) {
 let reportRequestId = 0;
 async function loadReport(season) {
   const requestId = ++reportRequestId;
-  const report = await getJSON(`/api/tunneling/v3/report?season=${season}`);
-  if (requestId !== reportRequestId) return report;
-  renderLeaderboard(report);
-  return report;
+  try {
+    const report = await getJSON(`/api/tunneling/v3/report?season=${season}`);
+    if (requestId === reportRequestId) renderLeaderboard(report);
+  } catch (err) {
+    // Handled here so a failed leaderboard can't stop the search being set up.
+    if (requestId !== reportRequestId) return;
+    document.getElementById("tn-top-table").innerHTML = `<tbody><tr><td>${LOAD_ERROR}</td></tr></tbody>`;
+    document.getElementById("tn-bottom-table").innerHTML = "";
+  }
 }
 
 async function init() {
   let selectedPlayer = null;
+  let reportSeason; // the season the leaderboard shows
 
   const seasonSelect = createSeasonSelect(document.getElementById("season-select"), () => {
+    setParams({ season: seasonSelect.value }, true);
+    reportSeason = seasonSelect.value;
     loadReport(seasonSelect.value);
     if (selectedPlayer) loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, seasonSelect.value);
   });
   const defaultSeason = await seasonSelect.load();
+  reportSeason = defaultSeason;
   await loadReport(defaultSeason);
 
   const search = createPlayerSearch(
@@ -97,29 +107,44 @@ async function init() {
     document.getElementById("player-search-dropdown"),
     (player) => {
       selectedPlayer = player;
+      setParams({ pitcher_id: player.player_id, season: seasonSelect.value }, true);
       loadPitcherDetail(player.player_id, player.name, seasonSelect.value);
     },
     { roleFilter: "pitcher" }
   );
   await search.load(defaultSeason);
 
-  const params = new URLSearchParams(location.search);
-  const urlPitcherId = params.get("pitcher_id");
-  const remembered = PlayerContext.getCurrent();
-  if (urlPitcherId) {
-    selectedPlayer = search.find((p) => p.player_id === Number(urlPitcherId)) || { player_id: Number(urlPitcherId), name: "" };
-    if (selectedPlayer.name) search.setValue(selectedPlayer);
-    const linkedSeason = Number(params.get("season"));
-    if (linkedSeason && linkedSeason !== seasonSelect.value) {
-      seasonSelect.set(linkedSeason);
-      loadReport(linkedSeason);
+  // Rebuilds the page from the address: a shared link, or Back and Forward.
+  function showFromUrl() {
+    const season = Number(getParam("season")) || defaultSeason;
+    seasonSelect.set(season);
+    if (season !== reportSeason) loadReport(season);
+    reportSeason = season;
+    const id = Number(getParam("pitcher_id"));
+    if (!id) {
+      selectedPlayer = null;
+      detailRequestId++; // drops a pitcher still loading
+      document.getElementById("player-search-input").value = "";
+      document.getElementById("tn-status").textContent = "";
+      document.getElementById("tn-pitcher-mount").innerHTML = "";
+      document.getElementById("tn-loading").classList.remove("active");
+      return;
     }
-    loadPitcherDetail(selectedPlayer.player_id, selectedPlayer.name, seasonSelect.value);
-  } else if (remembered && remembered.role === "pitcher") {
-    selectedPlayer = remembered;
-    search.setValue(remembered);
-    loadPitcherDetail(remembered.player_id, remembered.name, seasonSelect.value);
+    const found = search.find((p) => p.player_id === id);
+    const remembered = PlayerContext.getCurrent();
+    selectedPlayer = found || (remembered && remembered.player_id === id ? remembered : { player_id: id, name: "" });
+    if (selectedPlayer.name) search.setValue(selectedPlayer);
+    else document.getElementById("player-search-input").value = "";
+    if (found) PlayerContext.setCurrent(found);
+    loadPitcherDetail(id, selectedPlayer.name, season);
   }
+
+  const remembered = PlayerContext.getCurrent();
+  if (!getParam("pitcher_id") && remembered && remembered.role === "pitcher") {
+    setParams({ pitcher_id: remembered.player_id, season: Number(getParam("season")) || defaultSeason });
+  }
+  window.addEventListener("popstate", showFromUrl);
+  showFromUrl();
 }
 
 document.addEventListener("DOMContentLoaded", init);

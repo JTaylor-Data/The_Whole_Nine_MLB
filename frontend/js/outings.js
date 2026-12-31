@@ -32,29 +32,35 @@
 
   // Delta arrow: positive = up (green), negative = down (red).
   // Threshold 0.05 keeps near-zero deltas from showing arrows.
-  function deltaHtml(d) {
+  function deltaHtml(d, dec = 1) {
     if (d == null) return `<span class="delta delta-zero">—</span>`;
     const abs = Math.abs(d);
     if (abs < 0.05) return `<span class="delta delta-zero">±0</span>`;
     const cls = d > 0 ? "delta-up" : "delta-down";
     const arrow = d > 0 ? "▲" : "▼";
-    const disp = abs < 1 ? abs.toFixed(1) : abs.toFixed(0);
-    return `<span class="delta ${cls}">${arrow}${disp}</span>`;
+    return `<span class="delta ${cls}">${arrow}${abs.toFixed(dec)}</span>`;
   }
-
-  // pfx_x / pfx_z come from the DB in feet; convert to inches for display.
-  function toIn(v) { return v != null ? +(v * 12).toFixed(1) : null; }
 
   // ── URL params ────────────────────────────────────────────────────────────
   function urlParam(k) { return new URLSearchParams(window.location.search).get(k); }
 
+  // Keeps the address on the outing shown. Only the visitor's own picks add a history entry, and only
+  // once the address already names a pitcher, so Back never lands on a blank page.
+  function setAddress(gameId, byUser) {
+    const url = `?player_id=${playerId}&game_id=${gameId}&season=${season}`;
+    if (url === window.location.search) return;
+    history[byUser && urlParam("player_id") ? "pushState" : "replaceState"](null, "", url);
+  }
+
   // ── State ─────────────────────────────────────────────────────────────────
   let playerId   = null;
   let season     = null;
+  let seasonSelect = null;
   let activeSide = "main";
   let lastData   = null;
 
   // ── DOM refs ──────────────────────────────────────────────────────────────
+  const seasonGroup  = () => document.getElementById("outing-season-group");
   const selGroup     = () => document.getElementById("outing-select-group");
   const viewGroup    = () => document.getElementById("outing-viewing-group");
   const sel          = () => document.getElementById("outing-select");
@@ -65,27 +71,41 @@
   // ── Player search ─────────────────────────────────────────────────────────
   async function initSearch() {
     const currentSeason = (await getMeta()).current_season;
-    season = Number(urlParam("season")) || currentSeason;
+    const linkSeason = () => Number(urlParam("season")) || currentSeason;
+    const linkGame = () => urlParam("game_id");
+    seasonSelect = createSeasonSelect(document.getElementById("season-select"),
+      (picked) => loadOutingList(picked, null, true));
     const inputEl    = document.getElementById("outing-player-search");
     const dropdownEl = document.getElementById("outing-player-dropdown");
     const search = createPlayerSearch(inputEl, dropdownEl, async (p, byUser) => {
       playerId = p.player_id;
-      if (byUser) season = currentSeason; // the link's season was for the linked player
-      await loadOutingList();
+      // The link's season and game were for the linked player.
+      await loadOutingList(byUser ? currentSeason : linkSeason(), byUser ? null : linkGame(), byUser);
     }, { roleFilter: "pitcher" });
-    await search.load(season);
+    await search.load();
+
+    sel().onchange = () => { if (sel().value) renderOuting(Number(sel().value), true); };
+    window.addEventListener("popstate", () => {
+      playerId = Number(urlParam("player_id"));
+      const player = search.find((pl) => pl.player_id === playerId);
+      if (player) {
+        search.setValue(player);
+        PlayerContext.setCurrent(player);
+      }
+      loadOutingList(linkSeason(), linkGame());
+    });
 
     const pid = urlParam("player_id");
     if (pid) {
       playerId = Number(pid);
       // selectDefault loads the outings itself when it finds the player.
-      if (!search.selectDefault((pl) => pl.player_id === Number(pid))) await loadOutingList();
+      if (!search.selectDefault((pl) => pl.player_id === Number(pid))) await loadOutingList(linkSeason(), linkGame());
     } else {
       // Auto-load from PlayerContext (when navigated from Player tab)
       const ctx = typeof PlayerContext !== "undefined" && PlayerContext.getCurrent();
       if (ctx && ctx.role === "pitcher") {
         playerId = ctx.player_id;
-        if (!search.selectDefault((pl) => pl.player_id === ctx.player_id)) await loadOutingList();
+        if (!search.selectDefault((pl) => pl.player_id === ctx.player_id)) await loadOutingList(linkSeason(), linkGame());
       } else {
         body().innerHTML = `<div class="empty-state">Outing breakdowns are for pitchers. Search for one to see a start pitch by pitch.</div>`;
       }
@@ -93,7 +113,8 @@
   }
 
   // ── Load outing list for current playerId ────────────────────────────────
-  async function loadOutingList() {
+  // Opens `wantedSeason` if he pitched in it, otherwise his latest season.
+  async function loadOutingList(wantedSeason, gameId, byUser) {
     if (!playerId) return;
     beginLoad();
     const s = sel();
@@ -101,34 +122,38 @@
     selGroup().style.display = "block";
     viewGroup().style.display = "none";
     body().innerHTML = "";
-    s.onchange = () => { if (s.value) renderOuting(Number(s.value)); };
 
     try {
-      const outings = await getJSON(`/api/players/${playerId}/outings?season=${season}`);
-      if (!outings.length) {
+      const seasons = await getJSON(`/api/players/${playerId}/career-seasons?role=pitcher`);
+      seasonGroup().style.display = seasons.length ? "block" : "none";
+      if (!seasons.length) {
         s.innerHTML = `<option value="">No outings found</option>`;
         return;
       }
+      season = seasons.includes(wantedSeason) ? wantedSeason : seasons[0];
+      seasonSelect.filter(seasons);
+      seasonSelect.set(season);
+
+      const outings = await getJSON(`/api/players/${playerId}/outings?season=${season}`);
       s.innerHTML = outings
         .map(o => `<option value="${o.game_id}">${o.label}</option>`)
         .join("");
 
-      const targetGameId = urlParam("game_id");
-      const match = targetGameId && outings.find(o => String(o.game_id) === String(targetGameId));
+      const match = gameId && outings.find(o => String(o.game_id) === String(gameId));
       s.value = match ? match.game_id : outings[0].game_id;
-      await renderOuting(Number(s.value));
+      await renderOuting(Number(s.value), byUser);
     } catch (err) {
       s.innerHTML = `<option value="">${LOAD_ERROR}</option>`;
     }
   }
 
   // ── Render one outing ─────────────────────────────────────────────────────
-  async function renderOuting(gameId) {
+  async function renderOuting(gameId, byUser) {
     beginLoad();
+    setAddress(gameId, byUser);
     activeSide = "main";
     body().innerHTML = `<div class="empty-state">Loading…</div>`;
     viewGroup().style.display = "none";
-    setPageLoading(true);
     try {
       const data = await getJSON(
         `/api/players/${playerId}/outing?game_id=${gameId}&season=${season}`
@@ -144,8 +169,6 @@
       body().innerHTML = buildOutingHtml(data);
     } catch (err) {
       body().innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
-    } finally {
-      setPageLoading(false);
     }
   }
 
@@ -167,6 +190,7 @@
 
       main.onclick = () => {
         if (activeSide === "main") return;
+        beginLoad(); // drops the other pitcher's request if it is still running
         activeSide = "main";
         main.classList.add("active");
         opp.classList.remove("active");
@@ -175,11 +199,11 @@
 
       opp.onclick = async () => {
         if (activeSide === "opp") return;
+        beginLoad();
         activeSide = "opp";
         opp.classList.add("active");
         main.classList.remove("active");
         body().innerHTML = `<div class="empty-state">Loading…</div>`;
-        setPageLoading(true);
         try {
           const oppData = await getJSON(
             `/api/players/${data.opp_pitcher.player_id}/outing?game_id=${data.game_id}&season=${season}`
@@ -187,8 +211,6 @@
           body().innerHTML = buildOutingHtml(oppData);
         } catch (err) {
           body().innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
-        } finally {
-          setPageLoading(false);
         }
       };
     } else {
@@ -226,7 +248,7 @@
     const sl = data.stat_line || {};
     const fmtV = (v, d=1) => v != null ? (+v).toFixed(d) : "—";
     const lineCard = `<div class="pitcher-line-card">
-      <div class="pitcher-line-title">Tonight's Line</div>
+      <div class="pitcher-line-title">Line</div>
       <div class="pitcher-line-stats">
         ${lineStatBox("IP", fmtV(sl.ip))}
         ${lineStatBox("H",  sl.h ?? "—")}
@@ -363,20 +385,16 @@
     const rows = pts.map(pt => {
       const color      = pitchColor(pt.pitch_type);
       const fullName   = pitchFullNameLocal(pt.pitch_type);
-      const avgIvbIn   = toIn(pt.avg_ivb);
-      const ivbDeltaIn = toIn(pt.ivb_delta);
-      const avgHbIn    = toIn(pt.avg_hb);
-      const hbDeltaIn  = toIn(pt.hb_delta);
       const spin       = pt.avg_spin != null ? Math.round(pt.avg_spin) : null;
       const stuffPlus  = pt.stuff_plus != null ? Math.round(pt.stuff_plus) : "—";
       return `<tr>
         <td><span class="pt-chip" style="color:${color};">${fullName}</span></td>
-        <td>${avgIvbIn ?? "—"}</td>
-        <td class="col-divider-right">${deltaHtml(ivbDeltaIn)}</td>
-        <td>${avgHbIn ?? "—"}</td>
-        <td class="col-divider-right">${deltaHtml(hbDeltaIn)}</td>
+        <td>${fmt(pt.avg_ivb)}</td>
+        <td class="col-divider-right">${deltaHtml(pt.ivb_delta)}</td>
+        <td>${fmt(pt.avg_hb)}</td>
+        <td class="col-divider-right">${deltaHtml(pt.hb_delta)}</td>
         <td>${spin ?? "—"}</td>
-        <td>${deltaHtml(pt.spin_delta)}</td>
+        <td>${deltaHtml(pt.spin_delta, 0)}</td>
         <td>${stuffPlus}</td>
       </tr>`;
     }).join("");
@@ -390,7 +408,7 @@
             <th>IVB (in)</th><th class="col-divider-right" title="vs. season avg">±IVB</th>
             <th>HB (in)</th><th class="col-divider-right" title="vs. season avg">±HB</th>
             <th>Spin (rpm)</th><th title="vs. season avg">±Spin</th>
-            <th>Stuff+</th>
+            <th title="Stuff+ for the whole season, not this game">Season Stuff+</th>
           </tr></thead>
           <tbody>${rows}</tbody>
         </table>

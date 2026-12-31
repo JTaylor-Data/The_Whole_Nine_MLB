@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Probable Pitchers - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=72" />
+  <meta name="description" content="Each day's MLB games and starting pitchers, with their recent starts and model scores." />
+  <link rel="stylesheet" href="css/theme.css?v=73" />
   <link rel="stylesheet" href="css/winter-leagues.css?v=3" />
   <style>
     /* ── Matchup of the Day ─────────────────────────────────────── */
@@ -68,6 +69,8 @@
       font-size: 11px; font-weight: 700; color: var(--text-muted);
       letter-spacing: 0.3px;
     }
+
+    .team-runs { font-size: 24px; font-weight: 800; color: var(--text); line-height: 1.2; }
 
     /* ── Venue column ───────────────────────────────────────────── */
     .venue-col {
@@ -174,6 +177,7 @@
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Probable Pitchers - The Whole Nine" />
+  <meta property="og:description" content="Each day's MLB games and starting pitchers, with their recent starts and model scores." />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -187,7 +191,7 @@
     <div class="controls-row">
       <div>
         <span class="control-label">Date</span>
-        <input type="date" id="date-input" />
+        <input type="date" id="date-input" aria-label="Date" />
       </div>
     </div>
 
@@ -195,7 +199,7 @@
       <span class="rs-freeze-banner-icon">&#128197;</span>
       Data includes postseason results.
     </div>
-    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase&&(m.season_phase!=='REGULAR_SEASON'||m.season_started===false)){document.getElementById('rs-freeze-banner').style.display='flex';var y=document.getElementById('rs-freeze-year');if(y)y.textContent=m.current_season;}}).catch(function(){});</script>
+    <script>fetch('/api/meta').then(function(r){return r.json();}).then(function(m){if(m.season_phase==='POSTSEASON'){document.getElementById('rs-freeze-banner').style.display='flex';}}).catch(function(){});</script>
     <div class="freshness-note" id="freshness-note"></div>
     <div id="motd-mount"></div>
     <div id="games-mount"></div>
@@ -206,7 +210,8 @@
   <script src="js/nav.js?v=131"></script>
   <script src="js/winter-leagues.js?v=4"></script>
   <script src="js/spring-games.js?v=2"></script>
-  <script src="js/probable-pitchers.js?v=12"></script>
+  <script src="js/live-scores.js?v=1"></script>
+  <script src="js/probable-pitchers.js?v=13"></script>
 </body>
 </html>
 

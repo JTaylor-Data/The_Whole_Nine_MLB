@@ -16,9 +16,4 @@ MODULES = [p[:-3].replace("/", ".") for p in
 
 @pytest.mark.parametrize("module", MODULES)
 def test_import(module):
-    try:
-        importlib.import_module(module)
-    except ImportError as e:
-        pytest.fail(f"ImportError in {module}: {e}")
-    except Exception:
-        pass  # non-import errors (e.g. missing DB) are acceptable at import time
+    importlib.import_module(module)  # no module needs a database to import, so any error is a real one

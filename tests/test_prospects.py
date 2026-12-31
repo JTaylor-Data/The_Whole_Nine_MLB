@@ -3,7 +3,7 @@ import json
 import sqlite3
 
 from api.routers import prospects
-from pulls.daily.pull_prospects import fetch_splits, season_line
+from pulls.daily.pull_prospects import fetch_splits, played_line, season_line
 
 
 class _Session:
@@ -67,3 +67,9 @@ def test_batting_total_rounds_halves_up_and_adds_the_rounded_parts_of_ops():
 
 def test_one_minor_league_row_needs_no_total():
     assert _stats((2026, "AA", {"g": 1, "outs": 3}))["minors_total"] is None
+
+
+def test_the_list_shows_the_highest_level_played_that_season():
+    seasons = {(2026, "A+"): {"gamesPlayed": 40}, (2026, "AA"): {"gamesPlayed": 70}, (2025, "AAA"): {"gamesPlayed": 9}}
+    assert played_line(seasons, 2026) == {"gamesPlayed": 70}
+    assert played_line(seasons, 2027) is None

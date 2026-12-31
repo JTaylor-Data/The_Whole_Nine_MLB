@@ -1,4 +1,5 @@
 """Morning visit email: what counts as a visit, the owner cookie, and the send-then-delete digest."""
+import logging
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -72,3 +73,10 @@ def test_owner_link_needs_the_key(monkeypatch):
     monkeypatch.setattr(visits, "OWNER_KEY", "")
     with pytest.raises(HTTPException):
         visits.mark_owner("")
+
+
+def test_the_owner_key_stays_out_of_the_access_log(caplog):
+    with caplog.at_level(logging.INFO, logger="uvicorn.access"):
+        logging.getLogger("uvicorn.access").info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "GET",
+                                                 "/api/visits/me?key=s3cret", "1.1", 307)
+    assert "s3cret" not in caplog.text and "/api/visits/me" in caplog.text

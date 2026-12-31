@@ -47,12 +47,15 @@ roster once one exists (that's a real-world roster-move fact, not
 Statcast-derivable) - see the module's ROSTER note below for how that's
 handled instead of being silently faked.
 """
+from datetime import date
+
 import pandas as pd
 import requests
 
 from analytics.boxscore import season_era, season_primary_position
 from analytics.metrics import classify_pitcher_roles
 from analytics.player_page import batter_counting_stats, pitcher_counting_stats
+from config import season_calendar
 
 LINEUP_POSITIONS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
 BENCH_SIZE = 4
@@ -63,6 +66,8 @@ REGULAR_SEASON_GAMES = 162  # a team logging more than this many real games this
 # second-place teams and the next two records, which that year were also the five best records.
 WILD_CARDS = {**dict.fromkeys(range(2012, 2022), 2), 2020: 5}
 WC_RACE_DISPLAY_LIMIT = 10  # the race is only meaningful near the cutline - per direction, the list doesn't need to go past 10
+
+MAX_POSTSEASON_ROSTER = 28  # 26, or 28 in 2020; a longer list is not a submitted postseason roster
 
 # Postseason round roster types stored in the rosters table, in descending
 # recency (WS is most recent, WC is earliest — we always show the most
@@ -893,26 +898,41 @@ def _live_postseason_roster(team_id: int, season: int):
         return set(), None
 
 
+def _postseason_played(conn, season):
+    """Whether real postseason games of `season` have been played: it is over, or the schedule has a game
+    between the end of its regular season and today."""
+    cal = season_calendar.calendar(season)
+    today = date.today()
+    if today > cal["post_end"]:
+        return True
+    return bool(conn.execute("SELECT 1 FROM schedule_games WHERE game_date > ? AND game_date <= ? LIMIT 1",
+                             (cal["regular_end"].isoformat(), today.isoformat())).fetchone())
+
+
 def _find_reported_roster(conn, season, team_id):
     """Look for an actual submitted postseason roster in the rosters table.
 
     Tries each round in descending recency (WS → LCS → DS → WC).  Returns
     (roster_type_key, round_label, pulled_at, player_id_set) for the most
     advanced round that has data, or (None, None, None, set()) if none found.
+
+    The table has no season column: postseason rows are pulled during their own
+    postseason, so the year of pulled_at is the season. Upserts never delete, so
+    only the latest pull's rows count.
     """
     for rtype, label in POSTSEASON_ROUND_TYPES:
         rows = conn.execute(
             """SELECT player_id, pulled_at FROM rosters
-               WHERE team_id = ? AND roster_type = ?
-               ORDER BY pulled_at DESC""",
-            (team_id, rtype),
+               WHERE team_id = ? AND roster_type = ? AND substr(pulled_at, 1, 10) =
+                     (SELECT substr(MAX(pulled_at), 1, 10) FROM rosters WHERE team_id = ? AND roster_type = ?)""",
+            (team_id, rtype, team_id, rtype),
         ).fetchall()
-        if rows:
+        if rows and rows[0][1][:4] == str(season) and len(rows) <= MAX_POSTSEASON_ROSTER:
             return rtype, label, rows[0][1], {r[0] for r in rows}
     return None, None, None, set()
 
 
-def projected_roster(conn, season, team_id, games_played_this_team=None):
+def projected_roster(conn, season, team_id):
     """Lineup / bench / rotation / bullpen for `team_id`.
 
     Data path (tried in order):
@@ -935,19 +955,11 @@ def projected_roster(conn, season, team_id, games_played_this_team=None):
 
     # Postseason: live pull from MLB API (fresher than any DB-cached data).
     # Fall back to the DB if the live call fails, then fall back to projection.
-    # Check schedule_games for postseason games (more reliable than game count,
-    # since teams can finish the regular season with 161 games due to weather/ties).
-    has_postseason_games = bool(conn.execute(
-        "SELECT 1 FROM schedule_games WHERE (home_team_id = ? OR away_team_id = ?) LIMIT 1",
-        (team_id, team_id),
-    ).fetchone())
-    is_postseason = has_postseason_games or bool(
-        games_played_this_team and games_played_this_team >= REGULAR_SEASON_GAMES
-    )
+    is_postseason = _postseason_played(conn, season)
     rtype, round_label, pulled_at, reported_ids = None, None, None, set()
     if is_postseason:
         live_ids, live_at = _live_postseason_roster(team_id, season)
-        if live_ids:
+        if 0 < len(live_ids) <= MAX_POSTSEASON_ROSTER:  # MLB can answer with the whole 40-man list
             reported_ids, pulled_at = live_ids, live_at
             rtype, round_label = "postseason_live", "Postseason"
         else:

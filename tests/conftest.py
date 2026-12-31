@@ -1,61 +1,50 @@
 """
-Pytest configuration and fixtures for MLB Dashboard audit tests.
-Run with: pytest
-A server on port 8010 is started for the run, and stopped after it, unless one is already there.
+Shared fixtures. Tests that ask for `base_url` use TEST_BASE_URL if it is set; otherwise a server of
+their own is started on a free port for the run, and stopped after it.
 """
 import os
+import socket
 import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import urlsplit
 
 import pytest
 import requests
 
-BASE_URL = os.environ.get("TEST_BASE_URL", "http://localhost:8010")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 @pytest.fixture(scope="session")
 def base_url():
-    return BASE_URL
-
-
-@pytest.fixture(scope="session")
-def client():
-    session = requests.Session()
-    session.timeout = 30
-    return session
-
-
-def _server_up():
-    try:
-        requests.get(f"{BASE_URL}/api/meta", timeout=30)
-        return True
-    except requests.ConnectionError:
-        return False
-
-
-def pytest_sessionstart(session):
-    if "TEST_BASE_URL" in os.environ or _server_up():
+    if "TEST_BASE_URL" in os.environ:
+        yield os.environ["TEST_BASE_URL"]
         return
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    port = _free_port()
+    url = f"http://127.0.0.1:{port}"
     log = tempfile.NamedTemporaryFile(prefix="test_server_", suffix=".log", delete=False)
     # SKIP_WARMUP: no scheduler, so the test server never pulls data
-    session.config._server = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "api.main:app", "--port", str(urlsplit(BASE_URL).port)],
-        cwd=root, env={**os.environ, "SKIP_WARMUP": "1"}, stdout=log, stderr=subprocess.STDOUT)
-    for _ in range(120):
-        if session.config._server.poll() is not None:
-            break
-        if _server_up():
-            return
-        time.sleep(1)
-    pytest.exit(f"test server did not start - see {log.name}", returncode=1)
-
-
-def pytest_sessionfinish(session):
-    server = getattr(session.config, "_server", None)
-    if server:
+    server = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "api.main:app", "--port", str(port)],
+        cwd=ROOT, env={**os.environ, "SKIP_WARMUP": "1"}, stdout=log, stderr=subprocess.STDOUT)
+    try:
+        for _ in range(120):
+            if server.poll() is not None:
+                break
+            try:
+                requests.get(f"{url}/api/meta", timeout=30)
+                break
+            except requests.ConnectionError:
+                time.sleep(1)
+        if server.poll() is not None:
+            pytest.exit(f"test server did not start - see {log.name}", returncode=1)
+        yield url
+    finally:
         server.terminate()
         server.wait(timeout=30)

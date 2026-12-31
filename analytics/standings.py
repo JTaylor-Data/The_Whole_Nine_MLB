@@ -48,7 +48,9 @@ def compute_standings(conn, season):
     log = _team_game_log(games_df)
 
     rows = []
-    for team_id, team_log in log.groupby("team_id"):
+    # Every team, so one that has not played yet in the season's first days is listed at 0-0.
+    for team_id in teams_df["team_id"] if len(log) else []:
+        team_log = log[log["team_id"] == team_id]
         wins = int(team_log["won"].sum())
         losses = int(team_log["lost"].sum())
         one_run = team_log[team_log["margin"].abs() == 1]

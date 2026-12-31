@@ -33,6 +33,24 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
   let matches = [];
   let activeIndex = -1;
   if (!inputEl.hasAttribute("aria-label")) inputEl.setAttribute("aria-label", "Search for a player");
+  // A combobox to screen readers: focus stays in the box while the arrows move through the list.
+  inputEl.setAttribute("role", "combobox");
+  inputEl.setAttribute("aria-autocomplete", "list");
+  inputEl.setAttribute("aria-expanded", "false");
+  inputEl.setAttribute("aria-controls", dropdownEl.id);
+  dropdownEl.setAttribute("role", "listbox");
+  dropdownEl.setAttribute("aria-label", "Players");
+
+  function setOpen(open) {
+    dropdownEl.style.display = open ? "block" : "none";
+    inputEl.setAttribute("aria-expanded", String(open));
+    if (!open) inputEl.removeAttribute("aria-activedescendant");
+  }
+
+  function showMessage(text) {
+    dropdownEl.innerHTML = `<div class="player-search-empty" role="option" aria-disabled="true">${text}</div>`;
+    setOpen(true);
+  }
 
   // Accent-fold so typing "Gimenez" or "Munoz" (no diacritics, the common
   // case) still matches "Giménez" / "Muñoz".
@@ -79,6 +97,8 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
   function render(query) {
     const q = fold(query.trim());
     let heading = "";
+    activeIndex = -1;
+    inputEl.removeAttribute("aria-activedescendant");
 
     if (!q) {
       // Empty box: show recent searches instead of dumping the first 40
@@ -90,8 +110,7 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
       matches = recent;
       heading = "Recent Searches";
       if (!matches.length) {
-        dropdownEl.innerHTML = `<div class="player-search-empty">No recent searches</div>`;
-        dropdownEl.style.display = "block";
+        showMessage("No recent searches");
         return;
       }
     } else {
@@ -100,16 +119,16 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
       // full ~1-2K player list.
       matches = closest(q);
       if (!matches.length) {
-        dropdownEl.innerHTML = `<div class="player-search-empty">No matches</div>`;
-        dropdownEl.style.display = "block";
+        showMessage("No matches");
         return;
       }
     }
 
     dropdownEl.innerHTML = playerSearchHeading(heading, ["Pos", "B/T", "Height", "Weight", "MLB years"])
-      + matches.map((p, i) => playerSearchCard(p.team_id, p.name, facts(p), `data-index="${i}"`)).join("");
-    dropdownEl.style.display = "block";
-    activeIndex = -1;
+      + matches.map((p, i) => playerSearchCard(p.team_id, p.name, facts(p),
+        `data-index="${i}" id="${dropdownEl.id}-${i}" role="option" aria-selected="false"`)).join("");
+    dropdownEl.querySelector(".player-search-heading").setAttribute("aria-hidden", "true");
+    setOpen(true);
 
     [...dropdownEl.querySelectorAll(".player-search-item")].forEach((el) => {
       el.addEventListener("mousedown", (e) => {
@@ -121,13 +140,18 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
 
   function updateActive() {
     const items = [...dropdownEl.querySelectorAll(".player-search-item")];
-    items.forEach((el, i) => el.classList.toggle("active", i === activeIndex));
-    if (activeIndex >= 0) items[activeIndex].scrollIntoView({ block: "nearest" });
+    items.forEach((el, i) => {
+      el.classList.toggle("active", i === activeIndex);
+      el.setAttribute("aria-selected", String(i === activeIndex));
+    });
+    if (activeIndex < 0) return;
+    inputEl.setAttribute("aria-activedescendant", items[activeIndex].id);
+    items[activeIndex].scrollIntoView({ block: "nearest" });
   }
 
   function select(p, byUser = false) {
     inputEl.value = `${p.name} (${roleTag(p)})`;
-    dropdownEl.style.display = "none";
+    setOpen(false);
     if (setsCurrent && typeof PlayerContext !== "undefined") PlayerContext.setCurrent(p);
     onSelect(p, byUser);
   }
@@ -141,9 +165,15 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
   // an anonymous listener can never be un-registered.
   const onInput = () => render(inputEl.value);
   const onFocus = () => render(inputEl.value);
-  const onBlur = () => setTimeout(() => { dropdownEl.style.display = "none"; }, 150);
+  const onBlur = () => setTimeout(() => setOpen(false), 150);
   const onKeydown = (e) => {
-    if (dropdownEl.style.display !== "block" || !matches.length) return;
+    if (dropdownEl.style.display !== "block") {
+      // Arrows reopen a list closed with Escape.
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); render(inputEl.value); }
+      return;
+    }
+    if (e.key === "Escape") { setOpen(false); return; }
+    if (!matches.length) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       activeIndex = Math.min(activeIndex + 1, matches.length - 1);
@@ -157,8 +187,6 @@ function createPlayerSearch(inputEl, dropdownEl, onSelect, { roleFilter, setsCur
       // Nothing highlighted: a typed query takes its first match; an empty box (recent searches) does nothing.
       if (activeIndex >= 0) userSelect(matches[activeIndex]);
       else if (inputEl.value.trim()) userSelect(matches[0]);
-    } else if (e.key === "Escape") {
-      dropdownEl.style.display = "none";
     }
   };
   inputEl.addEventListener("input", onInput);

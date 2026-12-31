@@ -1,9 +1,10 @@
-# Season calendar: plan and rules (draft, nothing built)
+# Season calendar: plan and rules (built 2026-12-22)
 
-Replaces the hand-set `SEASON_PHASE` (fly.toml) and the hand-edited `CURRENT_SEASON` with one clock that follows the
-MLB calendar and checks it against the games that actually exist. Mockup: the interactive widget shared in the session.
+One clock that follows the MLB calendar, checked against the games that actually exist, replaced the hand-set
+`SEASON_PHASE` (fly.toml) and the hand-edited `CURRENT_SEASON`. This is the plan as agreed. What the code does today is
+in [09_season_phase_guide.md](../methodology/09_season_phase_guide.md); where it differs from the plan is under As built.
 
-## Why
+## Why (the problems before it was built)
 - `SEASON_PHASE` is flipped by hand and was still POSTSEASON in December.
 - Only four things use it today: the Sunday rescore, injury badges, the "regular season frozen" banner and the
   playoff-roster pull. `should_pull_statcast`, `percentile_pool_live`, `cache_ttl_live_seconds` and
@@ -87,6 +88,7 @@ memory log watched.
 Built as planned: clock (`config/season_calendar.py`), page windows via `/api/meta`, spring training Games view
 (`api/routers/spring_games.py`, `js/spring-games.js`), special-day headers, pull table (`config/pull_schedule.py`),
 year-turn jobs (`api/transitions.py`), injury rule. Differences: the weekly calendar refresh is a pull step; the
-final rescore at winter start is **not** automated, so the email only
-reports the season final; the player-page crash is fixed (`overall_stuff_plus`); the bracket files are untouched, so
-the bracket still errors on an empty season, which the data-confirmed default season avoids.
+final rescore is not a year-turn job (the nightly pull rescores once more when the regular season ends,
+`rescore_due()` in `api/pull.py`), so the winter email only reports the season final; the player-page crash is fixed
+(`overall_stuff_plus`); the bracket files are untouched, so the bracket still errors on an empty season, which the
+data-confirmed default season avoids.

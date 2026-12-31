@@ -4,17 +4,9 @@
  *
  * Sections:
  *   1. Leaderboard (season selector, top-10 / bottom-10)
- *   2. Pitcher lookup (score, percentile, mechanics bars, career table)
+ *   2. Pitcher lookup (score, percentile, career table)
  *   3. Under the hood (4 validation cards + version history)
  */
-
-// ──────────────────────────────────────────────────────── mechanics labels
-const MECH_LABELS = {
-  release_pos_x_as:  "Release side (arm side)",
-  release_pos_z:     "Release height",
-  release_extension: "Extension",
-  arm_angle:         "Arm angle",
-};
 
 // ──────────────────────────────────────────────────────── color helpers
 function scoreColor(v) {
@@ -35,15 +27,6 @@ function fmtScore(v) {
   if (v == null) return "—";
   return Math.round(v).toString();
 }
-
-// ──────────────────────────────────────────────────────── URL state
-const params = new URLSearchParams(location.search);
-function setParam(k, v) {
-  if (v == null || v === "") params.delete(k); else params.set(k, String(v));
-  const url = location.pathname + (params.toString() ? "?" + params.toString() : "");
-  history.replaceState(null, "", url);
-}
-function getParam(k) { return params.get(k); }
 
 // ──────────────────────────────────────────────────────── state
 let _leaderboard = null;   // { season, available_seasons, pitchers }
@@ -111,11 +94,26 @@ function renderLeaderboard(lb) {
   cap.textContent = `${lb.season} • ${sorted.length} qualified pitchers (≥300 pitches)`;
 }
 
+// A failure is shown here and returns null, so it can't stop the rest of the page.
+async function showLeaderboard(season) {
+  try {
+    const lb = await loadLeaderboard(season);
+    renderLeaderboard(lb);
+    return lb;
+  } catch (e) {
+    console.error("Deception+ leaderboard load failed:", e);
+    document.getElementById("dc-lb-top").innerHTML = `<div class="dc-lookup-status">${LOAD_ERROR}</div>`;
+    document.getElementById("dc-lb-bot").innerHTML = "";
+    document.getElementById("dc-lb-caption").textContent = "";
+    return null;
+  }
+}
+
 // ──────────────────────────────────────────────────────── season selector
 function buildSeasonSelector(available, current, selId, onChange) {
   const sel = document.getElementById(selId);
   sel.innerHTML = "";
-  for (const s of [...available].reverse()) {
+  for (const s of [...available].sort((a, b) => b - a)) { // newest first
     const opt = document.createElement("option");
     opt.value = s;
     opt.textContent = s;
@@ -130,6 +128,13 @@ let _pitcherRequestId = 0; // a late answer for an earlier pitcher is dropped
 async function selectPitcher(pitcherId, season) {
   const requestId = ++_pitcherRequestId;
   _currentPitcher = pitcherId;
+  // The season menu belongs to one pitcher; picking another year of the same one keeps it.
+  const seasonSel = document.getElementById("dc-pitcher-season-sel");
+  if (seasonSel.dataset.pitcher !== String(pitcherId)) {
+    seasonSel.parentElement.style.display = "none";
+    seasonSel.innerHTML = "";
+    seasonSel.onchange = null;
+  }
   const mount = document.getElementById("dc-pitcher-mount");
   const status = document.getElementById("dc-pitcher-status");
   const loadingBar = document.getElementById("dc-loading");
@@ -164,6 +169,8 @@ async function selectPitcher(pitcherId, season) {
   if (data.available_seasons) {
     buildSeasonSelector(data.available_seasons, data.season, "dc-pitcher-season-sel",
       (s) => selectPitcher(pitcherId, s));
+    seasonSel.dataset.pitcher = pitcherId;
+    seasonSel.parentElement.style.display = "";
   }
 
   // Score headline
@@ -178,40 +185,8 @@ async function selectPitcher(pitcherId, season) {
   const unqMsg = document.getElementById("dc-unqualified-msg");
   unqMsg.style.display = data.qualified ? "none" : "block";
 
-  // Mechanics bars (percentile bars from league data)
-  renderMechBars(data);
-
   // Career/season table — fetch all seasons this pitcher has
   await renderCareerTable(pitcherId, data.season, data.available_seasons || [data.season]);
-}
-
-// Release-point averages of one pitcher. The API may leave them out, and then a note says so.
-function renderMechBars(data) {
-  const el = document.getElementById("dc-mech-bars");
-  el.innerHTML = "";
-  // data.percentile is the score percentile; for mechanics we show raw values if available
-  // If the API doesn't return per-feature percentiles, show a note
-  const mechKeys = Object.keys(MECH_LABELS);
-  const hasMech = mechKeys.some(k => data[k] != null);
-  if (!hasMech) {
-    el.innerHTML = `<div style="font-size:12.5px;color:var(--text-muted);">Mechanics breakdown not available in this version.</div>`;
-    return;
-  }
-  for (const [key, label] of Object.entries(MECH_LABELS)) {
-    const val = data[key];
-    if (val == null) continue;
-    const pct = Math.min(100, Math.max(0, data[key + "_pct"] ?? 50));
-    const row = document.createElement("div");
-    row.className = "dc-mech-row";
-    row.innerHTML = `
-      <div class="dc-mech-label">${label}</div>
-      <div class="dc-mech-track">
-        <div class="dc-mech-fill" style="width:${pct}%"></div>
-      </div>
-      <div class="dc-mech-val">${typeof val === 'number' ? val.toFixed(1) : val}</div>
-    `;
-    el.appendChild(row);
-  }
 }
 
 async function renderCareerTable(pitcherId, currentSeason, availableSeasons) {
@@ -268,24 +243,15 @@ async function wirePlayerSearch() {
   loadVersionMeta();
 
   // Load leaderboard
-  let lb;
-  try {
-    lb = await loadLeaderboard(getParam("season"));
-  } catch(e) {
-    console.error("Deception+ leaderboard load failed:", e);
-    return;
-  }
+  const lb = await showLeaderboard(getParam("season"));
+  const available = lb ? lb.available_seasons || [lb.season] : [];
+  _currentSeason = lb ? lb.season : null;
 
-  const available = lb.available_seasons || [lb.season];
-  _currentSeason = lb.season;
-
-  buildSeasonSelector(available, _currentSeason, "dc-season-sel", async (s) => {
+  buildSeasonSelector(available, _currentSeason, "dc-season-sel", (s) => {
     _currentSeason = s;
     setParam("season", s);
-    const newLb = await loadLeaderboard(s);
-    renderLeaderboard(newLb);
+    showLeaderboard(s);
   });
-  renderLeaderboard(lb);
 
   // Also wire pitcher lookup season selector initially
   buildSeasonSelector(available, _currentSeason, "dc-pitcher-season-sel", (s) => {

@@ -7,16 +7,8 @@ so the server starts accepting requests immediately; requests that land
 before warmup finishes still work, they just recompute (and cache) on
 demand like before.
 
-Score-cache parquets
---------------------
-Stuff+/Location+ raw-prediction parquets (written by
-tools/maintenance/rescore_models.py; in season the Sunday 4 AM refresh rescores the current year) are injected
-into each model's module-level raw-predictions cache at warmup time.  This
-means the @ttl_cache wrappers (_stuff_plus_table, _location_raw_predictions_table)
-run their normal aggregation logic but find the expensive LightGBM step already done — cutting cold-start model scoring
-from ~90s to effectively zero.  If a parquet is missing (first deploy, or
-between a model-version bump and the next weekly rescore) the functions fall
-back to live scoring exactly as before.
+Stuff+ and Location+ need no loading step: they read a small saved table per season on first use (see
+analytics/score_parquet_cache.py).
 """
 import ctypes
 import gc
@@ -85,7 +77,6 @@ def _trim_memory():
         except Exception:
             pass
 
-from analytics.score_parquet_cache import score_path
 from api import boot_watch  # boot watch: unplug here
 from api.db import DB_PATH
 
@@ -97,54 +88,6 @@ SPLITS = [None, "L", "R"]
 # are now served from disk-persisted percentile pools (see analytics/percentile_cache.py)
 # so their first-request cost is near zero once built.
 
-# Parquet-injected raw predictions are given a long TTL so they stay warm
-# for the full day and aren't evicted before the API-layer TTL cache expires.
-_PARQUET_TTL = 14 * 3600  # 14 hours — longer than api/cache.py's 12h TTL
-
-
-def _inject_stuff_parquet(season: int):
-    """Load Stuff+ raw predictions from parquet into stuff_model's cache so
-    compute_stuff_plus/compute_stuff_plus_by_stand skip LightGBM scoring."""
-    try:
-        import pandas as pd
-        from analytics.stuff_model import STUFF_ACTIVE_VERSION, _raw_predictions_cache
-        path = score_path(f"stuff_plus_{STUFF_ACTIVE_VERSION}_{season}.parquet")
-        if not path.exists():
-            return False
-        df = pd.read_parquet(path)
-        _raw_predictions_cache[(STUFF_ACTIVE_VERSION, season)] = (df, _time.monotonic() + _PARQUET_TTL)
-        log.info("stuff %s %s: loaded from parquet (%s rows)", STUFF_ACTIVE_VERSION, season, f"{len(df):,}")
-        return True
-    except Exception as e:
-        log.warning("stuff parquet %s load failed: %s", season, e)
-        return False
-
-
-def _inject_location_parquet(season: int):
-    """Load Location+ raw predictions from parquet into location_v3_model's cache."""
-    try:
-        import pandas as pd
-        from analytics import location_v3_model
-        path = score_path(f"location_plus_v3_{season}.parquet")
-        if not path.exists():
-            return False
-        df = pd.read_parquet(path)
-        location_v3_model._cache[f"raw_v3_{season}"] = (df, _time.monotonic() + _PARQUET_TTL)
-        log.info("location v3 %s: loaded from parquet (%s rows)", season, f"{len(df):,}")
-        return True
-    except Exception as e:
-        log.warning("location parquet %s load failed: %s", season, e)
-        return False
-
-
-def _inject_all_parquets(seasons):
-    """Pre-load parquets for the given seasons before TTL-cache warmup runs.
-    Returns (stuff_ok, loc_ok) booleans for each season in order, but
-    in practice we just log and fall through — missing parquets are fine."""
-    for season in seasons:
-        _inject_stuff_parquet(season)
-        _inject_location_parquet(season)
-
 
 def _warm_featured_players(conn, season, n_by_war=0, n_performers=1):
     """The player page is the landing page, so the players a visitor is most likely to open are warmed
@@ -152,6 +95,7 @@ def _warm_featured_players(conn, season, n_by_war=0, n_performers=1):
     locations / hit zones, rolling xwOBA. They are today's top performers (the page opens on the
     first) and the leaders in WAR. Bounded (only the landing player by default: warming 14 players ran the 1 GB production machine out of memory) so it cannot
     threaten the 1 GB machine; each player is guarded so one failure doesn't stop the rest."""
+    from api import player_data as _pd
     from api.routers import heatmaps as _hm, hitzones as _hz, players as _pl, similar_players as _sp
     from api.routers.top_performers import _leaderboard
 
@@ -160,7 +104,7 @@ def _warm_featured_players(conn, season, n_by_war=0, n_performers=1):
     if latest:
         for e in (_leaderboard(conn, latest).get("entries") or [])[:n_performers]:
             wanted.append((int(e["player_id"]), e.get("role")))
-    roles = _pl._pitcher_roles(conn, season)
+    roles = _pd._pitcher_roles(conn, season)
     for col, role in (("war_batting", "batter"), ("war_pitching", "pitcher")):
         rows = conn.execute(
             f"SELECT player_id FROM player_advanced_stats WHERE season = ? AND {col} IS NOT NULL "
@@ -177,7 +121,7 @@ def _warm_featured_players(conn, season, n_by_war=0, n_performers=1):
             for split in ("ALL", "L", "R"):
                 for _ in _pl._build_player_steps(conn, pid, role, split, season):
                     pass
-            _pl._last_5_games(conn, season, pid, role)
+            _pd._last_5_games(conn, season, pid, role)
             _sp.get_similar_players(pid, role=role, season=season, top_n=3, conn=conn)
             if role == "pitcher":
                 for hand in ("L", "R"):
@@ -205,13 +149,13 @@ def _warm(conn, full):
     refresh paying for splits that may not get viewed at all this session."""
     failed = []
     from api.routers.heatmaps import _league_command_pool
-    from api.routers.players import (
-        _all_players, _all_pitcher_arm_angles, _approach_angle_pool, _offseason_picks, _peer_movement_table, _batter_pool, _league_avg_batter_row,
+    from api.player_data import (
+        _all_pitcher_arm_angles, _approach_angle_pool, _peer_movement_table, _batter_pool, _league_avg_batter_row,
         _pitcher_league_avg_row, _pitcher_pool, _pitcher_pool_unqualified, _pitcher_roles, _stuff_plus_by_stand_table, _stuff_plus_table,
         _tunneling_plus_season,
     )
+    from api.routers.players import _all_players, _offseason_picks
     from api.routers.deception_report import REPORT_SEASON as DECEPTION_REPORT_SEASON, _raw_predictions_table as _deception_raw_predictions_table
-    from api.routers.location_report import _raw_predictions_table as _location_raw_predictions_table
     from api.routers.similar_players import (
         _pitcher_arsenal_pool, _pitcher_hands, _similarity_pool_hitters, _similarity_pool_pitchers,
     )
@@ -232,7 +176,7 @@ def _warm(conn, full):
         from api.routers.career import (
             _season_batter_hr_counts, _season_pitcher_k_counts,
         )
-        from api.routers.players import _league_avg_xwoba, _league_swing_profile
+        from api.player_data import _league_avg_xwoba, _league_swing_profile
         from api.routers.prospects import _farm_rankings, _teams_with_prospects, _top100
         from api.routers.roster_board import _boards as _roster_boards
         from api.routers.stuff_model_report import _stuff_leaderboard_overall
@@ -242,8 +186,6 @@ def _warm(conn, full):
         def phase_inputs():
             # Disk check for complete-season percentile pools (missing ones are built lazily).
             preload_complete_seasons(conn)
-            # Only the CURRENT season's parquets are injected eagerly; past seasons load on demand.
-            _inject_all_parquets([season])
 
         def phase_player_page_core():
             _stuff_plus_table(conn, season)
@@ -293,7 +235,6 @@ def _warm(conn, full):
 
         def phase_models_and_leaderboards():
             _deception_raw_predictions_table(conn, DECEPTION_REPORT_SEASON)
-            _location_raw_predictions_table(conn, season)
             _stuff_leaderboard(conn, season)
             for n in (10, 15):
                 _stuff_leaderboard_overall(conn, season, n)

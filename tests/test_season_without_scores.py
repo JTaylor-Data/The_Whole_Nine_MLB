@@ -6,8 +6,8 @@ from analytics import stuff_model
 
 
 def test_empty_stuff_tables_look_like_full_ones(monkeypatch):
-    monkeypatch.setattr(stuff_model, "_raw_predictions",
-                        lambda conn, season: pd.DataFrame(columns=["pitcher_id", "pitch_type", "stand", "pred"]))
+    empty = pd.DataFrame(columns=["pitcher_id", "pitch_type", "stand", "pred"])
+    monkeypatch.setattr(stuff_model, "season_table", lambda model, season, summarise, score=None: summarise(empty))
     table = stuff_model.compute_stuff_plus(None, 2015)
     assert table.index.names == ["pitcher_id", "pitch_type"]
     assert stuff_model.compute_stuff_plus_by_stand(None, 2015).index.names == ["pitcher_id", "pitch_type", "stand"]

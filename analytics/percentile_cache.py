@@ -72,7 +72,7 @@ def _season_row_count(conn: sqlite3.Connection, season: int) -> int:
 # definition, a threshold, a column). It used to be a hash of the file's raw bytes, so even a
 # comment edit renamed every pool file: on the next boot the app treated them all as stale,
 # deleted them and rebuilt them on demand (slow, and enough memory to get the machine killed).
-POOL_CODE_VERSION = "savant-definitions-4"
+POOL_CODE_VERSION = "savant-definitions-5"
 
 
 def _pool_version(conn: sqlite3.Connection, season: int) -> str:
@@ -170,7 +170,7 @@ def get_or_build_pool(conn: sqlite3.Connection, season: int, player_type: str,
     """Load from disk if available, otherwise build once (single-flight) and persist.
 
     This is the entry point called by the modified _pitcher_pool / _batter_pool wrappers
-    in api/routers/players.py for complete (past) seasons.
+    in api/player_data.py for complete (past) seasons.
 
     min_override: passed through to the percentile_metrics function if set
     (used for the threshold=0 unqualified pools which are NOT persisted).

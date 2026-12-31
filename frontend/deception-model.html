@@ -4,13 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Deception+ - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=72" />
+  <meta name="description" content="Deception+: how much a delivery fools hitters beyond the pitches themselves. Leaderboard and pitcher lookup." />
+  <link rel="stylesheet" href="css/theme.css?v=73" />
   <style>
     /* -- Page-level layout -- */
 
     /* -- Header band -- */
     .dc-header   { margin: 20px 0 6px; }
     .dc-title    { font-size: 24px; font-weight: 800; color: var(--forest-dark); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .dc-title h1 { font: inherit; margin: 0; }
     .dc-badge    { font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px; padding: 3px 9px; border-radius: 12px; background: var(--bark-tint); color: var(--bark-dark); white-space: nowrap; }
     .dc-blurb    { font-size: 13.5px; color: var(--text-muted); line-height: 1.6; margin: 10px 0 4px; max-width: 860px; }
     .dc-scale-box { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: var(--text); line-height: 1.55; margin: 12px 0 0; max-width: 860px; }
@@ -41,13 +43,6 @@
     .dc-summary-pct    { font-size: 13.5px; font-weight: 700; color: var(--forest); }
     .dc-unqualified    { font-size: 12.5px; color: var(--bark); font-weight: 600; margin-top: 4px; }
 
-    /* Mechanics bars */
-    .dc-mech-row { display: grid; grid-template-columns: 160px 1fr 60px; align-items: center; gap: 8px; margin-bottom: 6px; }
-    .dc-mech-label { font-size: 12.5px; color: var(--text); }
-    .dc-mech-track { position: relative; background: #e9e7df; border-radius: 6px; height: 12px; }
-    .dc-mech-fill  { position: absolute; top: 0; left: 0; height: 12px; border-radius: 6px; background: var(--forest); }
-    .dc-mech-val   { font-size: 12px; font-weight: 700; text-align: right; }
-
     /* Career season table */
     .dc-career-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .dc-career-table th { text-align: right; font-size: 11.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.3px; padding: 4px 8px 6px; border-bottom: 2px solid var(--border); }
@@ -74,6 +69,7 @@
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Deception+ - The Whole Nine" />
+  <meta property="og:description" content="Deception+: how much a delivery fools hitters beyond the pitches themselves. Leaderboard and pitcher lookup." />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -86,7 +82,7 @@
     <!-- HEADER -->
     <div class="dc-header">
       <div class="dc-title">
-        Deception+
+        <h1>Deception+</h1>
         <span class="dc-badge" id="dc-version-badge">v2</span>
       </div>
       <p class="dc-blurb">
@@ -115,13 +111,13 @@
         <div style="min-width:320px;flex:1;max-width:420px;">
           <span class="control-label">Pitcher</span>
           <div class="player-search">
-            <input type="text" class="player-search-input" id="dc-pitcher-input" placeholder="Search A Player" autocomplete="off" />
+            <input type="text" class="player-search-input" id="dc-pitcher-input" aria-label="Search a player" placeholder="Search A Player" autocomplete="off" />
             <div class="player-search-dropdown" id="dc-pitcher-dropdown"></div>
           </div>
         </div>
         <div>
           <span class="control-label">Season</span>
-          <select id="dc-pitcher-season-sel" class="control-select"></select>
+          <select id="dc-pitcher-season-sel" class="control-select" aria-label="Season"></select>
         </div>
       </div>
       <div class="loading-bar" id="dc-loading"><div class="loading-bar-fill"></div></div>
@@ -138,12 +134,6 @@
           <div id="dc-unqualified-msg" class="dc-unqualified" style="display:none;">
             Under the 300-pitch minimum, so read this with caution.
           </div>
-        </div>
-
-        <!-- Mechanics inputs vs league percentiles -->
-        <div style="margin-bottom:16px;">
-          <div style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;margin-bottom:8px;">Mechanics vs League</div>
-          <div id="dc-mech-bars"></div>
         </div>
 
         <!-- Season history -->
@@ -167,7 +157,7 @@
       <div class="dc-controls">
         <div>
           <span class="control-label">Season</span>
-          <select id="dc-season-sel" class="control-select"></select>
+          <select id="dc-season-sel" class="control-select" aria-label="Leaderboard season"></select>
         </div>
         <div id="dc-lb-caption" class="dc-lb-caption" style="margin-top:18px;"></div>
       </div>
@@ -197,9 +187,10 @@
   </div><!-- /page -->
 
   <script src="js/api.js?v=23"></script>
+  <script src="js/url-state.js?v=1"></script>
   <script src="js/nav.js?v=131"></script>
   <script src="js/player-context.js?v=2"></script>
-  <script src="js/player-search.js?v=29"></script>
-  <script src="js/deception-model.js?v=12"></script>
+  <script src="js/player-search.js?v=30"></script>
+  <script src="js/deception-model.js?v=13"></script>
 </body>
 </html>

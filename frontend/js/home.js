@@ -25,6 +25,7 @@ const HM_MODELS = [
     (s) => `/api/deception/leaderboard?season=${s}&n=3`, (d) => d.pitchers, "deception_plus"],
 ];
 
+const hmAllGames = (n) => (n === 1 ? "1 game" : `All ${n} games`);
 const hmId = (id) => document.getElementById(id);
 const hmTry = (promise) => promise.catch(() => null);
 const hmImg = (src, cls = "") => `<img class="${cls}" src="${src}" alt="" onerror="this.style.visibility='hidden'" />`;
@@ -157,7 +158,7 @@ async function hmStarters() {
   const starter = (team, p) => `<span>${hmLogo(team.team_id)}${p ? escHtml(p.name.split(" ").slice(1).join(" ") || p.name) : "TBD"}
     ${stuff(p) ? `<b class="hm-chip" style="background:${hmPlusColor(stuff(p))}">${stuff(p).toFixed(0)}</b>` : ""}</span>`;
   const best = [...games].sort((a, b) => total(b) - total(a)).slice(0, HM_ROWS);
-  return hmCard(hmHead("Today's starters <small>Stuff+</small>", `All ${games.length} games`, "probable-pitchers.html"),
+  return hmCard(hmHead("Today's starters <small>Stuff+</small>", hmAllGames(games.length), "probable-pitchers.html"),
     `<ul class="hm-games">${best.map((g) => `<li>${starter(g.away_team, g.away_probable)}${starter(g.home_team, g.home_probable)}
       <em>${escHtml((g.game_time_et || "").replace(" ET", ""))}</em></li>`).join("")}</ul>`);
 }
@@ -168,7 +169,7 @@ async function hmWinterGames(day) {
   const order = { live: 0, scheduled: 1, final: 2 };
   const team = (t) => `<span>${hmWinterLogo(t.team_id)}${escHtml(t.name.replace(/^.* del? | Orientales$/, ""))}${t.runs == null ? "" : `<b>${t.runs}</b>`}</span>`;
   const next = [...games].sort((a, b) => order[a.state] - order[b.state]).slice(0, HM_ROWS);
-  return hmCard(hmHead("Winter league games", `All ${games.length} games`, "probable-pitchers.html"),
+  return hmCard(hmHead("Winter league games", hmAllGames(games.length), "probable-pitchers.html"),
     `<ul class="hm-games">${next.map((g) => `<li>${team(g.away)}${team(g.home)}<em>${escHtml(g.status.replace(" ET", ""))}</em></li>`).join("")}</ul>`);
 }
 

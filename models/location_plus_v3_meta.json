@@ -94,7 +94,7 @@
     "split_half_300": 0.8145
   },
   "rv_table_version": "count_specific_v3",
-  "rv_table_path": "C:\\Users\\joshs\\Desktop\\mlb_dashboard\\diagnostics\\location_v3\\count_rv_table.json",
+  "rv_table_path": "diagnostics/location_v3/count_rv_table.json",
   "model_hashes": {
     "xswing": "3e069dff8b52a427",
     "xcs": "9330c188a3160f47",

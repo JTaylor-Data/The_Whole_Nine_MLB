@@ -12,7 +12,7 @@ const seasonSelect = createSeasonSelect(document.getElementById("season-select")
 });
 
 function logoImg(teamId, size) {
-  return `<img class="team-logo" src="https://www.mlbstatic.com/team-logos/${teamId}.svg" onerror="this.style.display='none'" style="width:${size}px; height:${size}px;" />`;
+  return `<img class="team-logo" alt="" src="https://www.mlbstatic.com/team-logos/${teamId}.svg" onerror="this.style.display='none'" style="width:${size}px; height:${size}px;" />`;
 }
 
 // Indices (not team_ids) of the top `n` entries by `key`, ranked `dir`
@@ -67,7 +67,7 @@ function rosterHtml(data) {
       + ". Stats are from the regular season.";
   } else if (data.is_real_postseason_roster) {
     label = "Playoff Roster (Estimated)";
-    note = "Estimated from regular-season playing time. The official roster isn't in yet.";
+    note = "Estimated from regular-season playing time. Not the official roster.";
   } else {
     label = "Projected Playoff Roster";
     note = "Estimated from this season's playing time. Injured players are left out.";
@@ -79,7 +79,7 @@ function rosterHtml(data) {
 
   return `
     <div class="card">
-      <div class="roster-title">${label}</div>
+      <h1 class="roster-title">${label}</h1>
       <div class="muted" style="font-size:11px; margin-bottom:14px;">${note}</div>
 
       <div class="roster-section-title">Lineup <span class="muted" style="font-weight:400;">- top 3 bats by WAR highlighted</span></div>
@@ -94,7 +94,7 @@ function rosterHtml(data) {
         <tbody>${data.bench.length ? data.bench.map((b) => batterRowHtml(b, false)).join("") : '<tr><td colspan="7" class="muted">No bench candidates found.</td></tr>'}</tbody>
       </table>
 
-      <div class="roster-section-title">Rotation (Top 3) <span class="muted" style="font-weight:400;">- best WAR highlighted</span></div>
+      <div class="roster-section-title">Rotation${data.roster_round_label ? "" : " (Top 3)"} <span class="muted" style="font-weight:400;">- best WAR highlighted</span></div>
       <table class="data-table" style="margin-bottom:18px;">
         <thead><tr><th>Player</th><th>IP</th><th>GS</th><th>ERA</th><th>K%</th><th>BB%</th><th>WAR</th></tr></thead>
         <tbody>${data.rotation.length ? data.rotation.map((p, i) => pitcherRowHtml(p, "gs", topRotation.has(i))).join("") : '<tr><td colspan="7" class="muted">No starters found.</td></tr>'}</tbody>
@@ -144,6 +144,9 @@ async function loadTeams() {
       await loadRoster();
     };
     await loadRoster();
+  } catch (err) {
+    document.getElementById("team-picker-mount").innerHTML = "";
+    document.getElementById("roster-mount").innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
   } finally {
     setPageLoading(false);
   }
@@ -153,11 +156,14 @@ async function loadRoster() {
   beginLoad();
   const mount = document.getElementById("roster-mount");
   mount.innerHTML = `<div class="empty-state">Loading roster...</div>`;
-  const data = await getJSON(`/api/playoffs/roster?team_id=${state.teamId}&season=${state.season}`);
-  mount.innerHTML = rosterHtml(data);
+  try {
+    mount.innerHTML = rosterHtml(await getJSON(`/api/playoffs/roster?team_id=${state.teamId}&season=${state.season}`));
+  } catch (err) {
+    mount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
+  }
 }
 
 (async function init() {
-  state.season = await seasonSelect.load();
+  state.season = await seasonSelect.load().catch(() => state.season);
   await loadTeams();
 })();

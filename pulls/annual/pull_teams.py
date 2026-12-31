@@ -6,12 +6,13 @@ re-running - just once, or after an offseason realignment.
 Usage:
     python pulls/annual/pull_teams.py [SEASON]   # defaults to 2026
 """
+import os
 import sqlite3
 import sys
 
 import requests
 
-DB_PATH = "mlb_data.db"
+DB_PATH = os.environ.get("DB_PATH", "mlb_data.db")
 import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent.parent))

@@ -28,6 +28,9 @@ function foldText(s) {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+// The stored address asks MLB for a 360px photo; ask for about twice the size it is shown at.
+const headshot = (p, width) => (p.headshot_url || "").replace("/w_360/", `/w_${width}/`);
+
 /* ---------- League Wide / Team Specific player list ---------- */
 
 function statCells(p) {
@@ -51,7 +54,7 @@ function statCells(p) {
 function subLineHtml(p) {
   if (state.view === "league") {
     const logo = `https://www.mlbstatic.com/team-logos/${p.team_id}.svg`;
-    return `<img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name || ""}</span> &nbsp;&#183;&nbsp; ETA ${p.eta ?? "-"}`;
+    return `<img class="team-logo" alt="" loading="lazy" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name || ""}</span> &nbsp;&#183;&nbsp; ETA ${p.eta ?? "-"}`;
   }
   return `Age ${p.age ?? "-"} &nbsp;&#183;&nbsp; ETA ${p.eta ?? "-"}`;
 }
@@ -73,7 +76,7 @@ function prospectRowHtml(rank, p) {
   return `
     <div class="${classes.join(" ")}" tabindex="0" role="button" data-mlb-id="${p.mlb_id}">
       <div class="prospect-rank">${rank}</div>
-      <img class="prospect-headshot" src="${p.headshot_url}" onerror="this.style.visibility='hidden'" />
+      <img class="prospect-headshot" src="${headshot(p, 96)}" alt="${escHtml(p.name)}" loading="lazy" onerror="this.style.visibility='hidden'" />
       <div class="prospect-name-block">
         <div class="prospect-name">${p.name}</div>
         <div class="prospect-sub">${subLineHtml(p)}</div>
@@ -125,6 +128,7 @@ async function loadLeagueWide() {
 }
 
 async function loadTeamSpecific() {
+  if (state.teamId == null) await loadTeamOptions(); // the list of teams failed to load earlier
   if (state.teamId == null) return;
   const data = await getJSON(`/api/prospects/team?team_id=${state.teamId}`);
   renderList(data.prospects, "org_rank");
@@ -144,7 +148,7 @@ async function loadFarmRankings() {
       return `
         <tr class="farm-row ${t.farm_rank === 1 ? "farm-best" : ""}" tabindex="0" data-team-id="${t.team_id}">
           <td class="center-col"><span class="farm-rank-badge">${t.farm_rank}</span></td>
-          <td><img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /></td>
+          <td><img class="team-logo" alt="" loading="lazy" src="${logo}" onerror="this.style.visibility='hidden'" /></td>
           <td class="farm-team-cell"><span class="team-card-link" data-teamcard-id="${t.team_id}">${t.team_name}</span></td>
           <td class="center-col farm-score-cell">${t.score}</td>
           <td class="center-col">${t.top100_count}</td>
@@ -194,11 +198,11 @@ function prospectPerformerRowHtml(rank, entry) {
   return `
     <div class="performer-row prospect-row" tabindex="0" role="button" data-mlb-id="${entry.mlb_id}" style="background:${bg}; cursor:pointer;">
       <div class="performer-rank">${rank}</div>
-      <img class="prospect-headshot" style="width:42px; height:42px;" src="${entry.headshot_url}" onerror="this.style.visibility='hidden'" />
+      <img class="prospect-headshot" style="width:42px; height:42px;" src="${headshot(entry, 96)}" alt="${escHtml(entry.name)}" loading="lazy" onerror="this.style.visibility='hidden'" />
       <div>
         <div class="performer-name">${entry.name}</div>
         <div class="performer-sub">
-          <img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" />
+          <img class="team-logo" alt="" loading="lazy" src="${logo}" onerror="this.style.visibility='hidden'" />
           ${roleTag} &nbsp;&#183;&nbsp; ${entry.level || "-"} &nbsp;&#183;&nbsp; ${entry.opponent}
         </div>
       </div>
@@ -288,7 +292,7 @@ function scoutingCardHtml(p, data) {
   const header = `
     <div class="scouting-card-header">
       ${closeBtn}
-      <img class="scouting-headshot" src="${p.headshot_url}" onerror="this.style.visibility='hidden'" />
+      <img class="scouting-headshot" src="${headshot(p, 144)}" alt="${escHtml(p.name)}" onerror="this.style.visibility='hidden'" />
       <div>
         <div class="prospect-name">${p.name}</div>
         <div class="prospect-sub"><img class="team-logo" alt="" src="${logo}" onerror="this.style.visibility='hidden'" /> <span class="team-card-link" data-teamcard-id="${p.team_id}">${p.team_name}</span> &nbsp;&#183;&nbsp; ${p.position}</div>
@@ -424,10 +428,15 @@ prospectsMount.addEventListener("click", (e) => {
 async function loadProspects() {
   beginLoad();
   prospectsMount.innerHTML = `<div class="empty-state">Loading...</div>`;
-  if (state.view === "league") await loadLeagueWide();
-  else if (state.view === "team") await loadTeamSpecific();
-  else if (state.view === "performers") await loadProspectTopPerformers();
-  else await loadFarmRankings();
+  try {
+    if (state.view === "league") await loadLeagueWide();
+    else if (state.view === "team") await loadTeamSpecific();
+    else if (state.view === "performers") await loadProspectTopPerformers();
+    else await loadFarmRankings();
+  } catch (err) {
+    state.prospects = []; // nothing on screen to search
+    prospectsMount.innerHTML = `<div class="empty-state">${LOAD_ERROR}</div>`;
+  }
 }
 
 viewToggle.addEventListener("click", async (e) => {
@@ -461,8 +470,8 @@ positionFilter.addEventListener("change", () => {
 dateInput.addEventListener("change", () => { if (dateInput.value) loadProspects(); });
 
 (async function init() {
-  await loadTeamOptions();
-  const meta = await getJSON("/api/meta");
+  await loadTeamOptions().catch(() => {}); // the Team view asks again
+  const meta = await getMeta().catch(() => ({}));
   dateInput.defaultValue = meta.latest_game_date || todayStr();
   await loadProspects();
 })();

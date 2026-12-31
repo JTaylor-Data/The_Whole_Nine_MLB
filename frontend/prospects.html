@@ -4,13 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Prospects - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=72" />
+  <meta name="description" content="Top 100 and team prospect lists with minor league stats and scouting grades." />
+  <link rel="stylesheet" href="css/theme.css?v=73" />
   <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png" />
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png" />
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Prospects - The Whole Nine" />
+  <meta property="og:description" content="Top 100 and team prospect lists with minor league stats and scouting grades." />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -28,10 +30,10 @@
         <button data-value="performers">Top Performers</button>
       </div>
       <div id="team-select-wrap" style="display:none;">
-        <select id="team-select"></select>
+        <select id="team-select" aria-label="Team"></select>
       </div>
       <div id="position-filter-wrap">
-        <select id="position-filter">
+        <select id="position-filter" aria-label="Position">
           <option value="">All positions</option>
           <option value="RHP">RHP</option>
           <option value="LHP">LHP</option>
@@ -45,11 +47,11 @@
         </select>
       </div>
       <div id="date-wrap" style="display:none;">
-        <input type="date" id="performers-date-input" />
+        <input type="date" id="performers-date-input" aria-label="Date" />
       </div>
       <div id="search-wrap" style="min-width:260px; flex:1; max-width:340px;">
         <div class="player-search">
-          <input type="text" class="player-search-input" id="prospect-search-input" placeholder="Find a player on this list..." autocomplete="off" />
+          <input type="text" class="player-search-input" id="prospect-search-input" aria-label="Find a player on this list" placeholder="Find a player on this list..." autocomplete="off" />
           <div class="player-search-dropdown" id="prospect-search-dropdown"></div>
         </div>
       </div>
@@ -68,8 +70,8 @@
 
   <script src="js/api.js?v=23"></script>
   <script src="js/nav.js?v=131"></script>
-  <script src="js/player-search.js?v=29"></script>
-  <script src="js/prospects.js?v=21"></script>
+  <script src="js/player-search.js?v=30"></script>
+  <script src="js/prospects.js?v=22"></script>
 </body>
 </html>
 

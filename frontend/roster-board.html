@@ -4,14 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Rosters - The Whole Nine</title>
-  <link rel="stylesheet" href="css/theme.css?v=72" />
-  <link rel="stylesheet" href="css/roster-board.css?v=13" />
+  <meta name="description" content="Every MLB roster on one board. Move players around and try trades and signings." />
+  <link rel="stylesheet" href="css/theme.css?v=73" />
+  <link rel="stylesheet" href="css/roster-board.css?v=14" />
   <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png" />
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png" />
   <meta property="og:site_name" content="The Whole Nine" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Rosters - The Whole Nine" />
+  <meta property="og:description" content="Every MLB roster on one board. Move players around and try trades and signings." />
   <meta property="og:image" content="https://thewholenine.fly.dev/img/share-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </head>
@@ -70,7 +72,7 @@
       <aside class="rb-rail">
         <div class="rb-tabs"><button class="on" data-p="fa">Free agents</button><button data-p="tr">Trade</button><button data-p="mv">Moves</button></div>
         <div class="rb-pane on" id="rb-p-fa">
-          <input class="rb-search" id="rb-search" placeholder="Search free agents…">
+          <input class="rb-search" id="rb-search" aria-label="Search free agents" placeholder="Search free agents…">
           <div class="rb-chips" id="rb-chips"></div>
           <div class="rb-lane" id="rb-fa"></div>
         </div>
@@ -88,6 +90,6 @@
 
   <script src="js/api.js?v=23"></script>
   <script src="js/nav.js?v=131"></script>
-  <script src="js/roster-board.js?v=12"></script>
+  <script src="js/roster-board.js?v=13"></script>
 </body>
 </html>

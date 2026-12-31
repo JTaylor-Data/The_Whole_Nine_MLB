@@ -64,13 +64,17 @@ def _wait_for_pull_to_finish(poll_seconds=5):
 def _daily_loop():
     while True:
         time.sleep(_seconds_until_next_run())
-        # restart_after: once the pull is saved the app restarts and rebuilds in a fresh process
-        # (see pull._REBUILD_PENDING_FILE), so this loop normally ends here and starts again at boot.
-        kind = refresh_window.WEEKLY if pull.rescore_due() else refresh_window.NIGHTLY
-        # Not started when a pull is already running: that one has its own "refreshing" screen, left alone here.
-        if pull.start_pull(full_warmup=True, restart_after=True):
-            refresh_window.begin(kind)  # visitors see the "refreshing" screen until the rebuild finishes
-        _wait_for_pull_to_finish()
+        try:
+            # restart_after: once the pull is saved the app restarts and rebuilds in a fresh process
+            # (see pull._REBUILD_PENDING_FILE), so this loop normally ends here and starts again at boot.
+            kind = refresh_window.WEEKLY if pull.rescore_due() else refresh_window.NIGHTLY
+            # Not started when a pull is already running: that one has its own "refreshing" screen, left alone here.
+            if pull.start_pull(full_warmup=True, restart_after=True):
+                refresh_window.begin(kind)  # visitors see the "refreshing" screen until the rebuild finishes
+            _wait_for_pull_to_finish()
+        except Exception as e:  # one bad night must not end the nightly updates
+            log.exception("nightly run failed")
+            pull.email_problem([f"Nightly update did not run: {type(e).__name__}: {e}"])
 
 
 def start():

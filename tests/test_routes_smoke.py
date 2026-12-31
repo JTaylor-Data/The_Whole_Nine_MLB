@@ -5,7 +5,7 @@ These are the golden-snapshot routes; extend as routes are added.
 import pytest
 import requests
 
-BASE = "http://localhost:8010"
+pytestmark = pytest.mark.needs_data
 
 ROUTES = [
     "/api/meta",
@@ -50,8 +50,8 @@ SKIP_IF_MISSING_ARTIFACTS = {
 
 
 @pytest.mark.parametrize("route", ROUTES)
-def test_route_200(route):
-    resp = requests.get(f"{BASE}{route}", timeout=60)
+def test_route_200(route, base_url):
+    resp = requests.get(f"{base_url}{route}", timeout=60)
     assert resp.status_code == 200, f"{route} returned {resp.status_code}: {resp.text[:200]}"
     if route not in NDJSON_ROUTES:
         data = resp.json()
@@ -63,9 +63,9 @@ def test_route_200(route):
     "/api/tunneling/v3/report?season=2026",
     "/api/tunneling/v3/pitcher/543037?season=2026",
 ])
-def test_streaming_or_artifact_routes(route):
+def test_streaming_or_artifact_routes(route, base_url):
     """Routes that stream NDJSON or require precomputed artifacts — just check status code."""
-    resp = requests.get(f"{BASE}{route}", timeout=60)
+    resp = requests.get(f"{base_url}{route}", timeout=60)
     if route in SKIP_IF_MISSING_ARTIFACTS and resp.status_code in (404, 500):
         pytest.skip(f"{route} artifacts not present on this machine (status {resp.status_code})")
     assert resp.status_code == 200, f"{route} returned {resp.status_code}: {resp.text[:200]}"

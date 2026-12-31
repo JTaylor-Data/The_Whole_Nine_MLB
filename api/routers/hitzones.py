@@ -10,7 +10,7 @@ directly from those real coordinates rather than Statcast's own `zone`
 integer code, to avoid trusting a second, independent numbering convention
 on top of the one this page's Pitch Locations chart already has verified.
 zone_idx is computed here from RAW, unmirrored plate_x (col 0 = most
-negative plate_x). The frontend (buildHitZonesSVG, player.js) now mirrors
+negative plate_x). The frontend (buildHitZonesSVG, player-zones.js) now mirrors
 this to a Pitcher's View column-for-column at render time (matching the
 Pitch Locations chart's own convention - was deliberately Catcher's View
 here, switched per direction) rather than negating plate_x itself here, so
@@ -40,13 +40,14 @@ PITCH_TYPE_MERGE = {"KC": "CU"}
 
 @ttl_cache()
 def _hit_zone_summary(conn, season, batter_id, throws_filter=None):
-    """A hitter's pitches seen and xwOBA in the nine strike-zone cells, for all pitches and per pitch type."""
+    """A hitter's plate appearances, pitches and xwOBA in the nine strike-zone cells, for all pitches and per
+    pitch type, and the side he batted from on most of those pitches."""
     where, params = "WHERE season = ? AND batter_id = ? AND plate_x IS NOT NULL AND plate_z IS NOT NULL", (season, batter_id)
     if throws_filter and throws_filter != "ALL":
         where += " AND p_throws = ?"
         params += (throws_filter,)
     df = pd.read_sql(
-        f"SELECT pitch_type, plate_x, plate_z, sz_top, sz_bot, woba_denom, estimated_woba_using_speedangle "
+        f"SELECT pitch_type, stand, plate_x, plate_z, sz_top, sz_bot, woba_denom, estimated_woba_using_speedangle "
         f"FROM pitches {where}", conn, params=params,
     )
     if df.empty:
@@ -55,11 +56,8 @@ def _hit_zone_summary(conn, season, batter_id, throws_filter=None):
     sz_top = float(df["sz_top"].mean()) if df["sz_top"].notna().any() else 3.5
     sz_bot = float(df["sz_bot"].mean()) if df["sz_bot"].notna().any() else 1.5
 
-    # Zone assignment computed for EVERY real pitch (not just PA-ending ones)
-    # so the displayed count is total pitches seen in that zone, not plate
-    # appearances - xwOBA itself still only ever averages the PA-ending
-    # subset (woba_denom==1), since xwOBA isn't a meaningful quantity for a
-    # take/foul that didn't end the PA.
+    # Every pitch gets a zone (n, used to hide rarely seen pitch types); xwOBA and the count shown with it
+    # (n_pa) only cover the pitches that ended a plate appearance (woba_denom == 1).
     col_w = PLATE_WIDTH_FT / 3
     row_h = (sz_top - sz_bot) / 3
     col = np.clip(((df["plate_x"] + PLATE_WIDTH_FT / 2) / col_w).astype(int), 0, 2)
@@ -72,14 +70,16 @@ def _hit_zone_summary(conn, season, batter_id, throws_filter=None):
         for z in range(9):
             zg_pa = pa_group[pa_group["zone_idx"] == z]
             n = int((all_group["zone_idx"] == z).sum())
-            cells.append({"zone": z, "n": n, "xwoba": float(zg_pa["estimated_woba_using_speedangle"].mean()) if len(zg_pa) else None})
+            cells.append({"zone": z, "n": n, "n_pa": len(zg_pa),
+                          "xwoba": float(zg_pa["estimated_woba_using_speedangle"].mean()) if len(zg_pa) else None})
         return cells
 
     pitch_types = sorted(df["pitch_type"].dropna().unique().tolist())
     cells = {pt: cells_for(df[df["pitch_type"] == pt], pa[pa["pitch_type"] == pt]) for pt in pitch_types}
     cells["ALL"] = cells_for(df, pa)
 
-    return {"pitch_types": pitch_types, "cells": cells, "sz_top": sz_top, "sz_bot": sz_bot, "plate_width_ft": PLATE_WIDTH_FT}
+    stand = df["stand"].mode()
+    return {"stand": stand.iloc[0] if len(stand) else None, "pitch_types": pitch_types, "cells": cells, "sz_top": sz_top, "sz_bot": sz_bot, "plate_width_ft": PLATE_WIDTH_FT}
 
 
 @router.get("/hitzones/{batter_id}")

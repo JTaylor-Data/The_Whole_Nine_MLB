@@ -30,6 +30,8 @@ const camera = new THREE.PerspectiveCamera(50, containerSize().w / containerSize
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(containerSize().w, containerSize().h);
+renderer.domElement.setAttribute("role", "img");
+renderer.domElement.setAttribute("aria-label", "3D view of each pitch type's average flight from the mound to the plate");
 container.insertBefore(renderer.domElement, container.firstChild);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -378,6 +380,7 @@ function renderPairScoreForCheckedTypes() {
 function renderSplit(stand) {
   currentStand = stand;
   document.querySelectorAll("#t3-splits button").forEach((b) => b.classList.toggle("active", b.dataset.stand === stand));
+  if (!trajData) return; // nothing loaded to draw
   disposeDynamic();
   setBatterSilhouette(stand);
 
@@ -398,7 +401,7 @@ function renderSplit(stand) {
       <div id="t3-pair-score" style="margin-top:6px;"></div>
     </div>`;
 
-  legendEl.innerHTML = `<h1>${trajData.name} - ${trajData.season} (vs ${stand}HH)</h1>` + (split.pitches.length === 0
+  legendEl.innerHTML = `<h2>${trajData.name} - ${trajData.season} (vs ${stand}HH)</h2>` + (split.pitches.length === 0
     ? `<div class="t3-tunnel-info">No qualifying pitches vs ${stand}HH.</div>`
     : split.pitches.map((p) => `
         <div class="t3-leg-row">
@@ -476,13 +479,29 @@ async function loadPitcher(pitcherId, season) {
   beginLoad();
   currentPitcherId = pitcherId;
   currentSeason = season;
-  legendEl.innerHTML = `<h1>Loading...</h1>`;
+  const statusEl = document.getElementById("t3-status");
+  statusEl.textContent = "";
+  legendEl.style.display = "";
+  legendEl.innerHTML = `<h2>Loading...</h2>`;
   const deliveryUrl = DELIVERY_ASSETS[pitcherId];
-  const [traj, detail, delivery] = await Promise.all([
-    getJSON(`/api/tunneling/${pitcherId}/trajectories?season=${season}`),
-    getJSON(`/api/tunneling/pitcher/${pitcherId}?season=${season}`).catch(() => null),
-    deliveryUrl ? getJSON(deliveryUrl).catch(() => null) : Promise.resolve(null),
-  ]);
+  let traj, detail, delivery;
+  try {
+    [traj, detail, delivery] = await Promise.all([
+      getJSON(`/api/tunneling/${pitcherId}/trajectories?season=${season}`),
+      getJSON(`/api/tunneling/pitcher/${pitcherId}?season=${season}`).catch(() => null),
+      deliveryUrl ? getJSON(deliveryUrl).catch(() => null) : Promise.resolve(null),
+    ]);
+  } catch (err) {
+    // Clear the last pitcher's flights too, so they don't stay under the message.
+    trajData = null;
+    deliveryData = null;
+    disposeDynamic();
+    resetToIdle();
+    // Above the scene: on a phone the view buttons cover the legend.
+    legendEl.style.display = "none";
+    statusEl.textContent = LOAD_ERROR;
+    return;
+  }
   trajData = traj;
   pairDetail = detail;
   deliveryData = delivery;
@@ -557,7 +576,6 @@ async function init() {
     document.getElementById("player-search-input"),
     document.getElementById("player-search-dropdown"),
     (player) => {
-      document.getElementById("t3-status").textContent = "";
       loadPitcher(player.player_id, seasonSelect.value);
     },
     { roleFilter: "pitcher" }
@@ -566,7 +584,6 @@ async function init() {
 
   const remembered = PlayerContext.getCurrent();
   if (urlPitcherId) {
-    document.getElementById("t3-status").textContent = "";
     loadPitcher(Number(urlPitcherId), Number(params.get("season")) || defaultSeason);
   } else if (remembered && remembered.role === "pitcher") {
     search.setValue(remembered);

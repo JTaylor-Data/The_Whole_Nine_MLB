@@ -2,7 +2,7 @@
 and projected playoff roster. See analytics/playoffs.py for the real
 computations and the honest caveats on the bracket/roster projections."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 
 from analytics.playoffs import division_leaders, playoff_teams, projected_roster, unified_bracket, wildcard_race
@@ -54,12 +54,11 @@ def get_playoff_teams(league: str = Query("AL", pattern="^(AL|NL)$"), season: in
 
 @ttl_cache(ttl_seconds=600)  # 10-min TTL: postseason rosters change between rounds
 def _roster(conn, season, team_id):
-    standings = _standings(conn, season)
-    row = standings[standings["team_id"].astype(int) == int(team_id)]
-    games_played = int(row.iloc[0]["games_played"]) if not row.empty else None
-    return projected_roster(conn, season, team_id, games_played_this_team=games_played)
+    return projected_roster(conn, season, team_id)
 
 
 @router.get("/roster")
 def get_projected_roster(team_id: int = Query(...), season: int = Query(CURRENT_SEASON, ge=2015, le=2030), conn=Depends(get_conn)):
+    if not conn.execute("SELECT 1 FROM teams WHERE team_id = ?", (team_id,)).fetchone():
+        raise HTTPException(404, "No such team")
     return _roster(conn, season, team_id)

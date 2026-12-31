@@ -9,6 +9,8 @@ etc. against the analytics/ package, same as the Streamlit pages did.)
 """
 import logging
 import sys
+import threading
+import time
 from datetime import date
 from pathlib import Path
 
@@ -26,12 +28,14 @@ logging.basicConfig(
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.gzip import GZipMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from api import refresh_window
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -41,16 +45,17 @@ from api import boot_watch, cache, pull, scheduler  # boot watch: unplug here
 from api.auth import require_admin as _require_admin
 from api.db import add_missing_columns, available_seasons, get_conn
 from api.routers import (
-    analysis, career, deception_report, heatmaps, hitzones, location_report, players, playoffs,
-    prospects, similar_players, splits, standings, stuff_model_report, team_card, top_performers,
-    trends, tunneling_report, tunneling_3d, probable_pitchers, news,
+    analysis, career, deception_report, heatmaps, hitzones, location_report, news, outings, players, playoffs,
+    probable_pitchers, prospects, similar_players, splits, standings, stuff_model_report, team_card, top_performers,
+    trends, tunneling_3d, tunneling_report,
 )
 from api.routers import roster_board  # roster board page - remove with its include_router line to unplug
 from api import visits  # morning visit email - remove with its lines below to unplug
 from api.routers import spring_games  # spring training Games tab - unplug with its include line below
 from api.routers import winter_leagues  # offseason Games tab - see docs/architecture/winter_leagues.md to unplug
+from api.routers import live_scores  # scores on the Games page - unplug with its include line below
 from api.routers import home  # homepage clips and moves - unplug with its include line below
-from api.warmup import warm_cache_background
+from api.warmup import _rss_mb, warm_cache_background
 from config import season_calendar
 from config.model_policy import CURRENT_SEASON
 
@@ -87,6 +92,22 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
 
 
+@app.exception_handler(OverflowError)
+def _id_too_large(request: Request, exc: OverflowError):
+    """An id too long for SQLite's integers names nothing: a 404 on every route, not a 500."""
+    if "SQLite INTEGER" not in str(exc):
+        raise exc
+    return JSONResponse({"detail": "Not Found"}, status_code=404)
+
+
+def _log_memory():
+    """One line an hour with the process's memory, to see how close the machine runs to its limit.
+    Needs /proc, so it does nothing outside Linux."""
+    while (mb := _rss_mb()) >= 0:
+        logging.getLogger("memory").info("resident %.0f MB", mb)
+        time.sleep(3600)
+
+
 @app.on_event("startup")
 def _refresh_on_startup():
     # Pulls fresh data AND warms the cache (not just the cache-only warm
@@ -97,6 +118,7 @@ def _refresh_on_startup():
     add_missing_columns()
     scheduler.start()
     visits.start()  # morning visit email - unplug here
+    threading.Thread(target=_log_memory, daemon=True).start()
 
 
 @app.on_event("shutdown")
@@ -189,6 +211,7 @@ def cache_stats(request: Request, _=Depends(_require_admin)):
 
 app.include_router(admin_router)
 app.include_router(players.router)
+app.include_router(outings.router)
 app.include_router(standings.router)
 app.include_router(top_performers.router)
 app.include_router(prospects.router)
@@ -211,16 +234,14 @@ app.include_router(career.router)
 app.include_router(roster_board.router)  # roster board page - unplug here
 app.include_router(spring_games.router)  # spring training Games tab - unplug here
 app.include_router(winter_leagues.router)  # offseason Games tab - unplug here
+app.include_router(live_scores.router)  # scores on the Games page - unplug here
 app.include_router(home.router)  # homepage clips and moves - unplug here
 app.include_router(visits.router)  # morning visit email - unplug here
 
 
-# Report-only for now: several pages still have inline <script> blocks and
-# JS-generated inline style="" attributes, so script-src/style-src need
-# 'unsafe-inline' to avoid blocking those outright. This header only logs
-# violations to the browser console — see security-report/csp-violations.txt
-# for what it caught. Enforcement is a separate follow-up.
-CSP_REPORT_ONLY_POLICY = (
+# Several pages have inline <script> blocks and JS-generated inline style="" attributes,
+# so script-src and style-src need 'unsafe-inline'. A new outside host has to be added here.
+CSP_POLICY = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' https://www.youtube.com; "  # homepage winter clips
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
@@ -240,7 +261,7 @@ async def security_headers(request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("Content-Security-Policy-Report-Only", CSP_REPORT_ONLY_POLICY)
+    response.headers.setdefault("Content-Security-Policy", CSP_POLICY)
     # The platform terminates TLS in front of this app, so every request this
     # process actually sees has already gone over HTTPS - safe to tell
     # browsers to always use HTTPS for this host going forward.
@@ -316,6 +337,14 @@ async def count_visits(request, call_next):
 
 
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _not_found_page(request: Request, exc: StarletteHTTPException):
+    """A page address that doesn't exist gets a page of the site; /api addresses keep their JSON."""
+    if exc.status_code == 404 and not request.url.path.startswith("/api/"):
+        return FileResponse(frontend_dir / "not-found.html", status_code=404)
+    return await http_exception_handler(request, exc)
 
 
 @app.get("/", include_in_schema=False)

@@ -15,23 +15,6 @@ const PT_LABELS = {
 };
 function ptLabel(pt) { return PT_LABELS[pt] || pt; }
 
-// pitch-type colors (CSS-safe)
-const PT_COLORS = {
-  FF:"#e63946", SI:"#f4a261", FC:"#2a9d8f", SL:"#457b9d", ST:"#6a0572",
-  CU:"#264653", CH:"#43aa8b", FS:"#f77f00", KN:"#8d99ae", SV:"#a8dadc",
-  SC:"#c77dff", FA:"#adb5bd", AB:"#6c757d", CS:"#dee2e6", FO:"#ffe066",
-};
-function ptColor(pt) { return PT_COLORS[pt] || "#8d99ae"; }
-
-// ──────────────────────────────────────────────────────────── URL query state
-const params = new URLSearchParams(location.search);
-function setParam(k, v) {
-  if (v == null || v === "") params.delete(k); else params.set(k, String(v));
-  const newUrl = location.pathname + (params.toString() ? "?" + params.toString() : "");
-  history.replaceState(null, "", newUrl);
-}
-function getParam(k) { return params.get(k); }
-
 // ──────────────────────────────────────────────────────────── small helpers
 function kv(label, valStr, note) {
   return `<div><span class="kv-label">${label}: </span><span class="kv-val">${valStr}</span>${note ? ` <span class="kv-label" style="font-style:italic;">(${note})</span>` : ""}</div>`;
@@ -152,7 +135,7 @@ function renderPitchTypeTable(breakdown) {
       const velo = d.velo != null ? d.velo.toFixed(1) : "—";
       const ivb  = d.ivb  != null ? d.ivb.toFixed(1)  : "—";
       const hb   = d.hb   != null ? d.hb.toFixed(1)   : "—";
-      const swatch = `<span class="sp-pt-swatch" style="background:${ptColor(pt)}"></span>`;
+      const swatch = `<span class="sp-pt-swatch" style="background:${pitchColor(pt)}"></span>`;
       return `<tr>
         <td>${swatch}<b>${pt}</b> <span class="muted" style="font-size:11.5px;">${ptLabel(pt).replace(/^.*?\(/, "").replace(")", "")}</span></td>
         <td>${usage.toLocaleString()}</td>
@@ -208,6 +191,13 @@ async function loadPitcherLookup(pitcherId, season, playerName, cfg) {
   statusEl.textContent = "";
   if (loadingBar) loadingBar.classList.add("active");
   panelEl.innerHTML = "";
+  // The season menu belongs to one pitcher; picking another year of the same one keeps it (and keeps focus).
+  const seasonMenu = document.getElementById("sp-lookup-season");
+  if (seasonMenu.dataset.pitcher !== String(pitcherId)) {
+    document.getElementById("sp-lookup-season-wrap").style.display = "none";
+    seasonMenu.innerHTML = "";
+    seasonMenu.onchange = null;
+  }
 
   try {
     const [summary, breakdown] = await Promise.all([
@@ -242,6 +232,7 @@ async function loadPitcherLookup(pitcherId, season, playerName, cfg) {
         const lsEl = document.getElementById("sp-lookup-season");
         const seasonWrap = document.getElementById("sp-lookup-season-wrap");
         seasonWrap.style.display = "";
+        lsEl.dataset.pitcher = pitcherId;
         const scoredSeasons = career.map(r => r.season).sort((a,b)=>b-a);
         lsEl.innerHTML = scoredSeasons.map(s => `<option value="${s}"${s===season?" selected":""}>${s}</option>`).join("");
         lsEl.onchange = () => {
@@ -276,8 +267,8 @@ async function loadPitchTypeLeaderboard(season, pitchType, n, cfg) {
     const lb = await getJSON(`/api/stuff-model/leaderboard?season=${season}&pitch_type=${pitchType}&n=${n}`);
     const count = (lb.top || []).length + (lb.bottom || []).length;
     const label = ptLabel(pitchType);
-    topTitle.textContent    = `Top ${(lb.top||[]).length}, ${label}`;
-    botTitle.textContent    = `Bottom ${(lb.bottom||[]).length}, ${label}`;
+    topTitle.textContent    = `Top ${(lb.top||[]).length || n}, ${label}`;
+    botTitle.textContent    = `Bottom ${(lb.bottom||[]).length || n}, ${label}`;
 
     const noClick = null; // pitch-type lb rows don't trigger lookup
     renderLbList("sp-pt-lb-top",    lb.top    || [], null);

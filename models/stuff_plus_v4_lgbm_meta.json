@@ -289,7 +289,7 @@
     "drop_effective_speed": false,
     "include_haa": true
   },
-  "spec_lock_path": "C:\\Users\\joshs\\Desktop\\mlb_dashboard\\diagnostics\\stuff_v4\\spec_lock.json",
+  "spec_lock_path": "diagnostics/stuff_v4/spec_lock.json",
   "k_by_season": {
     "2016": {
       "k_by_type": {

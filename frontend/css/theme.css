@@ -1,7 +1,7 @@
 /* Design tokens - dark forest green / warm parchment cream / bark brown
    ("woodsy"), updated 2026-08-17. Structural/decorative only. Functional
    DATA colors (percentile gradient, pitch-type colors, run-diff, good/bad
-   grade colors) are defined separately in gradient.js/player.js and applied
+   grade colors) are defined separately in gradient.js/player-card.js and applied
    inline or via dedicated classes - never overridden here. Decorative RANK
    accents (Top 100 plaques, best-record highlight, walk-off badge, podium
    rows) are NOT data-encoding and were deliberately moved off gold onto the
@@ -20,6 +20,9 @@
   --text: #1a1f1c;
   --text-muted: #6b6153;
   --border: #ddceac;
+  /* +/- numbers: dark enough to read on the tinted rows too */
+  --diff-up: color-mix(in srgb, #1a7f37 85%, var(--text));
+  --diff-down: color-mix(in srgb, #c9302c 85%, var(--text));
   --radius: 10px;
   --shadow: 0 1px 3px rgba(27, 67, 50, 0.08);
   /* Distinct font, used ONLY inside data-dense grids (pitch table,
@@ -402,7 +405,7 @@ table.data-table tr.league-avg-row {
 }
 table.data-table tr.league-avg-row td { color: var(--text); }
 /* Faint group divider between the sample-size, outcome/physical, and
-   percent-stat column clusters (see TABLE_GROUP_START_KEYS in player.js) -
+   percent-stat column clusters (see TABLE_GROUP_START_KEYS in player-card.js) -
    a left border on the group's first column, not a separate element, so
    column widths/alignment are untouched. */
 table.data-table th.col-group-start,
@@ -441,7 +444,7 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
 .performers-list {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
+  overflow-x: auto;
   background: var(--surface);
 }
 .performer-row {
@@ -451,6 +454,7 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
   gap: 10px;
   padding: 14px 20px;
   border-bottom: 1px solid var(--border);
+  min-width: fit-content; /* the row's tint covers it all when the list scrolls sideways */
 }
 .performer-row:last-child { border-bottom: none; }
 .performer-rank { font-size: 20px; font-weight: 800; color: var(--text-muted); }
@@ -542,7 +546,7 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
    fill, centered) for BOTH pitcher and batter panels - only the fill/badge
    COLOR differs (pitchers: green>=50th/red<50th threshold; batters: the
    original blue-grey-red continuous gradient), passed in per role from
-   player.js's renderPercentiles(). --- */
+   player-card.js's renderPercentiles(). --- */
 .rt-panel { display: flex; flex-direction: column; gap: 18px; justify-content: space-between; font-family: var(--font-data); }
 .rt-section-title {
   font-size: 12px;
@@ -806,7 +810,7 @@ img[src*="team-logos"]:hover { opacity: 0.75; }
 
 /* --- Farm Rankings --- */
 .farm-table-wrap {
-  border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto;
   background: var(--surface); box-shadow: var(--shadow);
 }
 table.farm-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -840,7 +844,7 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
 /* --- Playoffs: WC Race page --- */
 :root { --gold: #e6c200; --gold-dark: #a68f00; }
 .dl-card { padding: 20px 26px; }
-.dl-title { font-size: 17px; font-weight: 800; color: var(--forest-dark); margin-bottom: 16px; letter-spacing: 0.2px; }
+.dl-title { font-size: 17px; font-weight: 800; color: var(--forest-dark); margin: 0 0 16px; letter-spacing: 0.2px; }
 .dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
 @media (max-width: 700px) { .dl-grid { grid-template-columns: 1fr; gap: 20px; } }
 
@@ -890,7 +894,6 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
      data-table wrappers rather than the <table> elements themselves,
      because setting display:block on a <table> breaks its layout. */
   #divisions-mount,
-  #prospects-list,
   #table-mount,
   #roster-mount,
   .wc-card {
@@ -898,7 +901,6 @@ table.farm-table img.team-logo { width: 28px; height: 28px; vertical-align: midd
   }
   /* Ensure all data tables inside scrolling containers don't wrap cells */
   #divisions-mount table,
-  #prospects-list table,
   #table-mount table,
   .wc-card table {
     white-space: nowrap;
@@ -1086,7 +1088,7 @@ tr.wc-in-spot:first-child td { border-top: none; }
 .roster-team-btn:hover { transform: translateY(-2px); }
 .roster-team-btn.active { border-color: var(--forest); background: var(--surface-alt); }
 .roster-team-btn img.team-logo { width: 34px; height: 34px; display: block; }
-.roster-title { font-size: 16px; font-weight: 800; color: var(--forest-dark); }
+.roster-title { font-size: 16px; font-weight: 800; color: var(--forest-dark); margin: 0; }
 .roster-section-title { font-size: 12.5px; font-weight: 800; color: var(--forest); letter-spacing: 0.3px; margin-bottom: 6px; }
 td.pos-cell { font-weight: 700; color: var(--text-muted); width: 40px; }
 tr.roster-highlight td.team-cell { color: var(--forest-dark); font-weight: 800; }

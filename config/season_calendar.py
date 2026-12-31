@@ -99,6 +99,11 @@ def data_season():
     return _cached("data_season", latest_season_on_record)
 
 
+def forget_data_season():
+    """Makes the next data_season() read the database again (the nightly pull calls it after adding pitches)."""
+    _cache.pop("data_season", None)
+
+
 def latest_season_on_record():
     """data_season() read from the database now, not remembered."""
     try:
@@ -208,5 +213,7 @@ def refresh(conn, today=None):
         conn.execute(f"INSERT OR REPLACE INTO season_calendar VALUES (?, {', '.join('?' * len(_FIELDS))}, datetime('now'))",
                      (y, *[seasons[0][f] for f in _MLB_FIELDS]))
         stored += 1
+    if not stored:
+        raise RuntimeError("MLB sent no season dates; kept the stored calendar")
     conn.commit()
     return stored

@@ -41,7 +41,7 @@ N_SAMPLES = 40
 MIN_PITCHES_PER_TYPE_VISUAL = 10  # looser than the model's own 100 - this is a display filter, not a scoring one
 
 
-@ttl_cache()
+@ttl_cache(max_entries=16)  # each entry is a season of one pitcher's pitches, a few hundred KB
 def _load_pitcher_pitches(conn, pitcher_id, season):
     df = pd.read_sql("""
         SELECT pitch_type, stand, release_pos_x, release_pos_y, release_pos_z,

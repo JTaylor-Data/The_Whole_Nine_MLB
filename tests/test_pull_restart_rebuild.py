@@ -35,7 +35,7 @@ def state(tmp_path, monkeypatch):
 
 
 def _fake_pull(monkeypatch, succeeded, new_pitches):
-    def steps(full_warmup, season):
+    def steps(full_warmup, season, failed):
         if succeeded:
             pull._record_pull_finished()
         return succeeded, new_pitches, "summary"
@@ -91,7 +91,7 @@ def test_failed_pull_also_rebuilds_in_a_fresh_process(state, monkeypatch):
 def test_unwritable_note_rebuilds_in_place(state, monkeypatch):
     _fake_pull(monkeypatch, succeeded=True, new_pitches=0)
 
-    def cannot_write(precompute_tunneling, rescore):
+    def cannot_write(**note):
         raise OSError("disk full")
     monkeypatch.setattr(pull, "_write_rebuild_pending", cannot_write)
     _run(full_warmup=True, restart_after=True)

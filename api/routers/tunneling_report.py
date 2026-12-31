@@ -5,7 +5,7 @@ a trained ML model - no SHAP, no lag slots, no per-request scoring of a
 fitted estimator. The exact same module (and, via _cached_season_pairs()
 below, the exact same cached per-season pair table) that already feeds the
 per-pitch-type-pair comparison on each pitcher's Overview page
-(api/routers/players.py's _tunneling_pair_season), so the model page and the
+(api/player_data.py's _tunneling_pair_season), so the model page and the
 player page are guaranteed to agree.
 
 /api/tunneling/pitcher/{id} (no /v3/) is a SEPARATE, older, no-longer-
@@ -27,7 +27,7 @@ from api import past_season_snapshot
 from api.cache import ttl_cache
 from api.db import get_conn
 from analytics.tunneling_pair_composite import (
-    composite_leaderboard, pitcher_composite_detail, season_all_pairs,
+    composite_leaderboard, pitcher_composite_detail,
 )
 
 router = APIRouter(prefix="/api/tunneling")
@@ -57,19 +57,9 @@ def get_pitcher_detail(pitcher_id: int, season: int):
 
 @ttl_cache()
 def _cached_season_pairs(conn, season):
-    """The season-wide pair table (every qualifying pitch-type pair, every
-    pitcher, with composite scores) - the slow call (~minutes). Cached here
-    AND separately in api/routers/players.py's _tunneling_pair_season();
-    the two caches are independent stores (ttl_cache keys per decorated
-    function), so each pays its own first-request cost, but both call the
-    identical season_all_pairs() and therefore always agree.
-
-    Reads the precomputed parquet (via players._tunneling_pair_season) when one exists; the live
-    computation took ~30 s locally and minutes on the production machine, for whoever opened a
-    season's Tunneling+ page first."""
-    from api.routers.players import _tunneling_pair_season
-    pairs = _tunneling_pair_season(conn, season)
-    return pairs if pairs is not None else season_all_pairs(conn, season)
+    """Every pitcher's pitch pairs for a season, with their scores: the same table the player page reads."""
+    from api.player_data import _tunneling_pair_season
+    return _tunneling_pair_season(conn, season)
 
 
 @ttl_cache()
@@ -81,7 +71,7 @@ def _v3_leaderboard(conn, season):
 
 
 def compute_v3_leaderboard(conn, season):
-    from api.routers.players import _tunneling_totals_season
+    from api.player_data import _tunneling_totals_season
     return composite_leaderboard(conn, season, all_pairs_df=_cached_season_pairs(conn, season),
                                  total_pitches=_tunneling_totals_season(conn, season))
 

@@ -136,10 +136,7 @@ document.addEventListener("click", (e) => {
   if (await showWinterPerformers()) return; // offseason view, js/winter-top-performers.js
   dateInput.addEventListener("change", () => { if (dateInput.value) loadTopPerformers(); });
   const meta = await getJSON("/api/meta");
-  const today = todayStr();
-  const schedDate = meta.latest_schedule_date;
-  const pitchDate = meta.latest_game_date;
-  // Default to today during postseason; fall back to latest pitch date
-  dateInput.value = (schedDate && schedDate >= today) ? today : (pitchDate || today);
+  // The latest finished day with pitch data. The postseason has none, so it opens on its latest game day.
+  dateInput.value = (meta.season_phase === "POSTSEASON" && meta.latest_schedule_date) || meta.latest_game_date || todayStr();
   await loadTopPerformers();
 })();

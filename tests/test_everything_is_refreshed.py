@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NOT_REFRESHED = {
     "teams": "the 30 teams, changed only by a realignment",
     "pitcher_bio": "not read by the site",
-    "pitcher_model_scores": "fallback for past seasons on the Career page",
+    "pitcher_model_scores": "old scores; nothing reads it any more",
 }
 UNUSED_COLUMNS = {"war", "fwar_batting", "fwar_pitching"}  # empty leftovers
 

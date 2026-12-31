@@ -5,14 +5,31 @@ const splitToggle = document.getElementById("split-toggle");
 const roleToggle = document.getElementById("role-toggle");
 const seasonSelect = createSeasonSelect(document.getElementById("season-select"), async (season) => {
   state.season = season;
+  writeUrl(true);
   await loadCompare();
 });
+let latestSeason;
+
+function writeUrl(push) {
+  setParams({
+    player_id: state.playerA && state.playerA.player_id,
+    player_id_b: state.playerB && state.playerB.player_id,
+    role: state.role,
+    split: state.split === "ALL" ? null : state.split,
+    season: state.season,
+  }, push);
+}
+
+function setSplit(split) {
+  state.split = split;
+  [...splitToggle.querySelectorAll("button")].forEach((b) => b.classList.toggle("active", b.dataset.value === split));
+}
 
 splitToggle.addEventListener("click", async (e) => {
   const btn = e.target.closest("button");
   if (!btn || btn.dataset.value === state.split) return;
-  state.split = btn.dataset.value;
-  [...splitToggle.querySelectorAll("button")].forEach((b) => b.classList.toggle("active", b.dataset.value === state.split));
+  setSplit(btn.dataset.value);
+  writeUrl(true);
   await loadCompare();
 });
 
@@ -37,12 +54,12 @@ function buildPlayerSearches() {
   inputB.value = "";
   playerSearchA = createPlayerSearch(
     inputA, document.getElementById("player-search-dropdown-a"),
-    async (p) => { state.playerA = p; await loadCompare(); },
+    async (p) => { state.playerA = p; writeUrl(true); await loadCompare(); },
     { roleFilter: state.role, setsCurrent: false }
   );
   playerSearchB = createPlayerSearch(
     inputB, document.getElementById("player-search-dropdown-b"),
-    async (p) => { state.playerB = p; await loadCompare(); },
+    async (p) => { state.playerB = p; writeUrl(true); await loadCompare(); },
     { roleFilter: state.role, setsCurrent: false }
   );
 }
@@ -52,6 +69,7 @@ function buildPlayerSearches() {
   document.getElementById(`player-search-input-${side}`).addEventListener("input", (e) => {
     if (e.target.value.trim() || !state[key]) return;
     state[key] = null;
+    writeUrl(); // no history step: the box is usually emptied to type another name
     loadCompare();
   });
 });
@@ -72,6 +90,7 @@ roleToggle.addEventListener("click", async (e) => {
   state.playerA = null;
   state.playerB = null;
   setRole(btn.dataset.value);
+  writeUrl(true);
   await loadPlayerLists();
   await loadCompare();
 });
@@ -100,7 +119,14 @@ function barRowsHtml(rows) {
     .join("");
 }
 
-function playerPanelHtml(player, role) {
+// Why a side has no bars: he didn't play that season, or played too little to be ranked.
+function noBarsText(player, role, season) {
+  const pitcher = role === "pitcher";
+  if (!player.played) return `This player didn't ${pitcher ? "pitch" : "bat"} in ${season}.`;
+  return `This player ${pitcher ? "didn't face enough batters" : "didn't get enough PAs"} to qualify this season.`;
+}
+
+function playerPanelHtml(player, role, season) {
   const logo = player.team_id ? `https://www.mlbstatic.com/team-logos/${player.team_id}.svg` : "";
   const groupsHtml = player.groups
     .map((g) => `
@@ -111,7 +137,7 @@ function playerPanelHtml(player, role) {
     `)
     .join("");
   const body = player.qualified === false || !player.groups.length
-    ? `<div style="padding:24px 16px;text-align:center;color:var(--muted,#6b7280);font-size:15px">This player ${role === "pitcher" ? "didn't face enough batters" : "didn't get enough PAs"} to qualify this season.</div>`
+    ? `<div style="padding:24px 16px;text-align:center;color:var(--muted,#6b7280);font-size:15px">${noBarsText(player, role, season)}</div>`
     : groupsHtml;
   return `
     <div class="compare-player-header">
@@ -156,19 +182,35 @@ async function loadCompare() {
     if (requestId === loadCompareRequestId) setPageLoading(false); // only the latest in-flight request controls the bar
   }
   if (requestId !== loadCompareRequestId) return;
-  document.getElementById("panel-a").innerHTML = playerPanelHtml(data.players[0], data.role);
-  document.getElementById("panel-b").innerHTML = playerPanelHtml(data.players[1], data.role);
+  document.getElementById("panel-a").innerHTML = playerPanelHtml(data.players[0], data.role, data.season);
+  document.getElementById("panel-b").innerHTML = playerPanelHtml(data.players[1], data.role, data.season);
+}
+
+// Rebuilds the page from the address: a shared link, or Back and Forward.
+async function showFromUrl() {
+  const role = getParam("role") === "pitcher" ? "pitcher" : "batter";
+  state.season = Number(getParam("season")) || latestSeason;
+  seasonSelect.set(state.season);
+  setSplit(["L", "R"].includes(getParam("split")) ? getParam("split") : "ALL");
+  if (role !== state.role || !playerSearchA) {
+    setRole(role);
+    await loadPlayerLists();
+  }
+  [["a", "playerA", "player_id", playerSearchA], ["b", "playerB", "player_id_b", playerSearchB]].forEach(([side, key, param, search]) => {
+    const id = Number(getParam(param));
+    state[key] = search.find((p) => p.player_id === id) || null;
+    if (state[key]) search.setValue(state[key]);
+    else document.getElementById(`player-search-input-${side}`).value = "";
+  });
+  await loadCompare();
 }
 
 (async function init() {
-  state.season = await seasonSelect.load();
-  // Player A starts as the player already open on the other tabs; Player B is the user's to pick.
+  latestSeason = await seasonSelect.load();
+  // With nothing in the address, Player A starts as the player already open on the other tabs; Player B is the
+  // user's to pick.
   const current = PlayerContext.getCurrent();
-  setRole(current ? current.role : state.role);
-  await loadPlayerLists();
-  if (current) {
-    state.playerA = playerSearchA.find((p) => p.player_id === current.player_id) || null;
-    if (state.playerA) playerSearchA.setValue(state.playerA);
-  }
-  await loadCompare();
+  if (!location.search && current) setParams({ player_id: current.player_id, role: current.role });
+  window.addEventListener("popstate", showFromUrl);
+  await showFromUrl();
 })();

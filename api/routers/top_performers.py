@@ -1,7 +1,6 @@
 """
-/api/top-performers - the day's best hitters and pitchers, from wpa.py and boxscore.py. Cached per-date: a completed day's box
-scores don't change, and even "today" changing mid-game is low-stakes for a
-personal tool (the Refresh button / TTL expiry covers it).
+/api/top-performers - the day's best hitters and pitchers, from wpa.py and boxscore.py. Cached per date, but only once the
+day is over and every game on it is final; until then a board is kept for a minute.
 
 Ranking is a per-day weighted box-score score, not WPA (WPA is still
 computed and displayed, just no longer what determines the top 10 - it
@@ -13,14 +12,16 @@ magnitudes (highest to lowest weight: HR > H > RBI > SB for batters, ER
 number.
 """
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date as calendar_date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
 
 from analytics.boxscore import batter_daily_stats, fetch_boxscore, pitcher_daily_stats
 from analytics.wpa import all_daily_participants, find_walkoff_batter
 
 from api.cache import ttl_cache
+from api.dates import SiteDate
 from api.db import get_conn
 
 router = APIRouter(prefix="/api")
@@ -103,12 +104,12 @@ def _build_opponent_map(conn, entries):
     return result
 
 
-@ttl_cache()
+@ttl_cache(keep=lambda board: board["final"])
 def _leaderboard(conn, day_str):
     """A day's ten best hitters and pitchers by box-score points, plus every walk-off. Reads that day's box scores."""
     participants = all_daily_participants(conn, day_str)
     if participants.empty:
-        return {"entries": [], "walkoffs": []}
+        return {"entries": [], "walkoffs": [], "final": False}
 
     boxscore_cache = {}
 
@@ -187,10 +188,12 @@ def _leaderboard(conn, day_str):
         e["opponent"] = walkoff_opp_map.get((e["game_id"], e["team_id"]), "")
         walkoffs.append({k: v for k, v in e.items() if k != "game_id"})
 
-    return {"entries": top, "walkoffs": walkoffs}
+    final = day_str < calendar_date.today().isoformat() and all(bx["final"] for bx in boxscore_cache.values())
+    return {"entries": top, "walkoffs": walkoffs, "final": final}
 
 
 @router.get("/top-performers")
-def get_top_performers(date: str = Query(...), conn=Depends(get_conn)):
-    result = _leaderboard(conn, date)
-    return {"date": date, "entries": result["entries"], "walkoffs": result["walkoffs"]}
+def get_top_performers(date: SiteDate, conn=Depends(get_conn)):
+    day = date.isoformat()
+    result = _leaderboard(conn, day)
+    return {"date": day, "entries": result["entries"], "walkoffs": result["walkoffs"]}

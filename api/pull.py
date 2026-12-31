@@ -39,6 +39,8 @@ import traceback
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import requests
+
 log = logging.getLogger("refresh")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -60,6 +62,7 @@ from api.db import DB_PATH
 from api.warmup import warm_cache_sync
 from config.model_policy import CURRENT_SEASON
 from api import transitions, visits
+from analytics import score_parquet_cache
 from analytics.score_parquet_cache import LIVE_DIR
 from tools import audit_known
 from config import pull_schedule, season_calendar
@@ -128,9 +131,10 @@ def rebuild_pending():
         return None
 
 
-def _write_rebuild_pending(precompute_tunneling, rescore=False):
+def _write_rebuild_pending(precompute_tunneling, rescore=False, pulled=False):
     _REBUILD_PENDING_FILE.write_text(json.dumps({
         "written_at": time.time(), "precompute_tunneling": bool(precompute_tunneling), "rescore": bool(rescore),
+        "pulled": bool(pulled),
     }))
 
 
@@ -183,11 +187,22 @@ def _rescore(season):
         email_problem([f"Weekly model rescore: {problem}"])
 
 
-def _restart_for_rebuild(new_pitches):
+def _ping_heartbeat():
+    """Tells the outside monitor at HEARTBEAT_URL, if there is one, that the night's update finished."""
+    url = os.environ.get("HEARTBEAT_URL")
+    if not url:
+        return
+    try:
+        requests.get(url, timeout=10).raise_for_status()
+    except Exception as e:
+        log.warning("heartbeat ping failed: %s", type(e).__name__)  # the address itself stays out of the logs
+
+
+def _restart_for_rebuild(new_pitches, pulled):
     """Leaves the rebuild to a fresh process: notes it on disk, then exits so Fly restarts the app.
     Returns only if the note could not be written, in which case the caller rebuilds in place."""
     try:
-        _write_rebuild_pending(precompute_tunneling=new_pitches > 0, rescore=rescore_due())
+        _write_rebuild_pending(precompute_tunneling=new_pitches > 0, rescore=rescore_due(), pulled=pulled)
     except Exception as e:
         log.error("could not write rebuild_pending.json, rebuilding in this process instead: %s", e)
         return
@@ -207,7 +222,7 @@ def _rebuild_after_restart(pending):
         if pending.get("precompute_tunneling"):
             _precompute_tunneling_pairs(season)
         # Both marked done here, so a crash during the rescore or the warm-up does not repeat them.
-        _write_rebuild_pending(precompute_tunneling=False)
+        _write_rebuild_pending(precompute_tunneling=False, pulled=pending.get("pulled"))
         if pending.get("rescore"):
             _status["detail"] = "Rescoring the models..."
             _rescore(season)
@@ -217,6 +232,8 @@ def _rebuild_after_restart(pending):
         _status["state"] = "done"
         _status["detail"] = "Rebuilt after the scheduled pull."
         log.info("rebuild after restart done")
+        if pending.get("pulled"):
+            _ping_heartbeat()
     except Exception as e:
         _status["state"] = "error"
         _status["detail"] = f"Warm-up failed: {e}"
@@ -391,10 +408,12 @@ def _step(label, fn, failed, due=False):
         return None
 
 
-def _pull_steps(full_warmup, season):
-    """Runs every refresh step and returns (pull_succeeded, new_pitches, summary)."""
+def _pull_steps(full_warmup, season, failed=None):
+    """Runs every refresh step and returns (pull_succeeded, new_pitches, summary). The labels of the steps that
+    failed go into `failed`, so the caller still has them if something outside a step raises."""
     end = date.today()
-    failed = []
+    failed = [] if failed is None else failed
+    arrived = {"pitches": 0}  # kept even when the step fails: what did arrive is saved
 
     def pitches():
         # Checks the full history every time (see module docstring); the ingested_dates skip-list
@@ -403,8 +422,11 @@ def _pull_steps(full_warmup, season):
         window = transitions.reread_days() or (pull_statcast.WEEKLY_WINDOW_DAYS if weekly or pull_schedule.in_season()
                                                else pull_statcast.RECENT_WINDOW_DAYS)
         result = pull_statcast.run(EARLIEST_SEASON_START.isoformat(), end.isoformat(), window)
+        arrived["pitches"] = result["rows_inserted"]
         if result["failures"]:  # what did arrive is saved; the dates that did not are tried again next time
             raise RuntimeError(f"{result['failures']} date range(s) of pitch data could not be read")
+        if result["missing_columns"]:  # the rest is saved, so the night carries on, but it is reported
+            failed.append(f"checking for new pitch data (Savant did not send {', '.join(result['missing_columns'])})")
         return result
 
     def players_games():
@@ -445,7 +467,8 @@ def _pull_steps(full_warmup, season):
     # The pitch check is what makes this a successful pull: it decides whether the caches are rebuilt
     # and whether the next boot may skip pulling. The other steps only refresh their own tables.
     pull_succeeded = pitches_result is not None
-    new_pitches = pitches_result["rows_inserted"] if pull_succeeded else 0
+    new_pitches = arrived["pitches"]
+    season_calendar.forget_data_season()  # tonight's pitches may be the first of a new season
     # The night after Opening Day: the first pitches make this the new season, so the steps below fill it now
     # and not a day later, when the restarted app would show it empty.
     latest = season_calendar.latest_season_on_record()
@@ -472,9 +495,9 @@ def _pull_steps(full_warmup, season):
         audit_problems = _step("auditing for stale numbers", lambda: _audit_stale_numbers(season if in_season else None),
                                failed, due=True) or []
 
-    transitions.run_due(pull_succeeded)
     if full_warmup:  # the nightly and boot runs, not a manual refresh click
         _email_problems(pull_succeeded, failed, audit_problems)
+    transitions.run_due(pull_succeeded)
     if pull_succeeded:
         _record_pull_finished()
     # These pages read tables the steps above refresh (schedule, rosters, team stats) and do not depend
@@ -501,19 +524,23 @@ def _run(full_warmup, restart_after=False):
     """The whole refresh: pull new data, then either restart the app and rebuild there (the 4 AM run) or clear
     what changed and warm up in place (the Refresh button)."""
     season = CURRENT_SEASON
+    failed = []
     try:
-        pull_succeeded, new_pitches, summary = _pull_steps(full_warmup, season)
+        pull_succeeded, new_pitches, summary = _pull_steps(full_warmup, season, failed)
     except Exception as e:
         # The steps guard themselves; this covers the bookkeeping around them, so the warm-up below
         # and the lock release always happen.
         log.exception("pull failed outside its steps")
         pull_succeeded, new_pitches, summary = False, 0, f"Refresh failed: {e}"
+        if full_warmup:
+            email_problem([f"The refresh stopped outside its steps: {type(e).__name__}: {e}"]
+                          + [f"Step failed and kept its previous data: {label}" for label in failed])
 
     # The scheduled run: everything is saved, so hand the rebuild to a fresh process (see
     # _REBUILD_PENDING_FILE). Every night in every phase, also when the pull failed: cached entries last a
     # day, so a night without a rebuild would leave the player pages cold until the next restart.
     if restart_after:
-        _restart_for_rebuild(new_pitches)
+        _restart_for_rebuild(new_pitches, pull_succeeded)
 
     # Warm-up runs in its OWN try/except, regardless of whether the pull
     # above succeeded - a network blip from Savant/the MLB Stats API used
@@ -531,10 +558,8 @@ def _run(full_warmup, restart_after=False):
         # Finished seasons are untouched (unchanged, and slow to rebuild on the small machine), as are
         # the percentile pools persisted on disk.
         if full_warmup:
-            from analytics import stuff_model
-
             cache.clear_current_season(CURRENT_SEASON)
-            stuff_model.clear_cache(CURRENT_SEASON)
+            score_parquet_cache.clear(CURRENT_SEASON)
             boxscore.clear_cache()
         elif not full_warmup and new_pitches > 0:
             # Manual refresh button, and something actually changed: only
@@ -554,12 +579,14 @@ def _run(full_warmup, restart_after=False):
         # Only when this pull injected new pitches: the precompute loads a
         # full season of pitches, which is memory-heavy, and the readers use
         # the committed parquet whenever it exists.
-        if pull_succeeded and new_pitches > 0:
+        if new_pitches > 0:
             _precompute_tunneling_pairs(season)
         warm_cache_sync(full=full_warmup)
         _status["state"] = "done" if pull_succeeded else "error"
         _status["detail"] = summary if pull_succeeded else summary + " (warmed from existing data)"
         log.info("warm-up done")
+        if full_warmup and pull_succeeded:  # a boot that made up a missed night
+            _ping_heartbeat()
     except Exception as e:
         _status["state"] = "error"
         _status["detail"] = f"Warm-up failed: {e}"
